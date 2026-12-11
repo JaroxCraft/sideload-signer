@@ -114,7 +114,8 @@ class Preferences:
 
 
 class Library:
-    def __init__(self, root: Path, keep_per_app: int = 2):
+    def __init__(self, root: Path, keep_per_app: int = -1):
+        """``keep_per_app`` limits the builds kept per app; -1 keeps all of them."""
         self.root = root
         self.keep_per_app = keep_per_app
         self._lock = threading.Lock()
@@ -205,6 +206,8 @@ class Library:
         return True
 
     def _prune(self, bundle_id: str) -> None:
+        if self.keep_per_app < 0:
+            return
         with self._lock:
             builds = sorted((b for b in self.all() if b.bundle_id == bundle_id), key=lambda b: -b.created)
             for old in builds[self.keep_per_app :]:

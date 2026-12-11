@@ -15,7 +15,7 @@ services:
       ASC_KEY_FILE: /secrets/AuthKey.p8
       APP_PASSWORD_FILE: /secrets/app-password.txt
       # Optional:
-      # KEEP_BUILDS: "2"
+      # KEEP_BUILDS: "-1"     # builds kept per app, -1 = all
       # MAX_UPLOAD_MB: "4096"
       # ZIP_LEVEL: "6"
       # LOG_LEVEL: INFO        # DEBUG shows every zsign line and API call

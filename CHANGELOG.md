@@ -16,6 +16,7 @@ All notable changes are documented here. The format follows
   without uploading again.
 
 ### Changed
+- `KEEP_BUILDS` accepts `-1` (keep every build) and defaults to it; `0` is rejected.
 - App-group warnings are short and point to the guide instead of explaining everything in one line.
 
 ## [2.0.0] - 2026-12-11

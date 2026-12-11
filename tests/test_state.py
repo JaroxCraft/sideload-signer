@@ -79,8 +79,30 @@ def test_settings_from_env(tmp_path):
     assert s.keep_builds == 3 and not s.cookie_secure and s.public_url == "https://s.example"
 
 
+def test_keep_builds_defaults_to_all(tmp_path):
+    assert Settings.from_env(env(tmp_path)).keep_builds == -1
+    assert Settings.from_env(env(tmp_path, KEEP_BUILDS="-1")).keep_builds == -1
+
+
+def test_library_keeps_everything_with_minus_one(tmp_path):
+    lib = Library(tmp_path, keep_per_app=-1)
+    for i in range(3):
+        ipa = tmp_path / f"in{i}.ipa"
+        ipa.write_bytes(b"PK")
+        lib.add(Build(build_id=f"b{i}", bundle_id="com.x", name="X", version=str(i), created=i), ipa, None)
+    assert len(lib.all()) == 3
+
+
 @pytest.mark.parametrize(
-    "override", [{"PUBLIC_URL": "s.example"}, {"APP_PASSWORD": "short"}, {"KEEP_BUILDS": "x"}, {"LOG_FORMAT": "xml"}]
+    "override",
+    [
+        {"PUBLIC_URL": "s.example"},
+        {"APP_PASSWORD": "short"},
+        {"KEEP_BUILDS": "x"},
+        {"KEEP_BUILDS": "0"},
+        {"KEEP_BUILDS": "-2"},
+        {"LOG_FORMAT": "xml"},
+    ],
 )
 def test_settings_rejects_bad_values(tmp_path, override):
     with pytest.raises(ConfigError):

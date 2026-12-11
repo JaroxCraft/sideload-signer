@@ -59,6 +59,13 @@ def _int(env: Mapping[str, str], name: str, default: int, minimum: int = 0) -> i
     return value
 
 
+def _keep_builds(env: Mapping[str, str]) -> int:
+    value = _int(env, "KEEP_BUILDS", -1, minimum=-1)
+    if value == 0:
+        raise ConfigError("KEEP_BUILDS must be -1 (keep all) or at least 1")
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     """All settings of a running instance. Build it with :meth:`from_env`."""
@@ -72,7 +79,7 @@ class Settings:
     asc_key_file: Path
     app_password: str
     zsign_path: str = "zsign"
-    keep_builds: int = 2
+    keep_builds: int = -1  # signed builds kept per app; -1 keeps all
     max_upload_mb: int = 4096
     zip_level: int = 6
     log_level: str = "INFO"
@@ -99,7 +106,7 @@ class Settings:
             asc_key_file=Path(_get(env, "ASC_KEY_FILE")),
             app_password=_secret(env, "APP_PASSWORD"),
             zsign_path=env.get("ZSIGN", "zsign"),
-            keep_builds=_int(env, "KEEP_BUILDS", 2, minimum=1),
+            keep_builds=_keep_builds(env),
             max_upload_mb=_int(env, "MAX_UPLOAD_MB", 4096, minimum=1),
             zip_level=min(_int(env, "ZIP_LEVEL", 6), 9),
             log_level=env.get("LOG_LEVEL", "INFO").upper(),
