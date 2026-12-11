@@ -99,6 +99,11 @@ class ProvisionedBundle:
 
 
 def app_id_identifier(team_id: str, main_bundle_id: str, bundle_id: str) -> str:
+    if main_bundle_id.endswith("." + team_id):
+        # "App ID mode": the bundle IDs already are App IDs.
+        if bundle_id == main_bundle_id or bundle_id.startswith(main_bundle_id + "."):
+            return bundle_id
+        return f"{bundle_id}.{team_id}"
     if bundle_id == main_bundle_id:
         return f"{main_bundle_id}.{team_id}"
     if bundle_id.startswith(main_bundle_id + "."):

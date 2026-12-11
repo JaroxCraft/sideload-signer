@@ -14,8 +14,12 @@
     <a class="button primary big ios-only" href="{{ build.install_url }}">Install on this iPhone</a>
     <p class="desktop-only">Scan the code with your iPhone's camera, then tap <strong>Install</strong>.</p>
     <p class="muted small">The app replaces an installed version with the same bundle ID and keeps its data.</p>
-    <div class="row gap">
+    <div class="row gap wrap">
       <a class="button" href="/api/builds/{{ build.build_id }}/download">Download IPA</a>
+      {% if build.has_source %}
+      <button class="button" data-resign="{{ build.build_id }}">Sign again</button>
+      <button class="button" data-resign="{{ build.build_id }}" data-review="1">Sign again with options</button>
+      {% endif %}
       <button class="button danger-outline" data-delete-build="{{ build.build_id }}">Delete</button>
       {% if build.job_id %}<a class="button" href="/jobs/{{ build.job_id }}">Job log</a>{% endif %}
     </div>
@@ -23,6 +27,15 @@
   <img class="qr" src="/i/{{ build.token }}/qr.svg" alt="QR code for the install page" width="180" height="180">
 </section>
 
+<div id="build-fixes"></div>
+{% if build.saved_options %}
+<section class="card">
+  <div class="row between wrap"><h2>Saved options</h2>
+    <button class="button small danger-outline" data-forget="{{ build.original_bundle_id or build.bundle_id }}">Forget</button></div>
+  <p class="muted small">New versions of this app are signed with these options automatically. Change them with <strong>Sign again with options</strong>.</p>
+  <p class="small">{% set so = build.saved_options %}Bundle ID: {{ 'App ID' if so.bundle_id_mode == 'app_id' else (so.bundle_id or 'original') }}{% if so.display_name %} · Name: {{ so.display_name }}{% endif %}{% if so.remove_extensions %} · Removed: {{ so.remove_extensions|map('replace', 'PlugIns/', '')|join(', ') }}{% endif %}{% if so.enable_file_sharing %} · File sharing{% endif %}</p>
+</section>
+{% endif %}
 {% if build.warnings %}
 <section class="card warnings">
   <h2>Warnings</h2>
@@ -79,4 +92,19 @@
   </table></div>
 </section>
 {% endif %}
+{% endblock %}
+{% block scripts %}
+<script id="fixes-data" type="application/json">{{ build.fixes|tojson }}</script>
+<script>
+  (() => {
+    const fixes = JSON.parse(document.getElementById("fixes-data").textContent);
+    const resign = {{ build.build_id|tojson if build.has_source else 'null' }};
+    document.getElementById("build-fixes").replaceChildren(...fixes.map((f) => renderFix(f, { resignBuild: resign })));
+    document.querySelector("[data-forget]")?.addEventListener("click", async (e) => {
+      if (!confirm("Forget the saved options for this app?")) return;
+      await Api.del("/api/preferences/" + encodeURIComponent(e.target.dataset.forget));
+      location.reload();
+    });
+  })();
+</script>
 {% endblock %}

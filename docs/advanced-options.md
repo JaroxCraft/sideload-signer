@@ -8,7 +8,9 @@ skips them.
 |---|---|---|
 | Display name | Sets `CFBundleDisplayName` and the name in every `InfoPlist.strings` | |
 | Version | Sets `CFBundleShortVersionString` | Cosmetic |
-| Bundle ID | Renames the app and all extensions (prefix replaced) | Lets you install a second copy, **but the vendor's push notifications stop working** |
+| Bundle ID: keep the original | Default. Bundle IDs stay as the vendor shipped them | The vendor's push notifications work |
+| Bundle ID: use the App ID | Bundle IDs become the App IDs (`<bundle id>.<TEAMID>`, extensions follow) | Fixes features iOS looks up by App ID: lock screen Now Playing ("The lock screen cannot open …"), Handoff, widgets that open the app. **Vendor push stops** |
+| Bundle ID: custom | Renames the app and all extensions (prefix replaced) | Lets you install a second copy, **but the vendor's push notifications stop working** |
 | Minimum iOS | Sets `MinimumOSVersion` | Lowering it does not make the code run on older iOS |
 | Custom icon | Replaces the app icon with a PNG | |
 | Extensions | Unticked extensions are deleted before signing | Fewer App IDs and profiles; widgets/sharing of removed extensions disappear |
@@ -20,6 +22,15 @@ skips them.
 | Files-app sharing | `UIFileSharingEnabled` and `UISupportsDocumentBrowser` | |
 | Remove device restrictions | Deletes `UISupportedDevices` | For IPAs thinned to other device models |
 | Compression | ZIP level of the signed IPA | `None` is fastest; `Smallest` takes much longer for big apps |
+
+## Remembered options and signing again
+
+*Remember these options* (on by default) stores the choices per app (keyed by the original bundle ID).
+Later uploads of the same app use them automatically, also without *Customize before signing*.
+Version and icon are never remembered. *Forget* on the build page removes them.
+
+The uploaded IPA of the newest build of every app is kept, so **Sign again** and **Sign again with
+options** work without uploading again (for example after fixing an App ID in the developer portal).
 
 ## Tweaks and Cydia Substrate
 

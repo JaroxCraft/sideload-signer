@@ -13,6 +13,12 @@ def test_app_id_identifier_follows_sideloadly_scheme():
     assert app_id_identifier(TEAM, "com.a", "org.b.x") == "org.b.x.TEAMID1234"
 
 
+def test_app_id_identifier_in_app_id_mode():
+    main = "com.a.TEAMID1234"
+    assert app_id_identifier(TEAM, main, main) == main
+    assert app_id_identifier(TEAM, main, "com.a.TEAMID1234.share") == "com.a.TEAMID1234.share"
+
+
 def test_primary_group_prefers_the_group_most_bundles_share():
     # Spotify-like: the app has two groups, the notification extensions only one of them.
     main = ["group.com.spotify.client.widget", "group.com.spotify.client.notification"]
@@ -84,8 +90,36 @@ def test_verify_flags_app_id_of_other_bundle(tmp_path):
     assert "does not belong" in report.failed_bundles[0].errors[0]
 
 
-def test_group_mismatch_is_only_a_warning_and_only_with_redirect(tmp_path):
+def test_group_mismatch_is_flagged_only_with_redirect(tmp_path):
     path = signed_ipa(tmp_path, ext_groups=["group.b"])
-    assert verify_signed(path, redirects_app_groups=False).warnings == []
+    assert not verify_signed(path, redirects_app_groups=False).bundles[1].app_group_differs_from
     report = verify_signed(path, redirects_app_groups=True)
-    assert report.ok and len(report.warnings) == 1
+    assert report.ok
+    assert report.bundles[1].app_group_differs_from == "group.a"
+
+
+def test_verify_accepts_app_id_mode(tmp_path):
+    """Bundle IDs that already are App IDs (App ID mode) must verify too."""
+    from builders import info_plist
+
+    app = "Payload/Demo.app/"
+    bid = f"com.example.demo.{TEAM}"
+    files = {
+        app + "Info.plist": info_plist(bid, "Demo"),
+        app + "Demo": macho({"application-identifier": f"{TEAM}.{bid}", "aps-environment": "production"}),
+        app + "embedded.mobileprovision": profile(f"{TEAM}.{bid}"),
+    }
+    path = tmp_path / "s.ipa"
+    path.write_bytes(ipa(files))
+    assert verify_signed(path, False).ok
+
+
+def test_fix_guides_are_specific():
+    from sideload_signer.signing.fixes import group_missing, group_not_shared
+
+    fix = group_not_shared("Spotify", "PlugIns/WidgetExtension.appex", "com.s.T.widget", "RES1", "group.w", "group.n")
+    assert fix.title == "Let WidgetExtension see Spotify's data"
+    assert "RES1" in fix.link
+    assert any("group.n" in step for step in fix.steps)
+    assert "untick WidgetExtension" in fix.alternative
+    assert group_missing("App", "", "com.a.T", "R", "group.a").alternative == ""

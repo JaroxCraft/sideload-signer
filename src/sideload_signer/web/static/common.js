@@ -93,3 +93,77 @@ document.addEventListener("click", async (event) => {
   await Api.del("/api/builds/" + button.dataset.deleteBuild);
   location.href = "/";
 });
+
+// Text with **bold** markers -> nodes (never HTML, so user data stays inert).
+function richText(text) {
+  return text
+    .split(/(\*\*[^*]+\*\*)/)
+    .filter(Boolean)
+    .map((part) =>
+      part.startsWith("**") && part.endsWith("**")
+        ? el("strong", { text: part.slice(2, -2) })
+        : document.createTextNode(part),
+    );
+}
+
+// A guided fix (see signing/fixes.py) as a card with numbered steps.
+function renderFix(fix, { resignBuild } = {}) {
+  const actions = el(
+    "div",
+    { class: "row gap wrap" },
+    fix.link
+      ? el("a", {
+          class: "button primary",
+          href: fix.link,
+          target: "_blank",
+          rel: "noopener",
+          text: fix.link_label || "Open developer portal",
+        })
+      : null,
+    resignBuild
+      ? el("button", {
+          class: "button",
+          "data-resign": resignBuild,
+          text: "Sign again",
+        })
+      : null,
+  );
+  return el(
+    "article",
+    { class: "card fix" },
+    el(
+      "div",
+      { class: "fix-head" },
+      el("span", { class: "fix-icon", text: "!" }),
+      el("h2", { text: fix.title }),
+    ),
+    el("p", { text: fix.problem }),
+    el("h3", { text: "How to fix it" }),
+    el(
+      "ol",
+      { class: "steps" },
+      fix.steps.map((step) => el("li", {}, richText(step))),
+    ),
+    actions,
+    fix.alternative
+      ? el("p", { class: "muted small alt" }, richText(fix.alternative))
+      : null,
+  );
+}
+
+// "Sign again" buttons (build page, job result, fixes).
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-resign]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const review = button.dataset.review === "1" ? 1 : 0;
+    const data = await Api.post(
+      `/api/builds/${button.dataset.resign}/resign?review=${review}`,
+    );
+    location.href = data.url;
+  } catch (err) {
+    button.disabled = false;
+    alert(err.message);
+  }
+});

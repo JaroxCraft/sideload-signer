@@ -21,6 +21,7 @@ class BundleCheck:
     profile_app_id: str = ""
     aps_environment: str | None = None
     first_app_group: str = ""
+    app_group_differs_from: str = ""  # set when an app-group redirect tweak makes this matter
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -108,7 +109,7 @@ def verify_signed(ipa: Path, redirects_app_groups: bool) -> VerifyReport:
                 check.errors.append("no provisioning profile embedded")
             if check.profile_app_id and check.app_id != check.profile_app_id:
                 check.errors.append(f"signature ({check.app_id}) and profile ({check.profile_app_id}) disagree")
-            if check.app_id and _team_free(check.app_id) != check.bundle_id:
+            if check.app_id and check.bundle_id not in (_team_free(check.app_id), check.app_id.partition(".")[2]):
                 check.errors.append(f"App ID {check.app_id} does not belong to {check.bundle_id}")
             check.aps_environment = macho.entitlements.get("aps-environment")
             groups = macho.entitlements.get("com.apple.security.application-groups") or []
@@ -125,11 +126,7 @@ def verify_signed(ipa: Path, redirects_app_groups: bool) -> VerifyReport:
                 and app_first_group
                 and check.first_app_group != app_first_group
             ):
-                check.warnings.append(
-                    f"{relpath} uses app group {check.first_app_group}, the app uses {app_first_group}. "
-                    "This tweak redirects app groups, so the extension will not see the app's data "
-                    "(for example empty notification previews). Add the app's group to this extension's "
-                    "App ID in the developer portal and sign again."
-                )
+                # Not an error: the app installs and runs. The pipeline turns this into a guided fix.
+                check.app_group_differs_from = app_first_group
             checks.append(check)
     return VerifyReport(checks)

@@ -94,7 +94,16 @@ def _update_main_plist(app_path: Path, changes: dict, removals: tuple[str, ...] 
     write_plist_like(info_path, info)
 
 
-def prepare(app: AppInfo, options: SigningOptions) -> PrepareReport:
+def target_bundle_id(original: str, options: SigningOptions, team_id: str) -> str:
+    """The app's bundle ID after applying ``options`` (unchanged by default)."""
+    if options.bundle_id:
+        return options.bundle_id
+    if options.bundle_id_mode == "app_id" and not original.endswith("." + team_id):
+        return f"{original}.{team_id}"
+    return original
+
+
+def prepare(app: AppInfo, options: SigningOptions, team_id: str = "") -> PrepareReport:
     """Apply repairs and user options to the unpacked app in place. Updates ``app.bundles``."""
     report = PrepareReport()
 
@@ -134,12 +143,18 @@ def prepare(app: AppInfo, options: SigningOptions) -> PrepareReport:
     # 2. Bundle identifiers.
     main = app.main
     old_main_id = main.bundle_id
-    if options.bundle_id and options.bundle_id != old_main_id:
-        _set_bundle_id(app, main, options.bundle_id, report)
-        report.warnings.append(
-            "The bundle ID was changed. The app installs next to the original, but the vendor's push "
-            "notifications will not reach it."
-        )
+    new_main_id = target_bundle_id(old_main_id, options, team_id)
+    if new_main_id != old_main_id:
+        _set_bundle_id(app, main, new_main_id, report)
+        if options.bundle_id:
+            report.warnings.append(
+                "The bundle ID was changed. The app installs next to the original, but the vendor's push "
+                "notifications will not reach it."
+            )
+        else:
+            report.notes.append(
+                f"Bundle ID set to the App ID {new_main_id} (lock screen and Handoff work, vendor push does not)"
+            )
     for bundle in app.nested:
         new_id = bundle.bundle_id
         if new_id.startswith(old_main_id + "."):

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ job.app.name or job.filename }} · Sideload Signer{% endblock %}
 {% block content %}
-<div id="job" data-job-id="{{ job.id }}">
+<div id="job" data-job-id="{{ job.id }}" data-team="{{ team_id }}">
   <section class="job-head">
     <div class="icon placeholder" id="job-icon">{{ (job.app.name or job.filename)[:1] }}</div>
     <div class="grow">
@@ -23,6 +23,7 @@
 
   <section class="card result" id="result" hidden></section>
   <section class="card error-box" id="error" hidden></section>
+  <section id="fixes"></section>
   <section class="card warnings" id="warnings" hidden></section>
 
   <section class="card" id="review" hidden>
@@ -30,16 +31,31 @@
     <p class="muted small">Everything is optional. Leave a field empty to keep the app's own value.</p>
     <form id="options-form" class="options">
       <fieldset>
+        <legend>Bundle ID</legend>
+        <p class="muted small">The bundle ID decides which features of the app work. You can change this later with <strong>Sign again with options</strong>.</p>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="bundle_id_mode" value="original" checked>
+            <span><strong>Keep the original</strong> <span class="badge done">recommended</span><br>
+            <span class="muted small">Push notifications from the app's service arrive. A few system features that look the app up by its App ID may not work.</span></span></label>
+          <label class="choice"><input type="radio" name="bundle_id_mode" value="app_id">
+            <span><strong>Use the App ID</strong> <span class="mono small" id="app-id-preview"></span><br>
+            <span class="muted small">Use this when the app says something like <em>"The lock screen cannot open …"</em> or asks you to sign it with this bundle ID. Lock screen Now Playing, Handoff and widgets that open the app work. Push notifications from the app's service stop.</span></span></label>
+          <label class="choice"><input type="radio" name="bundle_id_mode" value="custom">
+            <span><strong>Custom bundle ID</strong><br>
+            <span class="muted small">Installs a second copy next to the original. Push notifications from the app's service stop.</span>
+            <input name="bundle_id" placeholder="com.example.myapp" autocapitalize="off" spellcheck="false" disabled></span></label>
+        </div>
+      </fieldset>
+      <fieldset>
         <legend>App</legend>
         <div class="grid2">
           <label>Display name <input name="display_name" placeholder="unchanged" maxlength="64"></label>
           <label>Version <input name="version" placeholder="unchanged" inputmode="decimal"></label>
-          <label>Bundle ID <input name="bundle_id" placeholder="unchanged" autocapitalize="off" spellcheck="false"></label>
           <label>Minimum iOS <input name="minimum_os" placeholder="unchanged" inputmode="decimal"></label>
         </div>
-        <p class="hint warn-text" id="bundle-id-hint" hidden>A different bundle ID installs the app next to the original, but the vendor's push notifications will no longer arrive.</p>
         <label>Custom icon (PNG) <input type="file" accept=".png" data-attach="icon"></label>
       </fieldset>
+
       <fieldset>
         <legend>Extensions</legend>
         <p class="muted small">Unticked extensions are removed. Removing extensions makes the app smaller and avoids App IDs for them.</p>
@@ -68,6 +84,8 @@
           </select>
         </label>
       </fieldset>
+      <label class="switch remember"><input type="checkbox" name="remember" checked><span class="toggle"></span> <span id="remember-label">Remember these options for future versions of this app</span></label>
+      <p class="muted small" id="saved-note" hidden></p>
       <p class="error-text" id="options-error" hidden></p>
       <div class="row gap end">
         <button type="button" class="button" id="use-defaults">Sign with defaults</button>

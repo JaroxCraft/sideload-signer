@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import os
 import plistlib
 import re
 import shutil
@@ -68,7 +69,11 @@ def create_app(services: Services) -> FastAPI:
     settings = services.settings
     auth = Auth(settings.app_password, settings.cookie_secure, settings.session_days)
     templates = Jinja2Templates(directory=HERE / "templates")
-    templates.env.globals.update(version=__version__, public_url=settings.public_url)
+    templates.env.globals.update(
+        version=__version__,
+        public_url=settings.public_url,
+        team_id=getattr(getattr(services, "provisioner", None), "team_id", ""),
+    )
     templates.env.filters.update(bytes=_human_bytes, ago=_ago, date=_date)
 
     app = FastAPI(title="Sideload Signer", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
@@ -81,6 +86,7 @@ def create_app(services: Services) -> FastAPI:
     def build_view(build: Build) -> dict[str, Any]:
         data = build.to_dict()
         data.update(
+            saved_options=services.preferences.get(build.original_bundle_id or build.bundle_id),
             install_url=install_url(build),
             page_url=f"{settings.public_url}/i/{build.token}",
             icon_url=f"/i/{build.token}/icon.png" if build.has_icon else "",
@@ -233,7 +239,7 @@ def create_app(services: Services) -> FastAPI:
         progress(received, seconds)
         services.store.finish_stage(job, "upload", f"{_human_bytes(received)} at {received / 1e6 / seconds:.1f} MB/s")
         log.info("Received %s (%s) in %.1f s", name, _human_bytes(received), seconds, extra={"job_id": job.id})
-        services.runner.submit(job, target, None if review else SigningOptions())
+        services.runner.submit(job, target)
         return JSONResponse({"job": job.id, "url": f"/jobs/{job.id}"})
 
     @app.get("/api/jobs/{job_id}")
@@ -265,8 +271,12 @@ def create_app(services: Services) -> FastAPI:
         auth.require(request)
         job = get_job(job_id)
         try:
-            options = SigningOptions.from_dict(await request.json())
-            services.runner.continue_with(job, options)
+            payload = await request.json()
+            if not isinstance(payload, dict):
+                raise OptionsError("Expected a JSON object")
+            remember = bool(payload.pop("remember", False))
+            options = SigningOptions.from_dict(payload)
+            services.runner.continue_with(job, options, remember=remember)
         except (OptionsError, ValueError) as exc:
             raise HTTPException(400, str(exc)) from exc
         return JSONResponse({"ok": True})
@@ -303,6 +313,40 @@ def create_app(services: Services) -> FastAPI:
         if not job.state.finished:
             raise HTTPException(409, "Cancel the job first")
         services.store.delete(job_id)
+        return JSONResponse({"ok": True})
+
+    @app.post("/api/builds/{build_id}/resign")
+    def build_resign(request: Request, build_id: str, review: int = 0) -> JSONResponse:
+        """Sign the kept source IPA of a build again (with saved options, or reviewing them first)."""
+        auth.require(request)
+        build = services.library.get(build_id)
+        if build is None:
+            raise HTTPException(404, "Unknown build")
+        source = services.library.source_path(build)
+        if not build.has_source or not source.is_file():
+            raise HTTPException(409, "The original IPA of this build is no longer stored; please upload it again")
+        job = Job(id=Job.new_id(), filename=build.source or "source.ipa", review_requested=bool(review))
+        job.source_build = build.build_id
+        work = services.runner.work_dir(job.id)
+        work.mkdir(parents=True)
+        target = work / "upload.ipa"
+        try:
+            os.link(source, target)  # same file system: instant and no extra space
+        except OSError:
+            shutil.copyfile(source, target)
+        size = target.stat().st_size
+        job.upload = {"bytes": size, "seconds": 0, "mb_per_s": None, "reused": True}
+        services.store.add(job)
+        services.store.start_stage(job, "upload")
+        services.store.finish_stage(job, "upload", f"reused the stored IPA ({_human_bytes(size)})")
+        log.info("Signing %s again from build %s", build.name, build.build_id, extra={"job_id": job.id})
+        services.runner.submit(job, target)
+        return JSONResponse({"job": job.id, "url": f"/jobs/{job.id}"})
+
+    @app.delete("/api/preferences/{bundle_id}")
+    def preferences_delete(request: Request, bundle_id: str) -> JSONResponse:
+        auth.require(request)
+        services.preferences.delete(bundle_id)
         return JSONResponse({"ok": True})
 
     @app.delete("/api/builds/{build_id}")

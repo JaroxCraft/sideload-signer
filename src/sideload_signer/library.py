@@ -43,6 +43,9 @@ class Build:
     profile_expires: str = ""
     signing_seconds: float = 0.0
     has_icon: bool = False
+    has_source: bool = False  # the uploaded IPA is kept with the newest build for "Sign again"
+    fixes: list[dict[str, Any]] = field(default_factory=list)
+    signing_options: dict[str, Any] = field(default_factory=dict)
     schema: int = SCHEMA
 
     def to_dict(self) -> dict[str, Any]:
@@ -75,6 +78,41 @@ def _migrate_v1(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+class Preferences:
+    """Signing options remembered per app (keyed by the app's original bundle ID)."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        root.mkdir(parents=True, exist_ok=True)
+
+    def _path(self, bundle_id: str) -> Path:
+        safe = "".join(c for c in bundle_id if c.isalnum() or c in ".-_")
+        return self.root / f"{safe}.json"
+
+    def get(self, bundle_id: str) -> dict[str, Any] | None:
+        path = self._path(bundle_id)
+        try:
+            return json.loads(path.read_text()) if path.is_file() else None
+        except ValueError:
+            log.warning("Ignoring unreadable preferences %s", path.name)
+            return None
+
+    def set(self, bundle_id: str, options: dict[str, Any]) -> None:
+        self._path(bundle_id).write_text(json.dumps(options, indent=1, ensure_ascii=False))
+
+    def delete(self, bundle_id: str) -> None:
+        self._path(bundle_id).unlink(missing_ok=True)
+
+    def all(self) -> dict[str, dict[str, Any]]:
+        out = {}
+        for path in sorted(self.root.glob("*.json")):
+            try:
+                out[path.stem] = json.loads(path.read_text())
+            except ValueError:
+                continue
+        return out
+
+
 class Library:
     def __init__(self, root: Path, keep_per_app: int = 2):
         self.root = root
@@ -90,7 +128,10 @@ class Library:
     def icon_path(self, build: Build) -> Path:
         return self.folder(build) / "icon.png"
 
-    def add(self, build: Build, ipa: Path, icon: Path | None) -> Build:
+    def source_path(self, build: Build) -> Path:
+        return self.folder(build) / "source.ipa"
+
+    def add(self, build: Build, ipa: Path, icon: Path | None, source: Path | None = None) -> Build:
         folder = self.folder(build)
         folder.mkdir(parents=True, exist_ok=False)
         shutil.move(str(ipa), folder / "app.ipa")
@@ -98,6 +139,15 @@ class Library:
         if icon and icon.is_file():
             shutil.copyfile(icon, folder / "icon.png")
             build.has_icon = True
+        if source and source.is_file():
+            # Only the newest build of an app keeps its source, to save space.
+            for older in self.all():
+                if older.bundle_id == build.bundle_id and older.has_source:
+                    self.source_path(older).unlink(missing_ok=True)
+                    older.has_source = False
+                    self._write(older)
+            shutil.move(str(source), self.source_path(build))
+            build.has_source = True
         self._write(build)
         self._prune(build.bundle_id)
         return build
