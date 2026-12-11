@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from sideload_signer.config import Settings
 from sideload_signer.jobs import JobStore
-from sideload_signer.library import Build, Library
+from sideload_signer.library import Build, Library, Preferences
 from sideload_signer.web.app import create_app
 
 HEADERS = {"X-Requested-With": "sideload-signer"}
@@ -20,7 +20,7 @@ class FakeRunner:
     def work_dir(self, job_id):
         return self.root / job_id
 
-    def submit(self, job, upload, options):
+    def submit(self, job, upload, options=None):
         self.submitted.append((job.id, upload, options))
 
     def queue_position(self, job_id):
@@ -33,6 +33,7 @@ class FakeServices:
     store: JobStore
     library: Library
     runner: FakeRunner
+    preferences: Preferences
 
     def status(self, refresh=False):
         return {
@@ -67,7 +68,11 @@ def make_client(tmp_path):
     )
     settings.ensure_dirs()
     services = FakeServices(
-        settings, JobStore(settings.jobs_dir), Library(settings.builds_dir), FakeRunner(settings.work_dir)
+        settings,
+        JobStore(settings.jobs_dir),
+        Library(settings.builds_dir),
+        FakeRunner(settings.work_dir),
+        Preferences(tmp_path / "preferences"),
     )
     return TestClient(create_app(services)), services
 
@@ -130,3 +135,19 @@ def test_public_install_endpoints(tmp_path):
     assert client.get(f"/i/{build.token}/app.ipa").content == b"PK"
     assert client.get(f"/i/{build.token}/qr.svg").headers["content-type"].startswith("image/svg")
     assert client.get("/i/wrong/manifest.plist").status_code == 404
+
+
+def test_resign_reuses_kept_source(tmp_path):
+    client, services = make_client(tmp_path)
+    login(client)
+    ipa = tmp_path / "x.ipa"
+    ipa.write_bytes(b"PK")
+    source = tmp_path / "src.ipa"
+    source.write_bytes(b"PK-source")
+    build = services.library.add(Build(build_id="b1", bundle_id="com.x", name="X", version="1"), ipa, None, source)
+    assert build.has_source
+    r = client.post(f"/api/builds/{build.build_id}/resign", headers=HEADERS)
+    assert r.status_code == 200
+    job_id, upload, options = services.runner.submitted[-1]
+    assert upload.read_bytes() == b"PK-source" and options is None
+    assert client.get(f"/api/jobs/{job_id}").json()["stages"][0]["state"] == "done"

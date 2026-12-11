@@ -61,6 +61,7 @@
     renderStages();
     renderResult();
     renderWarnings();
+    renderFixes();
     renderApp();
     renderProvisioning();
     renderVerification();
@@ -103,6 +104,15 @@
     );
   }
 
+  function renderFixes() {
+    const box = $("fixes");
+    const resign =
+      job.state === "done" && job.build?.has_source ? job.build.build_id : null;
+    box.replaceChildren(
+      ...(job.fixes || []).map((f) => renderFix(f, { resignBuild: resign })),
+    );
+  }
+
   function renderResult() {
     const box = $("result");
     const build = job.build;
@@ -142,6 +152,14 @@
             href: `/api/builds/${build.build_id}/download`,
             text: "Download IPA",
           }),
+          build.has_source
+            ? el("button", {
+                class: "button",
+                "data-resign": build.build_id,
+                "data-review": "1",
+                text: "Sign again with options",
+              })
+            : null,
         ),
       ),
       el("img", {
@@ -410,13 +428,22 @@
           ]
         : []),
     );
-    form.bundle_id.placeholder = job.app?.bundle_id || "unchanged";
     form.version.placeholder = job.app?.version || "unchanged";
     form.display_name.placeholder = job.app?.name || "unchanged";
     form.minimum_os.placeholder = job.app?.minimum_os || "unchanged";
-    form.bundle_id.addEventListener("input", () => {
-      $("bundle-id-hint").hidden = !form.bundle_id.value.trim();
-    });
+    const team = root.dataset.team;
+    $("app-id-preview").textContent =
+      job.app?.bundle_id && team ? `(${job.app.bundle_id}.${team})` : "";
+    const syncMode = () => {
+      form.bundle_id.disabled = form.bundle_id_mode.value !== "custom";
+    };
+    form
+      .querySelectorAll("[name=bundle_id_mode]")
+      .forEach((r) => r.addEventListener("change", syncMode));
+    $("remember-label").textContent =
+      `Remember these options for future versions of ${job.app?.name || "this app"}`;
+    applySaved(form, job.saved_options);
+    syncMode();
 
     form.querySelectorAll("[data-attach]").forEach((input) =>
       input.addEventListener("change", async () => {
@@ -455,11 +482,46 @@
     $("attached").replaceChildren(...items.map((t) => el("li", { text: t })));
   }
 
+  // Pre-fill the form with the options remembered for this app.
+  function applySaved(form, saved) {
+    if (!saved) return;
+    $("saved-note").hidden = false;
+    $("saved-note").textContent =
+      "Pre-filled with the options you saved for this app.";
+    for (const key of ["display_name", "minimum_os"])
+      if (saved[key]) form[key].value = saved[key];
+    const mode = saved.bundle_id
+      ? "custom"
+      : saved.bundle_id_mode || "original";
+    form.querySelector(`[name=bundle_id_mode][value=${mode}]`).checked = true;
+    if (saved.bundle_id) form.bundle_id.value = saved.bundle_id;
+    for (const key of [
+      "remove_watch_apps",
+      "remove_app_clips",
+      "inject_into_extensions",
+      "enable_file_sharing",
+      "remove_device_restrictions",
+    ])
+      if (key in saved) form[key].checked = !!saved[key];
+    const removed = new Set(saved.remove_extensions || []);
+    form.querySelectorAll("[data-ext]").forEach((c) => {
+      c.checked = !saved.remove_all_extensions && !removed.has(c.dataset.ext);
+    });
+    const dropped = new Set(saved.remove_dylibs || []);
+    form
+      .querySelectorAll("[data-dylib]")
+      .forEach((c) => (c.checked = !dropped.has(c.dataset.dylib)));
+    if (saved.zip_level != null) form.zip_level.value = String(saved.zip_level);
+  }
+
   function collect(form) {
     const value = (name) => form[name].value.trim();
+    const mode = form.bundle_id_mode.value;
     const opts = {
       display_name: value("display_name"),
-      bundle_id: value("bundle_id"),
+      bundle_id_mode: mode === "app_id" ? "app_id" : "original",
+      bundle_id: mode === "custom" ? value("bundle_id") : "",
+      remember: form.remember.checked,
       version: value("version"),
       minimum_os: value("minimum_os"),
       remove_extensions: [...form.querySelectorAll("[data-ext]")]

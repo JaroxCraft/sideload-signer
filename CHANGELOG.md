@@ -4,6 +4,20 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org).
 
+## [2.1.0] - 2026-12-11
+
+### Added
+- Guided fixes: problems that need the developer portal (app groups) come with a step-by-step guide,
+  the exact App ID and group, a direct link and an alternative.
+- Bundle ID modes: keep the original (push works) or use the App ID (lock screen Now Playing, Handoff
+  and widgets work), plus custom.
+- Options are remembered per app and applied to later uploads automatically.
+- The newest build of each app keeps its source IPA: **Sign again** and **Sign again with options**
+  without uploading again.
+
+### Changed
+- App-group warnings are short and point to the guide instead of explaining everything in one line.
+
 ## [2.0.0] - 2026-12-11
 
 ### Added

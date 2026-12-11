@@ -13,7 +13,7 @@ from . import __version__
 from .apple import AppStoreConnectClient, Provisioner, SigningIdentity
 from .config import Settings
 from .jobs import JobStore
-from .library import Library
+from .library import Library, Preferences
 from .pipeline import Runner
 from .signing.zsign import ZSign
 
@@ -30,6 +30,7 @@ class Services:
     store: JobStore
     library: Library
     runner: Runner
+    preferences: Preferences
     _status: dict[str, Any] = field(default_factory=dict)
     _status_at: float = 0.0
     _status_lock: threading.Lock = field(default_factory=threading.Lock)
@@ -43,7 +44,8 @@ class Services:
         zsign = ZSign(settings.zsign_path)
         store = JobStore(settings.jobs_dir)
         library = Library(settings.builds_dir, settings.keep_builds)
-        runner = Runner(settings, store, library, provisioner, zsign)
+        preferences = Preferences(settings.data_dir / "preferences")
+        runner = Runner(settings, store, library, provisioner, zsign, preferences)
         # Work folders of jobs that no longer exist (crash, restart) are garbage.
         known = {j.id for j in store.all() if not j.state.finished}
         for folder in settings.work_dir.iterdir():
@@ -55,7 +57,7 @@ class Services:
             identity.team_id,
             identity.expires.date(),
         )
-        return cls(settings, identity, provisioner, zsign, store, library, runner)
+        return cls(settings, identity, provisioner, zsign, store, library, runner, preferences)
 
     def status(self, refresh: bool = False) -> dict[str, Any]:
         """Certificate, API and device status, cached because OCSP and API calls are slow."""

@@ -758,3 +758,93 @@ html.ios .desktop-only {
     gap: 0;
   }
 }
+
+/* Guided fixes */
+.fix {
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+}
+.fix-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.fix-head h2 {
+  margin: 0;
+}
+.fix-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--warn);
+  color: #fff;
+  font-weight: 800;
+  font-size: 14px;
+}
+.fix p {
+  margin: 6px 0;
+}
+.steps {
+  margin: 4px 0 14px;
+  padding-left: 22px;
+}
+.steps li {
+  margin: 8px 0;
+  padding-left: 4px;
+}
+.fix .alt {
+  margin-top: 12px;
+}
+
+/* Radio choices in the options form */
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.choice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 400;
+  font-size: 14px;
+  margin: 0;
+}
+.choice:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.choice input[type="radio"] {
+  width: auto;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+.choice input[name="bundle_id"] {
+  margin-top: 8px;
+}
+.remember {
+  margin: 12px 0 4px;
+}
+
+.fix p,
+.steps li,
+.warnings li,
+.facts dd {
+  overflow-wrap: anywhere;
+}
+
+.checks .switch {
+  flex-wrap: wrap;
+}
+.checks .meta {
+  overflow-wrap: anywhere;
+}

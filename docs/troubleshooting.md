@@ -19,8 +19,12 @@ for the app itself), or an injected tweak needs Cydia Substrate that the app doe
 bundle ID in the advanced options always breaks vendor push notifications.
 
 **Notification previews or widgets are empty.** The extension does not share the app's app group.
-The job shows a warning naming the extension; assign the app's group to that App ID in the developer
-portal (Identifiers → App ID → App Groups) and sign again.
+The job and the build page show a guide (*Let … see …'s data*) with the exact App ID, the group to
+tick and a button that opens the right page in the developer portal; then press **Sign again**.
+
+**"The lock screen cannot open …" or the app asks to be signed with `<bundle id>.<TEAMID>`.** iOS
+looks some features up by the App ID. Press **Sign again with options** and choose *Bundle ID: use the
+App ID*. Vendor push notifications stop with this choice.
 
 **"… uses app groups, but its App ID … has none assigned".** The App Store Connect API cannot assign
 groups. Open the link from the warning, configure App Groups for that App ID, and sign again.

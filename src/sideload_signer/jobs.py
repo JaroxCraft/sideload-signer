@@ -98,6 +98,9 @@ class Job:
     build_id: str = ""
     finished: float | None = None
     attachments: list[str] = field(default_factory=list)
+    fixes: list[dict[str, Any]] = field(default_factory=list)  # guided fixes (see signing/fixes.py)
+    saved_options: dict[str, Any] | None = None  # options remembered for this app, if any
+    source_build: str = ""  # set when the job re-signs the source of an earlier build
 
     @staticmethod
     def new_id() -> str:

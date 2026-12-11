@@ -23,7 +23,8 @@ from .config import Settings
 from .ipa.model import AppInfo
 from .ipa.reader import IpaError, extract_ipa, inspect_app
 from .jobs import Job, JobState, JobStore, StageState
-from .library import Build, Library
+from .library import Build, Library, Preferences
+from .signing import fixes
 from .signing.options import OptionsError, SigningOptions
 from .signing.prepare import prepare
 from .signing.tweaks import TweakError, prepare_tweaks
@@ -72,6 +73,7 @@ class JobContext:
     upload: Path
     app: AppInfo | None = None
     options: SigningOptions = field(default_factory=SigningOptions)
+    use_saved_options: bool = True  # apply the options remembered for this app, if any
     cancel: threading.Event = field(default_factory=threading.Event)
 
     @property
@@ -86,10 +88,19 @@ class JobContext:
 class Runner:
     """Owns the worker thread and runs pipeline phases for queued jobs."""
 
-    def __init__(self, settings: Settings, store: JobStore, library: Library, provisioner: Provisioner, zsign: ZSign):
+    def __init__(
+        self,
+        settings: Settings,
+        store: JobStore,
+        library: Library,
+        provisioner: Provisioner,
+        zsign: ZSign,
+        preferences: Preferences,
+    ):
         self.settings = settings
         self.store = store
         self.library = library
+        self.preferences = preferences
         self.provisioner = provisioner
         self.zsign = zsign
         self._queue: queue.Queue[str] = queue.Queue()
@@ -105,21 +116,29 @@ class Runner:
     def work_dir(self, job_id: str) -> Path:
         return self.settings.work_dir / job_id
 
-    def submit(self, job: Job, upload: Path, options: SigningOptions | None) -> None:
+    def submit(self, job: Job, upload: Path, options: SigningOptions | None = None) -> None:
+        """Queue a job. ``options=None`` means: the app's saved options, or the defaults."""
         ctx = JobContext(work=self.work_dir(job.id), upload=upload)
         if options is not None:
             ctx.options = options
+            ctx.use_saved_options = False
             job.options = options.to_dict()
         self._contexts[job.id] = ctx
         self.store.add(job)
         self._queue.put(job.id)
 
-    def continue_with(self, job: Job, options: SigningOptions) -> None:
+    def continue_with(self, job: Job, options: SigningOptions, remember: bool = False) -> None:
         if job.state is not JobState.REVIEW:
             raise OptionsError("This job is not waiting for options.")
         ctx = self._context(job)
         ctx.options = options
+        ctx.use_saved_options = False
         job.options = options.to_dict()
+        app_id = str(job.app.get("bundle_id", ""))
+        if remember and app_id:
+            self.preferences.set(app_id, options.remembered())
+            job.saved_options = options.remembered()
+            self.store.write(job, "info", f"Saved these options for future versions of {job.app.get('name', app_id)}.")
         job.review_requested = False
         job.state = JobState.QUEUED
         self.store.save(job, force=True)
@@ -195,6 +214,11 @@ class Runner:
         self._contexts.pop(job.id, None)
         shutil.rmtree(self.work_dir(job.id), ignore_errors=True)
 
+    def _add_fix(self, job: Job, fix: fixes.Fix) -> None:
+        if all(existing.get("key") != fix.key for existing in job.fixes):
+            job.fixes.append(fix.to_dict())
+            self.store.save(job, force=True)
+
     def _check_cancel(self, ctx: JobContext) -> None:
         if ctx.cancel.is_set():
             raise JobCancelled
@@ -227,6 +251,16 @@ class Runner:
             raise JobFailed("The app is still FairPlay-encrypted (downloaded from the App Store). Use a decrypted IPA.")
         ctx.app = app
         job.app = app.to_dict()
+        job.saved_options = self.preferences.get(app.bundle_id)
+        if job.saved_options and ctx.use_saved_options and not job.review_requested:
+            try:
+                ctx.options = SigningOptions.from_dict(job.saved_options)
+            except OptionsError as exc:
+                store.warn(job, f"Your saved options for this app are invalid and were ignored ({exc}).")
+            else:
+                job.options = ctx.options.to_dict()
+                summary = "; ".join(ctx.options.summary()) or "defaults"
+                store.write(job, "info", f"Using the options you saved for {app.name}: {summary}")
         kinds = Counter(str(b.kind) for b in app.nested)
         store.write(
             job,
@@ -270,10 +304,11 @@ class Runner:
     def _sign_attempt(self, job: Job, ctx: JobContext, app: AppInfo, options: SigningOptions) -> set[str]:
         """Run prepare → provision → sign → verify. Returns extensions to drop on retry (empty = done)."""
         store = self.store
+        job.fixes = []
 
         # Prepare --------------------------------------------------------------------------
         store.start_stage(job, "prepare")
-        report = prepare(app, options)
+        report = prepare(app, options, self.provisioner.team_id)
         job.changes = report.notes
         for note in report.notes:
             store.write(job, "info", note)
@@ -315,16 +350,20 @@ class Runner:
                 dropped.add(bundle.relpath)
                 continue
             provisioned.append(result)
-            if bundle.app_groups and not result.app_groups:
-                store.warn(
+        job.provisioning = [p.to_dict() for p in provisioned]
+        groups = {p.relpath: p.app_groups for p in provisioned}
+        primary = choose_primary_app_group(groups.get("", []), groups, app.bundle_id)
+        by_relpath = {b.relpath: b for b in app.bundles}
+        for result in provisioned:
+            if by_relpath[result.relpath].app_groups and not result.app_groups:
+                name = fixes.extension_name(result.relpath) if result.relpath else app.name
+                store.warn(job, f'{name} has no app group yet. See "Give {name} an app group" for how to fix it.')
+                self._add_fix(
                     job,
-                    (
-                        f"{bundle.relpath or 'The app'} uses app groups, but its App ID {result.app_id_identifier} "
-                        "has none assigned (Apple's API cannot do this). Assign one in the developer portal: "
-                        f"{Provisioner.portal_link(result.app_id_resource)}"
+                    fixes.group_missing(
+                        app.name, result.relpath, result.app_id_identifier, result.app_id_resource, primary
                     ),
                 )
-        job.provisioning = [p.to_dict() for p in provisioned]
         if dropped:
             store.finish_stage(job, "provision", f"{len(dropped)} extension(s) failed", StageState.FAILED)
             return dropped
@@ -334,8 +373,6 @@ class Runner:
 
         # Sign -----------------------------------------------------------------------------
         store.start_stage(job, "sign")
-        groups = {p.relpath: p.app_groups for p in provisioned}
-        primary = choose_primary_app_group(groups.get("", []), groups, app.bundle_id)
         if primary:
             store.write(job, "info", f"Shared app group: {primary}")
         frameworks = sum(1 for _ in app.app_path.rglob("*.framework")) + len(app.bundles)
@@ -395,6 +432,23 @@ class Runner:
             store.write(job, "info" if check.ok else "error", f"{label}: {check.app_id or '?'}{push} – {status}")
         for warning in verify.warnings:
             store.warn(job, warning)
+        provisioned_by_relpath = {p.relpath: p for p in provisioned}
+        for check in verify.bundles:
+            if check.app_group_differs_from and check.relpath in provisioned_by_relpath:
+                p = provisioned_by_relpath[check.relpath]
+                name = fixes.extension_name(check.relpath)
+                store.warn(job, f"{name} cannot see {app.name}'s data yet. See \"Let {name} see {app.name}'s data\".")
+                self._add_fix(
+                    job,
+                    fixes.group_not_shared(
+                        app.name,
+                        check.relpath,
+                        p.app_id_identifier,
+                        p.app_id_resource,
+                        check.first_app_group,
+                        check.app_group_differs_from,
+                    ),
+                )
         failed = {c.relpath for c in verify.failed_bundles}
         if "" in failed:
             store.finish_stage(job, "verify", "the app itself failed", StageState.FAILED)
@@ -424,9 +478,11 @@ class Runner:
             verify=job.verify,
             profile_expires=expires.isoformat() if expires else "",
             signing_seconds=round(sign_result.seconds, 1),
+            fixes=list(job.fixes),
+            signing_options=options.to_dict(),
         )
         icon_file = next((p for p in sorted(meta_dir.glob("*.png"))), None) if meta_dir.is_dir() else None
-        self.library.add(build, output, icon_file)
+        self.library.add(build, output, icon_file, source=ctx.upload)
         job.build_id = build.build_id
         store.finish_stage(job, "publish", "ready to install")
         self._finish(job, JobState.DONE, f"Done: {app.name} {app.version} is ready to install.")

@@ -95,3 +95,25 @@ def test_options_validation():
         SigningOptions.from_dict({"zip_level": 12})
     opts = SigningOptions.from_dict({"version": "2.0", "remove_watch_apps": False})
     assert opts.summary() == ["Version: 2.0", "Remove watch apps: off"]
+
+
+def test_app_id_mode_uses_app_id_as_bundle_ids(tmp_path):
+    app = unpacked(tmp_path, sample_app_files())
+    report = prepare(app, SigningOptions(bundle_id_mode="app_id"), team_id="TEAMID1234")
+    assert plist(app)["CFBundleIdentifier"] == "com.example.demo.TEAMID1234"
+    assert plist(app, "PlugIns/Share.appex")["CFBundleIdentifier"] == "com.example.demo.TEAMID1234.share"
+    assert any("App ID" in n for n in report.notes)
+
+
+def test_app_id_mode_and_custom_bundle_id_are_exclusive():
+    with pytest.raises(OptionsError):
+        SigningOptions.from_dict({"bundle_id_mode": "app_id", "bundle_id": "com.x"})
+    with pytest.raises(OptionsError):
+        SigningOptions.from_dict({"bundle_id_mode": "other"})
+
+
+def test_remembered_options_skip_per_release_fields():
+    opts = SigningOptions.from_dict({"version": "9", "icon": "a.png", "display_name": "X", "bundle_id_mode": "app_id"})
+    remembered = opts.remembered()
+    assert "version" not in remembered and "icon" not in remembered
+    assert SigningOptions.from_dict(remembered).display_name == "X"
