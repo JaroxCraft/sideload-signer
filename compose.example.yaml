@@ -1,0 +1,24 @@
+# Example stack. Secrets live in ./secrets (never committed), data in ./data.
+services:
+  sideload-signer:
+    image: ghcr.io/jaroxcraft/sideload-signer:latest
+    container_name: sideload-signer
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      PUBLIC_URL: https://sideload.example.com
+      CERT_P12: /secrets/distribution.p12
+      CERT_P12_PASSWORD_FILE: /secrets/p12-password.txt
+      ASC_KEY_ID: XXXXXXXXXX
+      ASC_ISSUER_ID: 00000000-0000-0000-0000-000000000000
+      ASC_KEY_FILE: /secrets/AuthKey.p8
+      APP_PASSWORD_FILE: /secrets/app-password.txt
+    volumes:
+      - ./data:/data
+      - ./secrets:/secrets:ro
+    mem_limit: 1g
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

@@ -1,0 +1,6 @@
+.venv
+.git
+data
+secrets
+**/__pycache__
+*.ipa

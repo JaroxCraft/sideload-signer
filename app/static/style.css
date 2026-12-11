@@ -1,0 +1,41 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f4f4f7; --card: #fff; --text: #1c1c1e; --muted: #6e6e73; --line: #e2e2e7;
+  --accent: #0a84ff; --ok: #30a46c; --bad: #e5484d; --warn-bg: #fff4d6; --warn: #7a5a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #000; --card: #1c1c1e; --text: #f2f2f7; --muted: #98989f; --line: #2c2c2e;
+          --warn-bg: #3a2f0b; --warn: #f5d36b; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+       font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 20px 16px 60px; }
+header { display: flex; align-items: center; justify-content: space-between; }
+h1 { font-size: 28px; margin: 8px 0 16px; }
+h2 { font-size: 17px; margin: 0 0 12px; }
+.card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+label { display: block; font-weight: 600; }
+input[type=password] { display: block; width: 100%; margin: 8px 0 14px; padding: 12px; font: inherit;
+  border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+input[type=file] { display: block; width: 100%; margin-bottom: 12px; }
+button, .btn { display: inline-block; border: 0; border-radius: 10px; padding: 10px 16px; font: inherit;
+  font-weight: 600; background: var(--accent); color: #fff; text-decoration: none; cursor: pointer; }
+button:disabled { opacity: .45; cursor: default; }
+button.ghost { background: transparent; color: var(--muted); padding: 8px 10px; }
+progress { width: 100%; height: 8px; margin-top: 12px; }
+.status div { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 15px; }
+.status div + div { margin-top: 6px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+.apps { list-style: none; margin: 0; padding: 0; }
+.app { display: flex; gap: 12px; align-items: center; justify-content: space-between;
+       padding: 12px 0; border-top: 1px solid var(--line); }
+.app:first-child { border-top: 0; padding-top: 0; }
+.app small { display: block; color: var(--muted); font-size: 13px; word-break: break-all; }
+.actions { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+.warn { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 8px 10px;
+        font-size: 13px; margin: 8px 0 0; word-break: break-word; }
+.log { margin-top: 12px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+       white-space: pre-wrap; word-break: break-word; color: var(--muted); }
+.log .state { color: var(--text); font-weight: 600; font-family: inherit; }
