@@ -1,0 +1,31 @@
+name: Bug report
+description: Something did not sign, install or work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: App and version
+      placeholder: e.g. Instagram 458.0.0 with RyukGram 2.0.0
+  - type: input
+    id: ios
+    attributes:
+      label: iOS version
+  - type: input
+    id: version
+    attributes:
+      label: Sideload Signer version
+      description: Shown in the page footer.
+  - type: textarea
+    id: log
+    attributes:
+      label: Job log
+      description: Download it from the job page. It contains no secrets.
+      render: text

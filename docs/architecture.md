@@ -1,0 +1,71 @@
+# Architecture
+
+Sideload Signer is a single Python process (FastAPI + one background worker thread) that shells out
+to a patched `zsign` for the actual code signing.
+
+```
+src/sideload_signer/
+├── __main__.py          entry point, starts uvicorn with the app factory
+├── config.py            Settings from environment variables (+ *_FILE secrets)
+├── log.py               text / JSON log formatters
+├── services.py          builds every long-lived object once; cached status
+├── jobs.py              Job model (stages, log, results) + JSON persistence
+├── pipeline.py          Runner (worker thread) and the signing pipeline
+├── library.py           signed builds on disk, install tokens, pruning
+├── apple/
+│   ├── api.py           App Store Connect API client (JWT, retries, pagination)
+│   └── provisioning.py  App IDs, capabilities, Ad Hoc profiles, signing identity
+├── ipa/
+│   ├── macho.py         Mach-O reader: code-signature entitlements, encryption, dylibs
+│   ├── profile.py       provisioning profile parsing (no OpenSSL needed)
+│   ├── model.py         AppInfo / Bundle data model
+│   └── reader.py        safe extraction and inspection of IPAs
+├── signing/
+│   ├── options.py       SigningOptions (all advanced options + validation)
+│   ├── prepare.py       repairs and option changes on the unpacked app
+│   ├── tweaks.py        .dylib/.deb handling, substrate load-path rewriting
+│   ├── zsign.py         zsign wrapper (streaming output, certificate check)
+│   └── verify.py        post-signing verification straight from the ZIP
+└── web/
+    ├── app.py           routes: pages, JSON API, public install endpoints
+    ├── auth.py          single-password session cookie
+    ├── templates/       Jinja2 pages
+    └── static/          CSS and vanilla JS (no build step)
+```
+
+## Data flow
+
+1. `POST /api/uploads` streams the request body to `DATA_DIR/work/<job>/upload.ipa`, records
+   upload speed, creates a `Job` and hands it to the `Runner`.
+2. The `Runner` processes one job at a time. `_inspect` unpacks and inspects. If the user asked to
+   customise, the job stops in state `review` until `POST /api/jobs/<id>/options` arrives.
+3. `_sign_attempt` runs prepare → provision → sign → verify → publish. Extensions that cannot be
+   provisioned or fail verification are removed and the whole attempt restarts from the upload
+   (at most three attempts). Problems with the app itself are fatal.
+4. The signed IPA, its icon and `meta.json` go to `DATA_DIR/apps/<bundle id>/<build id>/`.
+
+The web UI polls `GET /api/jobs/<id>?since=<n>` once per second; the response contains the full job
+state plus only the log lines the client has not seen yet.
+
+## Persistence
+
+| Path | Content |
+|---|---|
+| `jobs/<id>.json` | job state and log (rewritten at most once per second while running) |
+| `apps/<bundle>/<build>/` | `app.ipa`, `icon.png`, `meta.json` (with the install token) |
+| `profiles/` | the last downloaded profile per App ID |
+| `work/<job>/` | upload and unpacked app; deleted when the job finishes |
+
+On start, jobs that were running are marked as failed and orphaned work folders are removed. Jobs
+waiting for options survive restarts: the app is unpacked again when the user continues.
+
+## Design decisions
+
+- **Sequential worker.** Signing is disk- and CPU-heavy and provisioning mutates the developer
+  account; running jobs one after the other keeps both predictable.
+- **Never change existing App IDs beyond Push.** Changing capabilities invalidates every profile of
+  that App ID, which would break other installs. New App IDs get the capabilities the app needs.
+- **Verification reads the ZIP, not the binary text.** Entitlements come from the code-signature blob
+  of every Mach-O slice; many apps embed their original entitlements as plain data.
+- **No JavaScript build step.** The UI is server-rendered Jinja2 plus small vanilla JS files so
+  contributors can change it without a Node toolchain.

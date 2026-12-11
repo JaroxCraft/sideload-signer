@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org).
+
+## [2.0.0] - 2026-12-11
+
+### Added
+- Pipeline with eight visible stages, timings, progress and live upload speed / ETA.
+- Optional review step with advanced options: display name, bundle ID, version, minimum iOS,
+  custom icon, per-extension removal, watch app / App Clip removal, `.dylib`/`.deb` tweak injection
+  (also into extensions), removal of injected libraries, Files-app sharing, device restriction
+  removal, compression level.
+- Automatic repairs: broken or encrypted extensions are removed, extension IDs without the app prefix
+  are fixed, duplicate extension IDs are made unique, leftover FairPlay data is deleted.
+- Automatic retry without extensions that fail provisioning or verification.
+- Build pages with QR code, public install page, IPA download, provisioning and verification tables.
+- Status page (certificate OCSP, API, devices, storage), job history with downloadable logs.
+- Structured logging (text or JSON) with job IDs; `LOG_LEVEL=DEBUG` traces zsign and API calls.
+- App icons extracted from the signed app.
+- Unit tests with synthetic Mach-O files and IPAs, CI with lint, types, tests and Docker build.
+
+### Changed
+- Shared app group is chosen by how many bundles use it, so apps like Spotify whose extensions use
+  different groups no longer fail verification; mismatches are warnings instead of errors.
+- UI and messages are in English.
+- Packaged as `sideload_signer` with a console script; configuration validated on start.
+
+## [1.0.0] - 2026-12-11
+
+- First version: upload, provisioning via App Store Connect API, signing with patched zsign, OTA install.

@@ -1,0 +1,132 @@
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from sideload_signer.config import Settings
+from sideload_signer.jobs import JobStore
+from sideload_signer.library import Build, Library
+from sideload_signer.web.app import create_app
+
+HEADERS = {"X-Requested-With": "sideload-signer"}
+
+
+@dataclass
+class FakeRunner:
+    root: Path
+    submitted: list = field(default_factory=list)
+    busy_job: str | None = None
+
+    def work_dir(self, job_id):
+        return self.root / job_id
+
+    def submit(self, job, upload, options):
+        self.submitted.append((job.id, upload, options))
+
+    def queue_position(self, job_id):
+        return 0
+
+
+@dataclass
+class FakeServices:
+    settings: Settings
+    store: JobStore
+    library: Library
+    runner: FakeRunner
+
+    def status(self, refresh=False):
+        return {
+            "version": "test",
+            "zsign": "x",
+            "checked": 0,
+            "devices": ["Phone"],
+            "certificate": {
+                "name": "Cert",
+                "team": "T",
+                "expires": "2030-01-01T00:00:00",
+                "days_left": 100,
+                "ocsp": "valid",
+                "revoked_at": "",
+            },
+            "api": {"ok": True, "error": ""},
+            "storage": {"library_bytes": 0, "free_bytes": 1, "total_bytes": 2},
+        }
+
+
+def make_client(tmp_path):
+    settings = Settings(
+        public_url="https://s.example",
+        data_dir=tmp_path,
+        cert_p12=tmp_path / "c",
+        cert_password="x",
+        asc_key_id="K",
+        asc_issuer_id="I",
+        asc_key_file=tmp_path / "k",
+        app_password="correct-horse",
+        cookie_secure=False,
+    )
+    settings.ensure_dirs()
+    services = FakeServices(
+        settings, JobStore(settings.jobs_dir), Library(settings.builds_dir), FakeRunner(settings.work_dir)
+    )
+    return TestClient(create_app(services)), services
+
+
+def login(client):
+    r = client.post(
+        "/login",
+        content="password=correct-horse&next=/",
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303 and r.headers["location"] == "/"
+
+
+def test_pages_require_login(tmp_path):
+    client, _ = make_client(tmp_path)
+    assert client.get("/", follow_redirects=False).status_code == 303
+    assert client.get("/api/status").status_code == 401
+
+
+def test_wrong_password_is_rejected(tmp_path):
+    client, _ = make_client(tmp_path)
+    r = client.post(
+        "/login",
+        content="password=nope",
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        follow_redirects=False,
+    )
+    assert "failed=1" in r.headers["location"]
+
+
+def test_dashboard_and_upload(tmp_path):
+    client, services = make_client(tmp_path)
+    login(client)
+    assert "Drop an IPA here" in client.get("/").text
+    # Writes need the custom header (CSRF protection).
+    assert client.post("/api/uploads?filename=a.ipa", content=b"PK..").status_code == 403
+    r = client.post("/api/uploads?filename=a.ipa", content=b"PK" + b"\0" * 2000, headers=HEADERS)
+    assert r.status_code == 200
+    job_id = r.json()["job"]
+    assert services.runner.submitted[0][0] == job_id
+    job = client.get(f"/api/jobs/{job_id}").json()
+    assert job["stages"][0]["state"] == "done" and job["upload"]["bytes"] == 2002
+
+
+def test_upload_rejects_non_zip(tmp_path):
+    client, _ = make_client(tmp_path)
+    login(client)
+    r = client.post("/api/uploads?filename=a.ipa", content=b"hello" * 500, headers=HEADERS)
+    assert r.status_code == 400
+
+
+def test_public_install_endpoints(tmp_path):
+    client, services = make_client(tmp_path)
+    ipa = tmp_path / "x.ipa"
+    ipa.write_bytes(b"PK")
+    build = services.library.add(Build(build_id="b1", bundle_id="com.x", name="X", version="1.0"), ipa, None)
+    manifest = client.get(f"/i/{build.token}/manifest.plist")
+    assert manifest.status_code == 200 and b"com.x" in manifest.content
+    assert client.get(f"/i/{build.token}/app.ipa").content == b"PK"
+    assert client.get(f"/i/{build.token}/qr.svg").headers["content-type"].startswith("image/svg")
+    assert client.get("/i/wrong/manifest.plist").status_code == 404

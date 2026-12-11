@@ -1,0 +1,393 @@
+"""HTTP layer: pages, JSON API and the public over-the-air install endpoints."""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import logging
+import plistlib
+import re
+import shutil
+import time
+import urllib.parse
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import segno
+from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from .. import __version__
+from ..jobs import Job, JobState, StageState
+from ..library import Build
+from ..pipeline import make_upload_callback
+from ..services import Services
+from ..signing.options import ICON_SUFFIXES, TWEAK_SUFFIXES, OptionsError, SigningOptions
+from .auth import COOKIE, Auth
+
+log = logging.getLogger(__name__)
+HERE = Path(__file__).parent
+SAFE_NAME = re.compile(r"[^A-Za-z0-9._ ()+-]+")
+
+
+def _human_bytes(value: float | int | None) -> str:
+    if value is None:
+        return "–"
+    size = float(value)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if size < 1000 or unit == "TB":
+            return f"{size:.0f} {unit}" if unit in ("B", "KB") else f"{size:.1f} {unit}"
+        size /= 1000
+    return f"{size:.1f} TB"
+
+
+def _ago(ts: float | None) -> str:
+    if not ts:
+        return "–"
+    delta = time.time() - ts
+    if delta < 60:
+        return "just now"
+    for seconds, unit in ((86400, "day"), (3600, "hour"), (60, "minute")):
+        if delta >= seconds:
+            n = int(delta // seconds)
+            return f"{n} {unit}{'s' if n != 1 else ''} ago"
+    return "–"
+
+
+def _date(value: str | float | None) -> str:
+    if not value:
+        return "–"
+    dt = datetime.fromtimestamp(value) if isinstance(value, int | float) else datetime.fromisoformat(value)
+    return dt.strftime("%d %b %Y")
+
+
+def create_app(services: Services) -> FastAPI:
+    settings = services.settings
+    auth = Auth(settings.app_password, settings.cookie_secure, settings.session_days)
+    templates = Jinja2Templates(directory=HERE / "templates")
+    templates.env.globals.update(version=__version__, public_url=settings.public_url)
+    templates.env.filters.update(bytes=_human_bytes, ago=_ago, date=_date)
+
+    app = FastAPI(title="Sideload Signer", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
+    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+
+    def install_url(build: Build) -> str:
+        manifest = f"{settings.public_url}/i/{build.token}/manifest.plist"
+        return "itms-services://?action=download-manifest&url=" + urllib.parse.quote(manifest, safe="")
+
+    def build_view(build: Build) -> dict[str, Any]:
+        data = build.to_dict()
+        data.update(
+            install_url=install_url(build),
+            page_url=f"{settings.public_url}/i/{build.token}",
+            icon_url=f"/i/{build.token}/icon.png" if build.has_icon else "",
+        )
+        return data
+
+    def render(request: Request, template: str, **context: Any) -> HTMLResponse:
+        return templates.TemplateResponse(request, template, context)
+
+    def page_guard(request: Request) -> RedirectResponse | None:
+        if not auth.is_logged_in(request):
+            return RedirectResponse(f"/login?next={urllib.parse.quote(request.url.path)}", status_code=303)
+        return None
+
+    def get_job(job_id: str) -> Job:
+        job = services.store.get(job_id)
+        if job is None:
+            raise HTTPException(404, "Unknown job")
+        return job
+
+    # --- auth --------------------------------------------------------------------------------
+
+    @app.get("/login", response_class=HTMLResponse)
+    def login_page(request: Request, next: str = "/", failed: int = 0) -> HTMLResponse:
+        return render(request, "login.html", next=next if next.startswith("/") else "/", failed=failed)
+
+    @app.post("/login")
+    async def login(request: Request) -> RedirectResponse:
+        form = urllib.parse.parse_qs((await request.body()).decode())
+        target = form.get("next", ["/"])[0]
+        target = target if target.startswith("/") and not target.startswith("//") else "/"
+        if not auth.check_password(form.get("password", [""])[0]):
+            log.warning("Failed login from %s", request.client.host if request.client else "?")
+            await asyncio.sleep(1.5)
+            return RedirectResponse(f"/login?failed=1&next={urllib.parse.quote(target)}", status_code=303)
+        response = RedirectResponse(target, status_code=303)
+        response.set_cookie(
+            COOKIE, auth.new_session(), max_age=auth.max_age, httponly=True, secure=auth.secure, samesite="lax"
+        )
+        return response
+
+    @app.post("/logout")
+    def logout() -> RedirectResponse:
+        response = RedirectResponse("/login", status_code=303)
+        response.delete_cookie(COOKIE)
+        return response
+
+    # --- pages -------------------------------------------------------------------------------
+
+    @app.get("/", response_class=HTMLResponse)
+    def dashboard(request: Request) -> Response:
+        if redirect := page_guard(request):
+            return redirect
+        apps = [
+            (build_view(latest), [build_view(b) for b in older]) for latest, older in services.library.latest_per_app()
+        ]
+        jobs = [j for j in services.store.all()[:12]]
+        return render(
+            request,
+            "dashboard.html",
+            status=services.status(),
+            apps=apps,
+            jobs=jobs,
+            max_upload=settings.max_upload_mb * 1_000_000,
+        )
+
+    @app.get("/jobs/{job_id}", response_class=HTMLResponse)
+    def job_page(request: Request, job_id: str) -> Response:
+        if redirect := page_guard(request):
+            return redirect
+        job = get_job(job_id)
+        build = services.library.get(job.build_id) if job.build_id else None
+        return render(request, "job.html", job=job, build=build_view(build) if build else None)
+
+    @app.get("/jobs", response_class=HTMLResponse)
+    def jobs_page(request: Request) -> Response:
+        if redirect := page_guard(request):
+            return redirect
+        return render(request, "jobs.html", jobs=services.store.all())
+
+    @app.get("/builds/{build_id}", response_class=HTMLResponse)
+    def build_page(request: Request, build_id: str) -> Response:
+        if redirect := page_guard(request):
+            return redirect
+        build = services.library.get(build_id)
+        if build is None:
+            raise HTTPException(404, "Unknown build")
+        return render(request, "build.html", build=build_view(build))
+
+    @app.get("/status", response_class=HTMLResponse)
+    def status_page(request: Request, refresh: int = 0) -> Response:
+        if redirect := page_guard(request):
+            return redirect
+        return render(request, "status.html", status=services.status(refresh=bool(refresh)), settings=settings)
+
+    # --- API ---------------------------------------------------------------------------------
+
+    @app.post("/api/uploads")
+    async def upload(request: Request, filename: str = "upload.ipa", review: int = 0) -> JSONResponse:
+        auth.require(request)
+        name = SAFE_NAME.sub("_", Path(filename).name)[:120] or "upload.ipa"
+        if not name.lower().endswith(".ipa"):
+            raise HTTPException(400, "Please upload an .ipa file")
+        limit = settings.max_upload_mb * 1_000_000
+        declared = int(request.headers.get("content-length") or 0)
+        if declared > limit:
+            raise HTTPException(413, f"The file is larger than the limit of {settings.max_upload_mb} MB")
+
+        job = Job(id=Job.new_id(), filename=name, review_requested=bool(review))
+        work = services.runner.work_dir(job.id)
+        work.mkdir(parents=True)
+        target = work / "upload.ipa"
+        services.store.add(job)
+        services.store.start_stage(job, "upload")
+
+        def abort(status: int, message: str) -> HTTPException:
+            shutil.rmtree(work, ignore_errors=True)
+            job.state, job.error, job.finished = JobState.FAILED, message, time.time()
+            services.store.finish_stage(job, "upload", message, StageState.FAILED)
+            return HTTPException(status, message)
+
+        progress = make_upload_callback(services.store, job)
+        started = time.monotonic()
+        received, first = 0, b""
+        last_report = 0.0
+        too_large = f"The file is larger than the limit of {settings.max_upload_mb} MB"
+        try:
+            with target.open("wb") as fh:
+                async for chunk in request.stream():
+                    if not first:
+                        first = chunk[:4]
+                    received += len(chunk)
+                    if received > limit:
+                        raise abort(413, too_large)
+                    fh.write(chunk)
+                    now = time.monotonic()
+                    if now - last_report > 1:
+                        last_report = now
+                        progress(received, now - started)
+        except HTTPException:
+            raise
+        except Exception as exc:  # client disconnected mid-upload
+            log.warning(
+                "Upload of %s aborted after %s: %s", name, _human_bytes(received), exc, extra={"job_id": job.id}
+            )
+            raise abort(400, "Upload aborted") from exc
+        seconds = max(time.monotonic() - started, 0.001)
+        if not first.startswith(b"PK"):
+            raise abort(400, "This is not an IPA (not a ZIP archive)")
+        progress(received, seconds)
+        services.store.finish_stage(job, "upload", f"{_human_bytes(received)} at {received / 1e6 / seconds:.1f} MB/s")
+        log.info("Received %s (%s) in %.1f s", name, _human_bytes(received), seconds, extra={"job_id": job.id})
+        services.runner.submit(job, target, None if review else SigningOptions())
+        return JSONResponse({"job": job.id, "url": f"/jobs/{job.id}"})
+
+    @app.get("/api/jobs/{job_id}")
+    def job_json(request: Request, job_id: str, since: int = 0) -> JSONResponse:
+        auth.require(request)
+        job = get_job(job_id)
+        data = job.to_dict(log_since=max(since, 0))
+        data["queue_position"] = services.runner.queue_position(job.id)
+        if job.build_id and (build := services.library.get(job.build_id)):
+            data["build"] = build_view(build)
+        return JSONResponse(data)
+
+    @app.get("/api/jobs/{job_id}/log.txt")
+    def job_log(request: Request, job_id: str) -> Response:
+        auth.require(request)
+        job = get_job(job_id)
+        lines = [
+            f"{datetime.fromtimestamp(e.t):%Y-%m-%d %H:%M:%S} {e.level.upper():7} {e.stage:9} {e.message}"
+            for e in job.log
+        ]
+        return Response(
+            "\n".join(lines) + "\n",
+            media_type="text/plain",
+            headers={"Content-Disposition": f'attachment; filename="{job.id}.log"'},
+        )
+
+    @app.post("/api/jobs/{job_id}/options")
+    async def job_options(request: Request, job_id: str) -> JSONResponse:
+        auth.require(request)
+        job = get_job(job_id)
+        try:
+            options = SigningOptions.from_dict(await request.json())
+            services.runner.continue_with(job, options)
+        except (OptionsError, ValueError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return JSONResponse({"ok": True})
+
+    @app.post("/api/jobs/{job_id}/attachments")
+    async def job_attachment(request: Request, job_id: str, file: UploadFile) -> JSONResponse:
+        auth.require(request)
+        job = get_job(job_id)
+        if job.state is not JobState.REVIEW:
+            raise HTTPException(409, "Files can only be added while the job waits for options")
+        name = SAFE_NAME.sub("_", Path(file.filename or "file").name)[:120]
+        if not name.lower().endswith(TWEAK_SUFFIXES + ICON_SUFFIXES):
+            raise HTTPException(400, "Supported files: .dylib, .deb, .png")
+        folder = services.runner.work_dir(job.id) / "attachments"
+        folder.mkdir(parents=True, exist_ok=True)
+        with (folder / name).open("wb") as fh:
+            while chunk := await file.read(1024 * 1024):
+                fh.write(chunk)
+        if name not in job.attachments:
+            job.attachments.append(name)
+        services.store.write(job, "info", f"Attached {name}")
+        return JSONResponse({"name": name})
+
+    @app.post("/api/jobs/{job_id}/cancel")
+    def job_cancel(request: Request, job_id: str) -> JSONResponse:
+        auth.require(request)
+        services.runner.cancel(get_job(job_id))
+        return JSONResponse({"ok": True})
+
+    @app.delete("/api/jobs/{job_id}")
+    def job_delete(request: Request, job_id: str) -> JSONResponse:
+        auth.require(request)
+        job = get_job(job_id)
+        if not job.state.finished:
+            raise HTTPException(409, "Cancel the job first")
+        services.store.delete(job_id)
+        return JSONResponse({"ok": True})
+
+    @app.delete("/api/builds/{build_id}")
+    def build_delete(request: Request, build_id: str) -> JSONResponse:
+        auth.require(request)
+        if not services.library.delete(build_id):
+            raise HTTPException(404, "Unknown build")
+        return JSONResponse({"ok": True})
+
+    @app.get("/api/builds/{build_id}/download")
+    def build_download(request: Request, build_id: str) -> FileResponse:
+        auth.require(request)
+        build = services.library.get(build_id)
+        if build is None:
+            raise HTTPException(404, "Unknown build")
+        filename = f"{SAFE_NAME.sub('_', build.name)}-{build.version}-signed.ipa"
+        return FileResponse(services.library.ipa_path(build), filename=filename, media_type="application/octet-stream")
+
+    @app.get("/api/status")
+    def status_json(request: Request, refresh: int = 0) -> JSONResponse:
+        auth.require(request)
+        return JSONResponse(services.status(refresh=bool(refresh)))
+
+    @app.get("/healthz")
+    def healthz() -> dict[str, Any]:
+        return {"ok": True, "version": __version__, "busy": services.runner.busy_job is not None}
+
+    # --- public install endpoints (the token is the secret; iOS fetches these itself) -------
+
+    def build_by_token(token: str) -> Build:
+        build = services.library.by_token(token)
+        if build is None:
+            raise HTTPException(404, "Unknown or deleted build")
+        return build
+
+    @app.get("/i/{token}", response_class=HTMLResponse)
+    def install_page(request: Request, token: str) -> HTMLResponse:
+        build = build_by_token(token)
+        return render(request, "install.html", build=build_view(build))
+
+    @app.get("/i/{token}/manifest.plist")
+    def manifest(token: str) -> Response:
+        build = build_by_token(token)
+        assets = [{"kind": "software-package", "url": f"{settings.public_url}/i/{token}/app.ipa"}]
+        if build.has_icon:
+            icon = f"{settings.public_url}/i/{token}/icon.png"
+            assets += [{"kind": "display-image", "url": icon}, {"kind": "full-size-image", "url": icon}]
+        body = plistlib.dumps(
+            {
+                "items": [
+                    {
+                        "assets": assets,
+                        "metadata": {
+                            "bundle-identifier": build.bundle_id,
+                            "bundle-version": build.version,
+                            "kind": "software",
+                            "title": build.name,
+                        },
+                    }
+                ]
+            }
+        )
+        log.info("Install requested for %s %s", build.name, build.version)
+        return Response(body, media_type="application/xml")
+
+    @app.get("/i/{token}/app.ipa")
+    def ipa(token: str) -> FileResponse:
+        build = build_by_token(token)
+        return FileResponse(services.library.ipa_path(build), media_type="application/octet-stream")
+
+    @app.get("/i/{token}/icon.png")
+    def icon(token: str) -> FileResponse:
+        build = build_by_token(token)
+        path = services.library.icon_path(build)
+        if not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path, media_type="image/png")
+
+    @app.get("/i/{token}/qr.svg")
+    def qr(token: str) -> Response:
+        build_by_token(token)
+        buf = io.BytesIO()
+        segno.make(f"{settings.public_url}/i/{token}", error="m").save(
+            buf, kind="svg", scale=6, border=2, dark="#111", light="#fff"
+        )
+        return Response(buf.getvalue(), media_type="image/svg+xml")
+
+    return app

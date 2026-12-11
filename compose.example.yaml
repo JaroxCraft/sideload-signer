@@ -1,4 +1,4 @@
-# Example stack. Secrets live in ./secrets (never committed), data in ./data.
+# Example deployment. Put the secrets into ./secrets (never commit them); signed apps go to ./data.
 services:
   sideload-signer:
     image: ghcr.io/jaroxcraft/sideload-signer:latest
@@ -7,13 +7,19 @@ services:
     ports:
       - "8000:8000"
     environment:
-      PUBLIC_URL: https://sideload.example.com
+      PUBLIC_URL: https://sideload.example.com   # HTTPS with a trusted certificate (iOS requirement)
       CERT_P12: /secrets/distribution.p12
       CERT_P12_PASSWORD_FILE: /secrets/p12-password.txt
       ASC_KEY_ID: XXXXXXXXXX
       ASC_ISSUER_ID: 00000000-0000-0000-0000-000000000000
       ASC_KEY_FILE: /secrets/AuthKey.p8
       APP_PASSWORD_FILE: /secrets/app-password.txt
+      # Optional:
+      # KEEP_BUILDS: "2"
+      # MAX_UPLOAD_MB: "4096"
+      # ZIP_LEVEL: "6"
+      # LOG_LEVEL: INFO        # DEBUG shows every zsign line and API call
+      # LOG_FORMAT: text       # or json
     volumes:
       - ./data:/data
       - ./secrets:/secrets:ro
