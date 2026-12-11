@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+data/
+secrets/
+*.p12
+*.p8
+*.mobileprovision
+*.ipa
+.env
