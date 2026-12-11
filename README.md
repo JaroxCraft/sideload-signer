@@ -85,7 +85,7 @@ otherwise; a reverse proxy with Let's Encrypt is fine).
 | `ASC_KEY_FILE` | – | Path to the API key (`AuthKey_XXXX.p8`) |
 | `APP_PASSWORD` / `_FILE` | – | Password for the web UI (min. 8 characters) |
 | `DATA_DIR` | `/data` | Signed apps, jobs, profile cache, work folders |
-| `KEEP_BUILDS` | `2` | Signed builds kept per app |
+| `KEEP_BUILDS` | `-1` | Signed builds kept per app; `-1` keeps all (only the newest also keeps its source IPA) |
 | `MAX_UPLOAD_MB` | `4096` | Upload size limit |
 | `ZIP_LEVEL` | `6` | Default compression of signed IPAs (0–9) |
 | `LOG_LEVEL` | `INFO` | `DEBUG` logs every zsign line and API call |

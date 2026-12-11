@@ -36,7 +36,7 @@
     <dt>Public URL</dt><dd class="mono">{{ settings.public_url }}</dd>
     <dt>Signed apps</dt><dd>{{ status.storage.library_bytes|bytes }}</dd>
     <dt>Disk</dt><dd>{{ status.storage.free_bytes|bytes }} free of {{ status.storage.total_bytes|bytes }}</dd>
-    <dt>Builds kept per app</dt><dd>{{ settings.keep_builds }}</dd>
+    <dt>Builds kept per app</dt><dd>{{ 'all' if settings.keep_builds < 0 else settings.keep_builds }}</dd>
   </dl>
 </section>
 {% endblock %}

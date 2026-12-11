@@ -52,7 +52,7 @@ state plus only the log lines the client has not seen yet.
 | Path | Content |
 |---|---|
 | `jobs/<id>.json` | job state and log (rewritten at most once per second while running) |
-| `apps/<bundle>/<build>/` | `app.ipa`, `icon.png`, `meta.json` (with the install token) |
+| `apps/<bundle>/<build>/` | `app.ipa`, `icon.png`, `meta.json` (with the install token); the newest build also keeps `source.ipa`. `KEEP_BUILDS` limits builds per app (default `-1`: keep all) |
 | `profiles/` | the last downloaded profile per App ID |
 | `work/<job>/` | upload and unpacked app; deleted when the job finishes |
 
