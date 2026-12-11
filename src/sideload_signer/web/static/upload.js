@@ -17,27 +17,41 @@
   let xhr = null;
 
   zone.addEventListener("click", () => xhr || input.click());
-  zone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
-  zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("drag"); });
+  zone.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      input.click();
+    }
+  });
+  zone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    zone.classList.add("drag");
+  });
   zone.addEventListener("dragleave", () => zone.classList.remove("drag"));
   zone.addEventListener("drop", (e) => {
     e.preventDefault();
     zone.classList.remove("drag");
     if (e.dataTransfer.files.length) start(e.dataTransfer.files[0]);
   });
-  input.addEventListener("change", () => input.files.length && start(input.files[0]));
+  input.addEventListener(
+    "change",
+    () => input.files.length && start(input.files[0]),
+  );
   cancel.addEventListener("click", () => xhr && xhr.abort());
 
   function start(file) {
     if (xhr) return;
     errorBox.hidden = true;
-    if (!file.name.toLowerCase().endsWith(".ipa")) return fail("Please choose an .ipa file.");
+    if (!file.name.toLowerCase().endsWith(".ipa"))
+      return fail("Please choose an .ipa file.");
     box.hidden = false;
     zone.hidden = true;
     label.textContent = file.name;
 
     // Exponentially smoothed speed so the ETA does not jump around.
-    let speed = 0, lastLoaded = 0, lastTime = performance.now();
+    let speed = 0,
+      lastLoaded = 0,
+      lastTime = performance.now();
     const startTime = lastTime;
     xhr = new XMLHttpRequest();
     const url = `/api/uploads?filename=${encodeURIComponent(file.name)}&review=${review.checked ? 1 : 0}`;
@@ -58,7 +72,10 @@
       bar.style.width = pct.toFixed(1) + "%";
       bytesEl.textContent = `${Format.bytes(e.loaded)} of ${Format.bytes(e.total)} (${pct.toFixed(0)}%)`;
       speedEl.textContent = speed ? Format.bytes(speed) + "/s" : "";
-      etaEl.textContent = speed && e.loaded < e.total ? Format.duration((e.total - e.loaded) / speed) + " left" : "Processing…";
+      etaEl.textContent =
+        speed && e.loaded < e.total
+          ? Format.duration((e.total - e.loaded) / speed) + " left"
+          : "Processing…";
     };
     xhr.onload = () => {
       const avg = file.size / ((performance.now() - startTime) / 1000);
@@ -68,7 +85,11 @@
         location.href = data.url;
       } else {
         let msg = xhr.responseText;
-        try { msg = JSON.parse(msg).detail; } catch (_) { /* plain text */ }
+        try {
+          msg = JSON.parse(msg).detail;
+        } catch (_) {
+          /* plain text */
+        }
         fail(msg || `Upload failed (${xhr.status})`);
       }
     };

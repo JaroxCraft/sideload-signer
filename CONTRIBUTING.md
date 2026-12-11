@@ -31,6 +31,7 @@ ruff check src tests
 ruff format --check src tests
 mypy
 pytest
+npx prettier@3 --check "src/sideload_signer/web/static/*.{js,css}"
 docker build .
 ```
 

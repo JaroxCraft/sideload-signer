@@ -27,6 +27,13 @@ jobs:
       - name: Tests
         run: pytest
 
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check JS/CSS formatting
+        run: npx --yes prettier@3 --check "src/sideload_signer/web/static/*.{js,css}"
+
   docker:
     runs-on: ubuntu-latest
     steps:
