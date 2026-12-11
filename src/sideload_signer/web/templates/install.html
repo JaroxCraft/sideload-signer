@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Install {{ build.name }}{% endblock %}
+{% block header %}{% endblock %}
+{% block main_class %}narrow center{% endblock %}
+{% block content %}
+<div class="install-public">
+  {% if build.icon_url %}<img class="icon big" src="{{ build.icon_url }}" alt="">{% else %}<div class="icon big placeholder">{{ build.name[:1] }}</div>{% endif %}
+  <h1>{{ build.name }}</h1>
+  <p class="muted">Version {{ build.version }} · {{ build.size|bytes }}</p>
+  <a class="button primary big ios-only" href="{{ build.install_url }}">Install</a>
+  <p class="desktop-only">Open this page on your iPhone in Safari to install the app.</p>
+  <p class="muted small">After tapping Install, go to the home screen to watch the download.</p>
+</div>
+{% endblock %}

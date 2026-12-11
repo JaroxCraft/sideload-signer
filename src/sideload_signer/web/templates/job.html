@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}{{ job.app.name or job.filename }} · Sideload Signer{% endblock %}
+{% block content %}
+<div id="job" data-job-id="{{ job.id }}">
+  <section class="job-head">
+    <div class="icon placeholder" id="job-icon">{{ (job.app.name or job.filename)[:1] }}</div>
+    <div class="grow">
+      <h1 id="job-title">{{ job.app.name or job.filename }}</h1>
+      <div class="muted small" id="job-subtitle">{{ job.filename }}</div>
+    </div>
+    <span class="badge {{ job.state }}" id="job-state">{{ job.state }}</span>
+  </section>
+
+  <section class="card">
+    <div class="row between small muted"><span id="job-stage-label">&nbsp;</span><span id="job-elapsed"></span></div>
+    <div class="bar"><span id="job-bar" style="width: {{ (job.progress * 100)|round(1) }}%"></span></div>
+    <ol class="stages" id="stages"></ol>
+    <div class="row gap end">
+      <button class="button danger-outline" id="cancel" hidden>Cancel</button>
+      <button class="button" id="delete-job" hidden>Delete job</button>
+    </div>
+  </section>
+
+  <section class="card result" id="result" hidden></section>
+  <section class="card error-box" id="error" hidden></section>
+  <section class="card warnings" id="warnings" hidden></section>
+
+  <section class="card" id="review" hidden>
+    <h2>Options</h2>
+    <p class="muted small">Everything is optional. Leave a field empty to keep the app's own value.</p>
+    <form id="options-form" class="options">
+      <fieldset>
+        <legend>App</legend>
+        <div class="grid2">
+          <label>Display name <input name="display_name" placeholder="unchanged" maxlength="64"></label>
+          <label>Version <input name="version" placeholder="unchanged" inputmode="decimal"></label>
+          <label>Bundle ID <input name="bundle_id" placeholder="unchanged" autocapitalize="off" spellcheck="false"></label>
+          <label>Minimum iOS <input name="minimum_os" placeholder="unchanged" inputmode="decimal"></label>
+        </div>
+        <p class="hint warn-text" id="bundle-id-hint" hidden>A different bundle ID installs the app next to the original, but the vendor's push notifications will no longer arrive.</p>
+        <label>Custom icon (PNG) <input type="file" accept=".png" data-attach="icon"></label>
+      </fieldset>
+      <fieldset>
+        <legend>Extensions</legend>
+        <p class="muted small">Unticked extensions are removed. Removing extensions makes the app smaller and avoids App IDs for them.</p>
+        <div id="extensions" class="checks"></div>
+        <label class="switch"><input type="checkbox" name="remove_watch_apps" checked><span class="toggle"></span> Remove watch apps</label>
+        <label class="switch"><input type="checkbox" name="remove_app_clips" checked><span class="toggle"></span> Remove App Clips</label>
+      </fieldset>
+      <fieldset>
+        <legend>Tweaks</legend>
+        <label>Inject .dylib or .deb files <input type="file" accept=".dylib,.deb" multiple data-attach="inject"></label>
+        <ul id="attached" class="small"></ul>
+        <label class="switch"><input type="checkbox" name="inject_into_extensions"><span class="toggle"></span> Also inject into extensions</label>
+        <div id="dylibs" class="checks"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Behaviour</legend>
+        <label class="switch"><input type="checkbox" name="enable_file_sharing"><span class="toggle"></span> Show the app's documents in the Files app</label>
+        <label class="switch"><input type="checkbox" name="remove_device_restrictions"><span class="toggle"></span> Remove device restrictions (UISupportedDevices)</label>
+        <label>Compression
+          <select name="zip_level">
+            <option value="">Default</option>
+            <option value="0">None (fastest, largest)</option>
+            <option value="1">Fast</option>
+            <option value="6">Balanced</option>
+            <option value="9">Smallest (slowest)</option>
+          </select>
+        </label>
+      </fieldset>
+      <p class="error-text" id="options-error" hidden></p>
+      <div class="row gap end">
+        <button type="button" class="button" id="use-defaults">Sign with defaults</button>
+        <button class="button primary">Sign</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" id="app-info" hidden>
+    <h2>App</h2>
+    <dl class="facts" id="app-facts"></dl>
+    <h3>Bundles</h3>
+    <div class="table-wrap"><table id="bundles"><thead><tr><th>Bundle</th><th>Type</th><th>Bundle ID</th><th>App groups</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="card" id="provisioning" hidden>
+    <h2>Provisioning</h2>
+    <div class="table-wrap"><table><thead><tr><th>Bundle</th><th>App ID</th><th>Profile</th><th>Valid until</th><th>App groups</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="card" id="verification" hidden>
+    <h2>Verification</h2>
+    <div class="table-wrap"><table><thead><tr><th>Bundle</th><th>Signed as</th><th>Push</th><th>First app group</th><th>Result</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <div class="row between wrap">
+      <h2>Log</h2>
+      <div class="row gap small">
+        <label class="switch"><input type="checkbox" id="log-debug"><span class="toggle"></span> Details</label>
+        <label class="switch"><input type="checkbox" id="log-follow" checked><span class="toggle"></span> Follow</label>
+        <a class="button small" href="/api/jobs/{{ job.id }}/log.txt">Download</a>
+      </div>
+    </div>
+    <div class="log" id="log" role="log" aria-live="polite"></div>
+  </section>
+</div>
+<script id="initial" type="application/json">{{ job.to_dict()|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="/static/job.js?v={{ version }}"></script>{% endblock %}

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ build.name }} {{ build.version }} · Sideload Signer{% endblock %}
+{% block content %}
+<section class="job-head">
+  {% if build.icon_url %}<img class="icon" src="{{ build.icon_url }}" alt="">{% else %}<div class="icon placeholder">{{ build.name[:1] }}</div>{% endif %}
+  <div class="grow">
+    <h1>{{ build.name }} <span class="muted">{{ build.version }}</span></h1>
+    <div class="muted small mono">{{ build.bundle_id }}</div>
+  </div>
+</section>
+
+<section class="card install-card">
+  <div class="grow stack">
+    <a class="button primary big ios-only" href="{{ build.install_url }}">Install on this iPhone</a>
+    <p class="desktop-only">Scan the code with your iPhone's camera, then tap <strong>Install</strong>.</p>
+    <p class="muted small">The app replaces an installed version with the same bundle ID and keeps its data.</p>
+    <div class="row gap">
+      <a class="button" href="/api/builds/{{ build.build_id }}/download">Download IPA</a>
+      <button class="button danger-outline" data-delete-build="{{ build.build_id }}">Delete</button>
+      {% if build.job_id %}<a class="button" href="/jobs/{{ build.job_id }}">Job log</a>{% endif %}
+    </div>
+  </div>
+  <img class="qr" src="/i/{{ build.token }}/qr.svg" alt="QR code for the install page" width="180" height="180">
+</section>
+
+{% if build.warnings %}
+<section class="card warnings">
+  <h2>Warnings</h2>
+  <ul>{% for w in build.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Details</h2>
+  <dl class="facts">
+    <dt>Version</dt><dd>{{ build.version }}{% if build.build %} (build {{ build.build }}){% endif %}</dd>
+    <dt>Minimum iOS</dt><dd>{{ build.minimum_os or '–' }}</dd>
+    <dt>Size</dt><dd>{{ build.size|bytes }}</dd>
+    <dt>Signed</dt><dd>{{ build.created|date }} ({{ build.created|ago }}){% if build.signing_seconds %} in {{ build.signing_seconds|round|int }} s{% endif %}</dd>
+    <dt>Valid until</dt><dd>{{ build.profile_expires|date }}</dd>
+    <dt>Source file</dt><dd class="ellipsis">{{ build.source or '–' }}</dd>
+    {% if build.original_bundle_id and build.original_bundle_id != build.bundle_id %}<dt>Original bundle ID</dt><dd class="mono">{{ build.original_bundle_id }}</dd>{% endif %}
+    <dt>Options</dt><dd>{% if build.options %}{{ build.options|join(', ') }}{% else %}Defaults{% endif %}</dd>
+  </dl>
+  {% if build.changes %}
+  <h3>Changes made while preparing</h3>
+  <ul class="small">{% for c in build.changes %}<li>{{ c }}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+
+{% if build.provisioning %}
+<section class="card">
+  <h2>Provisioning</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Bundle</th><th>App ID</th><th>Profile</th><th>Valid until</th><th>App groups</th></tr></thead>
+    <tbody>
+    {% for p in build.provisioning %}
+      <tr><td>{{ p.relpath or 'App' }}</td><td class="mono">{{ p.app_id }}</td>
+        <td>{{ p.profile }}{% if p.created_profile %} <span class="badge small done">new</span>{% endif %}</td>
+        <td>{{ p.profile_expires|date }}</td><td class="mono small">{{ p.app_groups|join(', ') or '–' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+
+{% if build.verify.bundles %}
+<section class="card">
+  <h2>Verification</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Bundle</th><th>Signed as</th><th>Push</th><th>First app group</th><th>Result</th></tr></thead>
+    <tbody>
+    {% for c in build.verify.bundles %}
+      <tr><td>{{ c.relpath or 'App' }}</td><td class="mono small">{{ c.app_id }}</td><td>{{ c.aps_environment or '–' }}</td>
+        <td class="mono small">{{ c.first_app_group or '–' }}</td>
+        <td>{% if c.ok %}<span class="badge done">ok</span>{% else %}<span class="badge failed">{{ c.errors|join('; ') }}</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

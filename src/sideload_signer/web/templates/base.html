@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}Sideload Signer{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css?v={{ version }}">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  {% block header %}
+  <header class="topbar">
+    <a class="brand" href="/"><img src="/static/favicon.svg" alt="" width="22" height="22"><span>Sideload Signer</span></a>
+    <nav>
+      <a href="/" {% if request.url.path == "/" %}aria-current="page"{% endif %}>Apps</a>
+      <a href="/jobs" {% if request.url.path.startswith("/jobs") %}aria-current="page"{% endif %}>Jobs</a>
+      <a href="/status" {% if request.url.path == "/status" %}aria-current="page"{% endif %}>Status</a>
+      <form method="post" action="/logout"><button class="link">Log out</button></form>
+    </nav>
+  </header>
+  {% endblock %}
+  <main class="{% block main_class %}{% endblock %}">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer">Sideload Signer {{ version }}</footer>
+  <script src="/static/common.js?v={{ version }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

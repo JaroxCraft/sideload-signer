@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Jobs · Sideload Signer{% endblock %}
+{% block content %}
+<h1>Jobs</h1>
+{% if not jobs %}<div class="card empty">No jobs yet.</div>{% endif %}
+<div class="list">
+  {% for job in jobs %}
+  <a class="list-row" href="/jobs/{{ job.id }}">
+    <div class="grow">
+      <strong>{{ job.app.name or job.filename }}</strong> <span class="muted">{{ job.app.version or '' }}</span>
+      <div class="muted small">{{ job.filename }} · {{ job.created|ago }}{% if job.upload.bytes %} · {{ job.upload.bytes|bytes }}{% endif %}{% if job.warnings %} · <span class="warn-text">{{ job.warnings|length }} warning{{ '' if job.warnings|length == 1 else 's' }}</span>{% endif %}</div>
+      {% if job.error %}<div class="error-text small ellipsis">{{ job.error }}</div>{% endif %}
+    </div>
+    <span class="badge {{ job.state }}">{{ 'needs options' if job.state == 'review' else job.state }}</span>
+  </a>
+  {% endfor %}
+</div>
+{% endblock %}

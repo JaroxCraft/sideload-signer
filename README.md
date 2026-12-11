@@ -1,84 +1,129 @@
-# sideload-signer
+# Sideload Signer
 
-Small self-hosted web service that re-signs iOS apps (IPAs) with your own Apple Developer
-account so that the vendor's **push notifications keep working**, and installs them on your
-iPhone over the air. Upload an IPA in the browser, tap *Installieren* on the iPhone. No Mac,
-no Sideloadly, no browser session in the Apple portal.
+Self-hosted web service that re-signs iOS apps with **your own Apple Developer account** and
+installs them on your iPhone over the air, **with the vendor's push notifications still working**.
 
-The UI is German; code and docs are English.
+Upload an IPA in the browser, tap **Install** on the iPhone. No Mac, no cable, no Apple ID login,
+no weekly refresh.
 
-## Why
+- **Push notifications that work.** Apps keep their original bundle identifiers and are signed for
+  the production push environment, so Instagram, TikTok, Spotify & co. still receive notifications.
+- **Every extension, automatically.** Notification services, widgets, share sheets, Safari and
+  ExtensionKit extensions each get their own App ID and Ad Hoc profile through the App Store Connect API.
+- **Defaults that always work.** Broken or unsupported bundles (watch apps, App Clips, extensions
+  without an executable, leftover FairPlay data, identifiers without the app prefix) are repaired or
+  removed with a clear note instead of failing the install.
+- **Advanced options when you want them:** display name, bundle ID, version, minimum iOS, custom icon,
+  remove individual extensions, inject `.dylib`/`.deb` tweaks (also into extensions), remove injected
+  libraries, Files-app sharing, remove device restrictions, compression level.
+- **Everything visible.** Live upload speed and ETA, every pipeline stage with timings, bundle and
+  provisioning tables, a verification report and a filterable, downloadable log.
+- **Library with install links and QR codes**, the last builds of every app, icons, expiry dates.
 
-Push notifications of apps like Instagram or TikTok only reach a re-signed app if
+## How it works
 
-1. the app keeps its **original bundle ID** in `Info.plist` (the vendor's server addresses it), and
-2. the signature carries `aps-environment = production`, which only a **Distribution (Ad Hoc)
-   profile** for an explicit App ID with Push gives you.
+```
+upload ─▶ unpack ─▶ inspect ─▶ prepare ─▶ provision ─▶ sign ─▶ verify ─▶ publish
+                       │           │           │          │         │
+                  bundles,     repairs &    App IDs,    patched   profile ↔
+                  entitlements options      profiles    zsign     signature
+```
 
-Sideloadly with an Apple ID signs with a Development certificate, so pushes never arrive.
-Every app extension (notification service, widgets, share, ...) also needs its own profile,
-otherwise iOS refuses to install the app.
+1. **Inspect**: find the app and every nested bundle (`PlugIns/`, `Extensions/`, `Watch/`,
+   `AppClips/`), read bundle IDs and the entitlements from the code signatures.
+2. **Prepare**: apply repairs and the chosen options to the unpacked app.
+3. **Provision**: for each bundle ensure an explicit App ID (`<bundle id>.<TEAMID>` for the app,
+   `<app id>.<TEAMID>.<suffix>` for extensions – the same scheme Sideloadly uses, so existing IDs are
+   reused), enable Push on the app and find or create an Ad Hoc profile with your Distribution
+   certificate and all registered devices.
+4. **Sign** with [zsign](https://github.com/zhlynn/zsign) plus a small patch (see below).
+5. **Verify** every bundle: signature and embedded profile agree, the App ID belongs to the bundle,
+   the app has production push. Failing extensions are removed and the app is signed again.
+6. **Publish** the build with an `itms-services://` install link, a public install page and a QR code.
 
-## What it does per upload
+### Why push notifications usually break
 
-1. Reads the IPA: main app and every extension (`PlugIns/`, `Extensions/`), their bundle IDs
-   and the entitlements of the input signature.
-2. Uses the **App Store Connect API** to make sure an explicit App ID exists for every bundle
-   (`<orig>.<TEAMID>` / `<orig>.<TEAMID>.<ext>`, the same scheme Sideloadly uses, so existing
-   IDs are reused), Push is enabled on the app, and an active **Ad Hoc profile** with your
-   Distribution certificate and all registered devices exists. Missing pieces are created,
-   outdated profiles created by this tool are replaced.
-3. Signs with a patched [zsign](https://github.com/zhlynn/zsign) (see below), keeping all
-   `Info.plist` bundle IDs unchanged.
-4. Verifies the result: every bundle has a matching profile, the app has production push, and
-   all bundles share the same first app group.
-5. Keeps the last two builds per app and serves an `itms-services://` install link.
+A vendor's server addresses push notifications to the app's bundle identifier and only uses Apple's
+production push servers. Re-signing tools that rename the bundle ID, or that sign with a free or
+Development certificate (`aps-environment = development`), therefore never receive them. Sideload
+Signer keeps the identifiers and signs with an Ad Hoc profile for an App ID that has Push enabled.
 
-### App groups (manual step for new apps)
+### App groups
 
-The App Store Connect API can enable the *App Groups* capability but cannot assign a group to
-an App ID ([Apple forum](https://developer.apple.com/forums/thread/861132)). For App IDs that
-already have groups (e.g. created by Sideloadly) nothing is needed. For a new app or a new
-extension that uses app groups, the job shows a warning with the portal link; assign the group
-there once and upload again.
+The App Store Connect API can enable the *App Groups* capability but cannot assign a group to an App
+ID ([Apple forum](https://developer.apple.com/forums/thread/861132)). When a new app or extension
+needs a group, the job shows a warning with a direct link to the developer portal; assign the group
+there once and sign again.
 
-Tweaks such as RyukGram inject `zxPluginsInject`, which redirects every app-group access into
-the *first* group of the bundle's own entitlements. Apple returns the groups of a profile in
-arbitrary order, so the service picks one group (`group.<bundle id>.*`, else one shared by all
-bundles) and the patched zsign moves it to the front for every bundle. Without that, e.g. the
-Instagram notification preview stays empty.
+Tweaks like *zxPluginsInject* redirect every app-group access into the **first** group of each
+process's entitlements. Apple returns a profile's groups in arbitrary order, so Sideload Signer picks
+the group most bundles share and the patched zsign puts it first everywhere. Without this, for example,
+Instagram's notification previews stay empty.
 
-## zsign patch
+## Quick start
 
-`zsign/sideloadly-appids-and-app-groups.patch` (applied in the Docker build on a pinned commit):
+Requirements: a paid Apple Developer account, an **Apple Distribution** certificate, at least one
+registered device, and a hostname with a **trusted HTTPS certificate** (iOS refuses OTA installs
+otherwise; a reverse proxy with Let's Encrypt is fine).
 
-- `bundle.cpp`: upstream only assigns a profile to an extension when the profile's App ID ends
-  with the extension's bundle ID. Sideloadly-style IDs put the team in the middle
-  (`TEAM.com.app.TEAM.ext`), so the match also compares after removing the team segments.
-- `openssl.cpp`: `ZSIGN_PRIMARY_GROUP_PREFIX` moves the matching app group to the front of the
-  entitlements of every bundle.
+1. Export the certificate and its private key as `.p12`. With OpenSSL 3 use the legacy algorithms,
+   which iOS tooling expects:
+   `openssl pkcs12 -export -legacy -inkey key.pem -in cert.pem -out distribution.p12`
+2. Create an App Store Connect API **team key** with the role *Admin* (Users and Access →
+   Integrations → App Store Connect API). Only Admin keys can create distribution profiles.
+3. Put the files into `./secrets/` and start the container with
+   [`compose.example.yaml`](compose.example.yaml).
 
 ## Configuration
 
-| Variable | Meaning |
-|---|---|
-| `PUBLIC_URL` | HTTPS base URL the iPhone uses (OTA installs require a trusted certificate) |
-| `CERT_P12`, `CERT_P12_PASSWORD_FILE` | Apple Distribution certificate + key as `.p12` (legacy encryption) and its password |
-| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_FILE` | App Store Connect API team key (role Admin, needed to create profiles) |
-| `APP_PASSWORD_FILE` | Password for the web UI |
-| `DATA_DIR` | Signed apps and cached profiles (default `/data`) |
-| `COOKIE_SECURE` | Set to `0` only for local testing over plain HTTP |
+| Variable | Default | Meaning |
+|---|---|---|
+| `PUBLIC_URL` | – | HTTPS base URL the iPhone uses |
+| `CERT_P12` | – | Path to the Apple Distribution certificate (`.p12`) |
+| `CERT_P12_PASSWORD` / `_FILE` | – | Its password |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID` | – | App Store Connect API key ID and issuer ID |
+| `ASC_KEY_FILE` | – | Path to the API key (`AuthKey_XXXX.p8`) |
+| `APP_PASSWORD` / `_FILE` | – | Password for the web UI (min. 8 characters) |
+| `DATA_DIR` | `/data` | Signed apps, jobs, profile cache, work folders |
+| `KEEP_BUILDS` | `2` | Signed builds kept per app |
+| `MAX_UPLOAD_MB` | `4096` | Upload size limit |
+| `ZIP_LEVEL` | `6` | Default compression of signed IPAs (0–9) |
+| `LOG_LEVEL` | `INFO` | `DEBUG` logs every zsign line and API call |
+| `LOG_FORMAT` | `text` | `json` for one JSON object per line |
+| `COOKIE_SECURE` | `1` | Set to `0` only for local testing over plain HTTP |
+| `SESSION_DAYS` | `30` | Login lifetime |
 
-See `compose.example.yaml`. The install endpoints under `/i/<token>/` need no login because
-iOS downloads them itself; the random token is the secret. Keep the service private (LAN/VPN).
+The install endpoints under `/i/<token>/` need no login because iOS downloads them itself; the
+random token per build is the secret. Run the service on a private network or behind a VPN.
 
-Create the `.p12` with `openssl pkcs12 -export -legacy ...`: iOS and older tools cannot read
-OpenSSL 3's default AES-256 encryption.
+## zsign patch
+
+[`zsign/sideloadly-appids-and-app-groups.patch`](zsign/sideloadly-appids-and-app-groups.patch) is
+applied to a pinned zsign commit during the Docker build:
+
+- `bundle.cpp`: upstream assigns a profile to an extension only when the profile's App ID ends with
+  the extension's bundle ID. Sideloadly-style IDs put the team in the middle
+  (`TEAM.com.app.TEAM.ext`), so the match also compares after removing the team segments.
+- `openssl.cpp`: `ZSIGN_PRIMARY_GROUP_PREFIX` moves the matching app group to the front of every
+  bundle's entitlements.
+
+## Documentation
+
+- [Architecture](docs/architecture.md) – modules, data flow, persistence
+- [Advanced options](docs/advanced-options.md) – what every option does and when to use it
+- [Troubleshooting](docs/troubleshooting.md) – common errors and their causes
+- [Contributing](CONTRIBUTING.md) – development setup, tests, conventions
 
 ## Development
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-# zsign with the patch applied must be on PATH or in $ZSIGN
-COOKIE_SECURE=0 PUBLIC_URL=http://127.0.0.1:8790 ... .venv/bin/python -m uvicorn app.main:app --port 8790
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/pytest && .venv/bin/ruff check src tests && .venv/bin/mypy
 ```
+
+Running locally needs a zsign binary with the patch applied (`ZSIGN=/path/to/zsign`) and
+`COOKIE_SECURE=0` when you use plain HTTP. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Disclaimer
+
+Only sign apps you are allowed to modify and install. This project is not affiliated with Apple.
