@@ -1,14 +1,32 @@
 {% extends "base.html" %}
+{% from "_macros.html" import app_icon, validity %}
 {% block title %}Install {{ build.name }}{% endblock %}
 {% block header %}{% endblock %}
-{% block main_class %}narrow center{% endblock %}
+{% block footer %}{% endblock %}
+{% block main_class %}center install{% endblock %}
 {% block content %}
-<div class="install-public">
-  {% if build.icon_url %}<img class="icon big" src="{{ build.icon_url }}" alt="">{% else %}<div class="icon big placeholder">{{ build.name[:1] }}</div>{% endif %}
-  <h1>{{ build.name }}</h1>
-  <p class="muted">Version {{ build.version }} · {{ build.size|bytes }}</p>
-  <a class="button primary big ios-only" href="{{ build.install_url }}">Install</a>
-  <p class="desktop-only">Open this page on your iPhone in Safari to install the app.</p>
-  <p class="muted small">After tapping Install, go to the home screen to watch the download.</p>
-</div>
+<section class="card receipt">
+  <div class="receipt-main">
+    {{ app_icon(build.icon_url, build.name, "big") }}
+    <div class="receipt-text">
+      <h1 class="receipt-title">{{ build.name }}</h1>
+      <p class="num">Version {{ build.version }} · {{ build.size|bytes }}</p>
+      <a class="button primary big ios-only" href="{{ build.install_url }}">Install</a>
+      <ol class="steps-simple ios-only-block">
+        <li>Tap Install, then Install again in the message that opens</li>
+        <li>Go to your Home Screen and watch the app download</li>
+      </ol>
+      <p class="desktop-only text-2">Open this page on the iPhone: scan the code with the camera</p>
+    </div>
+    <figure class="qr-frame desktop-only">
+      <img src="/i/{{ build.token }}/qr.svg" alt="QR code for this page" width="136" height="136">
+      <figcaption>Scan with iPhone</figcaption>
+    </figure>
+  </div>
+  <div class="stamp">
+    {{ validity(build.profile_expires) }}
+    <span>Signed {{ build.created|date }}</span>
+  </div>
+</section>
+<p class="install-foot">Signed with Sideload Signer for the devices of this developer account</p>
 {% endblock %}

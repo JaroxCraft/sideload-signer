@@ -1,19 +1,23 @@
 {% extends "base.html" %}
+{% from "_macros.html" import app_icon, state %}
 {% block title %}Jobs · Sideload Signer{% endblock %}
 {% block content %}
-<h1>Jobs</h1>
-{% if not jobs %}<div class="card empty">No jobs yet.</div>{% endif %}
-<div class="list">
+<div class="page-head"><h1>Jobs</h1></div>
+{% if not jobs %}
+<div class="card empty">No jobs yet</div>
+{% else %}
+<div class="card list-card">
   {% for job in jobs %}
   <a class="list-row" href="/jobs/{{ job.id }}">
-      {% if job.has_icon %}<img class="icon small" src="/api/jobs/{{ job.id }}/icon.png" alt="" loading="lazy">{% else %}<div class="icon small placeholder">{{ (job.app.name or job.filename)[:1] }}</div>{% endif %}
+    {{ app_icon("/api/jobs/" ~ job.id ~ "/icon.png" if job.has_icon else "", job.app.name or job.filename, "small") }}
     <div class="grow">
-      <strong>{{ job.app.name or job.filename }}</strong> <span class="muted">{{ job.app.version or '' }}</span>
-      <div class="muted small">{{ job.filename }} · {{ job.created|ago }}{% if job.upload.bytes %} · {{ job.upload.bytes|bytes }}{% endif %}{% if job.warnings %} · <span class="warn-text">{{ job.warnings|length }} warning{{ '' if job.warnings|length == 1 else 's' }}</span>{% endif %}</div>
-      {% if job.error %}<div class="error-text small ellipsis">{{ job.error }}</div>{% endif %}
+      <div class="ellipsis"><span class="name">{{ job.app.name or job.filename }}</span> <span class="text-2 num">{{ job.app.version or '' }}</span></div>
+      <div class="small muted ellipsis num">{{ job.created|ago }}{% if job.upload.bytes %} · {{ job.upload.bytes|bytes }}{% endif %} · {{ job.filename }}</div>
+      {% if job.error and job.state == 'failed' %}<div class="error-text small ellipsis">{{ job.error }}</div>{% endif %}
     </div>
-    <span class="badge {{ job.state }}">{{ {'queued': 'Waiting', 'running': 'Working …', 'review': 'Waiting for you', 'done': 'Ready', 'failed': "Didn't work", 'cancelled': 'Cancelled'}.get(job.state, job.state) }}</span>
+    {{ state(job.state) }}
   </a>
   {% endfor %}
 </div>
+{% endif %}
 {% endblock %}

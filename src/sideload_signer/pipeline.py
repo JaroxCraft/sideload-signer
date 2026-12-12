@@ -33,6 +33,13 @@ from .signing.verify import verify_signed
 from .signing.zsign import SignRequest, ZSign, ZSignError
 
 log = logging.getLogger(__name__)
+
+
+def _count(n: int, noun: str) -> str:
+    """``1 profile``, ``2 profiles``."""
+    return f"{n} {noun}{'' if n == 1 else 's'}"
+
+
 MAX_SIGN_ATTEMPTS = 3
 
 
@@ -261,7 +268,7 @@ class Runner:
             job,
             "info",
             f"{app.name} {app.version} ({app.bundle_id}), minimum iOS "
-            f"{app.minimum_os or '?'}, {len(app.nested)} nested bundle(s)",
+            f"{app.minimum_os or '?'}, {_count(len(app.nested), 'nested bundle')}",
         )
         for bundle in app.nested:
             extra = f" [{bundle.extension_point}]" if bundle.extension_point else ""
@@ -314,7 +321,7 @@ class Runner:
             files = [ctx.attachments / name for name in options.inject]
             missing = [f.name for f in files if not f.is_file()]
             if missing:
-                raise JobFailed(f"Tweak file(s) not uploaded: {', '.join(missing)}")
+                raise JobFailed(f"Tweak files not uploaded: {', '.join(missing)}")
             tweaks = prepare_tweaks(files, app.app_path, ctx.work / "tweaks")
             tweaks_dylibs = tweaks.dylibs
             for item in tweaks.copied:
@@ -322,7 +329,7 @@ class Runner:
             for warning in tweaks.warnings:
                 store.warn(job, warning)
             store.write(job, "info", "Injecting " + ", ".join(d.name for d in tweaks_dylibs))
-        store.finish_stage(job, "prepare", f"{len(app.bundles)} bundle(s) to sign")
+        store.finish_stage(job, "prepare", f"{_count(len(app.bundles), 'bundle')} to sign")
         self._check_cancel(ctx)
 
         # Provision ------------------------------------------------------------------------
@@ -360,10 +367,10 @@ class Runner:
                     ),
                 )
         if dropped:
-            store.finish_stage(job, "provision", f"{len(dropped)} extension(s) failed", StageState.FAILED)
+            store.finish_stage(job, "provision", f"{_count(len(dropped), 'extension')} failed", StageState.FAILED)
             return dropped
         reused = sum(1 for p in provisioned if not p.created_profile)
-        store.finish_stage(job, "provision", f"{len(provisioned)} profile(s), {reused} reused")
+        store.finish_stage(job, "provision", f"{_count(len(provisioned), 'profile')}, {reused} reused")
         self._check_cancel(ctx)
 
         # Sign -----------------------------------------------------------------------------
@@ -449,9 +456,9 @@ class Runner:
             store.finish_stage(job, "verify", "the app itself failed", StageState.FAILED)
             raise JobFailed("The signed app failed verification; see the log.")
         if failed:
-            store.finish_stage(job, "verify", f"{len(failed)} extension(s) failed", StageState.FAILED)
+            store.finish_stage(job, "verify", f"{_count(len(failed), 'extension')} failed", StageState.FAILED)
             return failed
-        store.finish_stage(job, "verify", f"{len(verify.bundles)} bundle(s) ok")
+        store.finish_stage(job, "verify", f"{_count(len(verify.bundles), 'bundle')} ok")
 
         # Publish --------------------------------------------------------------------------
         store.start_stage(job, "publish")
@@ -481,7 +488,7 @@ class Runner:
             icon_file = next((p for p in sorted(meta_dir.glob("*.png"))), None) if meta_dir.is_dir() else None
         self.library.add(build, output, icon_file, source=ctx.upload)
         job.build_id = build.build_id
-        store.finish_stage(job, "publish", "ready to install")
+        store.finish_stage(job, "publish")
         self._finish(job, JobState.DONE, f"Done: {app.name} {app.version} is ready to install.")
         return set()
 

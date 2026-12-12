@@ -126,6 +126,12 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 Running locally needs a zsign binary with the patch applied (`ZSIGN=/path/to/zsign`) and
 `COOKIE_SECURE=0` when you use plain HTTP. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Credits
+
+The web interface was redesigned with the passes of [unslop](https://github.com/heydamir/unslop) by
+Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), licensed under CC BY 4.0. Icons are from
+[Lucide](https://lucide.dev) (ISC license).
+
 ## Disclaimer
 
 Only sign apps you are allowed to modify and install. This project is not affiliated with Apple.

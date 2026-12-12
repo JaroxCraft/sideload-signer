@@ -1,42 +1,48 @@
 {% extends "base.html" %}
+{% from "_macros.html" import validity %}
 {% block title %}Status · Sideload Signer{% endblock %}
 {% block content %}
 {% set cert = status.certificate %}
-<div class="row between"><h1>Status</h1><a class="button small" href="/status?refresh=1">Check again</a></div>
-<p class="muted small">Last checked {{ status.checked|ago }}.</p>
+<div class="page-head">
+  <div>
+    <h1>Status</h1>
+    <p class="small text-2">Checked {{ status.checked|ago }}</p>
+  </div>
+  <a class="button" href="/status?refresh=1"><span class="i i-refresh" aria-hidden="true"></span>Check again</a>
+</div>
 
 <section class="card">
   <h2>Signing certificate</h2>
   <dl class="facts">
     <dt>Name</dt><dd>{{ cert.name }}</dd>
     <dt>Team</dt><dd class="mono">{{ cert.team }}</dd>
-    <dt>Valid until</dt><dd>{{ cert.expires|date }} ({{ cert.days_left|int }} days)</dd>
-    <dt>Revocation check</dt><dd><span class="badge {{ 'done' if cert.ocsp == 'valid' else 'failed' }}">{{ cert.ocsp }}</span>{% if cert.revoked_at %} since {{ cert.revoked_at }}{% endif %}</dd>
+    <dt>Valid until</dt><dd>{{ validity(cert.expires) }} <span class="text-2 num">({{ cert.days_left|int }} days)</span></dd>
+    <dt>Revocation check</dt><dd><span class="state {{ 'ok' if cert.ocsp == 'valid' else 'bad' }}">{{ 'Not revoked' if cert.ocsp == 'valid' else cert.ocsp|capitalize }}</span>{% if cert.revoked_at %} since {{ cert.revoked_at }}{% endif %}</dd>
   </dl>
   {% if cert.ocsp == 'revoked' %}
-  <p class="error-text">The certificate was revoked. Create a new Apple Distribution certificate, export it as .p12 and replace the file configured in CERT_P12. Profiles are recreated automatically.</p>
+  <p class="error-text small">The certificate was revoked. Create a new Apple Distribution certificate, export it as .p12 and replace the file configured in CERT_P12. Profiles are recreated automatically.</p>
   {% endif %}
 </section>
 
 <section class="card">
   <h2>Apple developer account</h2>
   <dl class="facts">
-    <dt>App Store Connect API</dt><dd><span class="badge {{ 'done' if status.api.ok else 'failed' }}">{{ 'connected' if status.api.ok else 'error' }}</span> {{ status.api.error }}</dd>
+    <dt>App Store Connect API</dt><dd><span class="state {{ 'ok' if status.api.ok else 'bad' }}">{{ 'Connected' if status.api.ok else 'Not reachable' }}</span> <span class="text-2">{{ status.api.error }}</span></dd>
     <dt>API key</dt><dd class="mono">{{ settings.asc_key_id }}</dd>
     <dt>Registered devices</dt><dd>{{ status.devices|join(', ') or 'none' }}</dd>
   </dl>
-  <p class="muted small">New devices are registered in the developer portal; the next signing creates profiles that include them.</p>
+  <p class="small muted">Register new devices in the developer portal. The next signing creates profiles that include them</p>
 </section>
 
 <section class="card">
   <h2>Service</h2>
   <dl class="facts">
-    <dt>Version</dt><dd>{{ status.version }}</dd>
-    <dt>zsign</dt><dd>{{ status.zsign }}</dd>
+    <dt>Version</dt><dd class="mono">{{ status.version }}</dd>
+    <dt>zsign</dt><dd class="mono">{{ status.zsign }}</dd>
     <dt>Public URL</dt><dd class="mono">{{ settings.public_url }}</dd>
     <dt>Signed apps</dt><dd>{{ status.storage.library_bytes|bytes }}</dd>
     <dt>Disk</dt><dd>{{ status.storage.free_bytes|bytes }} free of {{ status.storage.total_bytes|bytes }}</dd>
-    <dt>Builds kept per app</dt><dd>{{ 'all' if settings.keep_builds < 0 else settings.keep_builds }}</dd>
+    <dt>Versions kept per app</dt><dd>{{ 'All' if settings.keep_builds < 0 else settings.keep_builds }}</dd>
   </dl>
 </section>
 {% endblock %}

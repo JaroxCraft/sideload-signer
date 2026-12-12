@@ -60,7 +60,7 @@ const Format = {
   },
   date(iso) {
     return iso
-      ? new Date(iso).toLocaleDateString([], {
+      ? new Date(iso).toLocaleDateString("en-GB", {
           day: "numeric",
           month: "short",
           year: "numeric",
@@ -84,11 +84,29 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+// A line icon from app.css, e.g. icon("i i-check").
+function icon(cls) {
+  return el("span", { class: cls, "aria-hidden": "true" });
+}
+
+// The seal with "Valid until …" (amber within 30 days, red once expired), like _macros.html.
+function validity(expires) {
+  const days = expires ? (new Date(expires) - Date.now()) / 86400000 : null;
+  const cls =
+    days == null ? "" : days < 0 ? " expired" : days < 30 ? " soon" : "";
+  return el(
+    "span",
+    { class: "validity" + cls },
+    icon("i i-seal"),
+    `${days != null && days < 0 ? "Expired" : "Valid until"} ${Format.date(expires)}`,
+  );
+}
+
 // Delete buttons on build pages.
 document.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-delete-build]");
   if (!button) return;
-  if (!confirm("Delete this signed build? Installed copies keep working."))
+  if (!confirm("Delete this version? Apps already installed keep working."))
     return;
   await Api.del("/api/builds/" + button.dataset.deleteBuild);
   location.href = "/";
@@ -131,12 +149,7 @@ function renderFix(fix, { resignBuild } = {}) {
   return el(
     "article",
     { class: "card fix" },
-    el(
-      "div",
-      { class: "fix-head" },
-      el("span", { class: "fix-icon", text: "!" }),
-      el("h2", { text: fix.title }),
-    ),
+    el("h2", {}, icon("i lg i-alert"), fix.title),
     el("p", { text: fix.problem }),
     el("h3", { text: "How to fix it" }),
     el(

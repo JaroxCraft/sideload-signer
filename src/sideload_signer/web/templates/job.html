@@ -1,21 +1,23 @@
 {% extends "base.html" %}
+{% from "_macros.html" import app_icon %}
+{% block main_class %}job{% endblock %}
 {% block title %}{{ job.app.name or job.filename }} · Sideload Signer{% endblock %}
 {% block content %}
 <div id="job" data-job-id="{{ job.id }}" data-team="{{ team_id }}">
-  <section class="job-head">
-    {% if job.has_icon %}<img class="icon" id="job-icon" src="/api/jobs/{{ job.id }}/icon.png" alt="">{% else %}<div class="icon placeholder" id="job-icon">{{ (job.app.name or job.filename)[:1] }}</div>{% endif %}
+  <section class="job-head" id="job-head">
+    {% if job.has_icon %}<img class="icon medium" id="job-icon" src="/api/jobs/{{ job.id }}/icon.png" alt="">{% else %}<div class="icon medium placeholder" id="job-icon">{{ (job.app.name or job.filename)[:1] }}</div>{% endif %}
     <div class="grow">
-      <h1 id="job-title">{{ job.app.name or job.filename }}</h1>
-      <div class="muted small" id="job-subtitle">{{ job.filename }}</div>
+      <h1 id="job-title" class="ellipsis">{{ job.app.name or job.filename }}</h1>
+      <div class="sub num ellipsis" id="job-subtitle">{{ job.filename }}</div>
     </div>
-    <span class="badge {{ job.state }}" id="job-state">{{ job.state }}</span>
+    <span class="state {{ job.state }}" id="job-state">{{ state_labels.get(job.state, job.state) }}</span>
   </section>
 
   <!-- Shown while the app is read, before the settings can be shown. -->
   <section class="card waiting" id="reading" hidden>
     <div class="spinner" aria-hidden="true"></div>
-    <div><strong>Looking at the app …</strong>
-      <div class="muted small">This takes a few seconds. Then you can check the settings.</div></div>
+    <div><h2>Looking at the app</h2>
+      <p>This takes a few seconds. Then you can check the settings</p></div>
   </section>
 
   <!-- The settings, shown after every upload before anything is signed. -->
@@ -36,7 +38,7 @@
         <div class="choices">
           <label class="choice">
             <input type="radio" name="bundle_id_mode" value="original" checked>
-            <span><strong>Notifications</strong> <span class="badge done">recommended</span><br>
+            <span><strong>Notifications</strong> <span class="tag">Recommended</span><br>
               <span class="muted small" data-app-text="You get notifications from {app}, for example messages or likes.">You get notifications from the app, for example messages or likes.</span></span>
           </label>
           <label class="choice">
@@ -48,7 +50,7 @@
       </div>
 
       <details class="advanced" id="advanced">
-        <summary><span>Advanced settings</span> <span class="muted small">for experts, all optional</span></summary>
+        <summary><span class="i i-chevron" aria-hidden="true"></span><span>Advanced settings</span> <span class="muted small">for experts, all optional</span></summary>
 
         <fieldset>
           <legend>Parts of the app</legend>
@@ -97,28 +99,28 @@
       <p class="error-text" id="options-error" hidden></p>
       <div class="review-actions">
         <button class="button primary big" id="sign-button">Sign app</button>
-        <button type="button" class="button" id="review-cancel">Cancel</button>
+        <button type="button" class="button big" id="review-cancel">Cancel</button>
       </div>
     </form>
   </section>
 
+  <section class="card receipt" id="result" hidden></section>
   <section class="card" id="progress-card">
-    <div class="row between small muted"><span id="job-stage-label">&nbsp;</span><span id="job-elapsed"></span></div>
-    <div class="bar"><span id="job-bar" style="width: {{ (job.progress * 100)|round(1) }}%"></span></div>
+    <div class="progress-head"><span id="job-stage-label">&nbsp;</span><span class="num" id="job-elapsed"></span></div>
+    <div class="bar"><span id="job-bar" style="--p: {{ job.progress }}"></span></div>
     <ol class="stages" id="stages"></ol>
     <div class="row gap end">
-      <button class="button danger-outline" id="cancel" hidden>Cancel</button>
+      <button class="button danger" id="cancel" hidden>Cancel</button>
       <button class="button" id="delete-job" hidden>Delete job</button>
     </div>
   </section>
 
-  <section class="card result" id="result" hidden></section>
   <section class="card error-box" id="error" hidden></section>
   <section id="fixes"></section>
-  <section class="card warnings" id="warnings" hidden></section>
+  <section class="card notice" id="warnings" hidden></section>
 
   <details class="tech card" id="tech">
-    <summary><strong>Technical details</strong> <span class="muted small">app parts, certificates, log</span></summary>
+    <summary><span class="i i-chevron" aria-hidden="true"></span><span>Technical details</span> <span class="muted small">app parts, certificates, log</span></summary>
 
     <section id="app-info" hidden>
       <h2>App</h2>

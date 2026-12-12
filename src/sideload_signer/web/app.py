@@ -65,6 +65,26 @@ def _date(value: str | float | None) -> str:
     return dt.strftime("%d %b %Y")
 
 
+def _days_left(value: str | float | None) -> int | None:
+    """Whole days until ``value`` (negative once it has passed), or None without a date."""
+    if not value:
+        return None
+    dt = datetime.fromtimestamp(value) if isinstance(value, int | float) else datetime.fromisoformat(value)
+    now = datetime.now(dt.tzinfo) if dt.tzinfo else datetime.now()
+    return (dt - now).days
+
+
+# Plain-language job states, shared by every page (job.js keeps the same wording).
+STATE_LABELS = {
+    "queued": "Waiting",
+    "running": "Working",
+    "review": "Waiting for you",
+    "done": "Ready to install",
+    "failed": "Didn't work",
+    "cancelled": "Cancelled",
+}
+
+
 def create_app(services: Services) -> FastAPI:
     settings = services.settings
     auth = Auth(settings.app_password, settings.cookie_secure, settings.session_days)
@@ -73,8 +93,9 @@ def create_app(services: Services) -> FastAPI:
         version=__version__,
         public_url=settings.public_url,
         team_id=getattr(getattr(services, "provisioner", None), "team_id", ""),
+        state_labels=STATE_LABELS,
     )
-    templates.env.filters.update(bytes=_human_bytes, ago=_ago, date=_date)
+    templates.env.filters.update(bytes=_human_bytes, ago=_ago, date=_date, days_left=_days_left)
 
     app = FastAPI(title="Sideload Signer", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
