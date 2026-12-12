@@ -4,6 +4,14 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org).
 
+## [2.3.0](https://github.com/JaroxCraft/sideload-signer/compare/v2.2.0...v2.3.0) (2026-12-12)
+
+
+### Features
+
+* add live Docker development and publish stable version tags ([b2f098c](https://github.com/JaroxCraft/sideload-signer/commit/b2f098ccda3b8ca749e075f45d7b06aaa4ced1e5))
+* link the changelog and GitHub repository from the web footer ([b45cf59](https://github.com/JaroxCraft/sideload-signer/commit/b45cf59060d69810f63b42b1ea550db259ab1a81))
+
 ## [2.2.0] - 2026-12-11
 
 ### Changed
