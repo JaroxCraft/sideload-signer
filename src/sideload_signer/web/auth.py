@@ -18,12 +18,24 @@ from fastapi import HTTPException, Request, Response
 from ..config import Settings
 
 COOKIE = "session"
+PBKDF2_ITERATIONS = 600_000
 
 
 def hash_password(password: str, salt: str = "") -> str:
     salt = salt or secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 600_000)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), PBKDF2_ITERATIONS)
     return f"{salt}:{digest.hex()}"
+
+
+def _session_key(folder: Path, secret: str) -> bytes:
+    """Keep cookies valid across restarts, but isolate instances that share a password."""
+    salt_file = folder / "session-salt"
+    try:
+        salt = salt_file.read_bytes()
+    except FileNotFoundError:
+        salt = secrets.token_bytes(32)
+        salt_file.write_bytes(salt)
+    return hashlib.pbkdf2_hmac("sha256", secret.encode(), salt, PBKDF2_ITERATIONS)
 
 
 class Auth:
@@ -32,16 +44,16 @@ class Auth:
         self._hash = "" if self._password else settings.password_hash
         self.setup = not (self._password or self._hash)
         setup_file = settings.private_dir / "setup-code"
+        settings.private_dir.mkdir(mode=0o700, exist_ok=True)
         if self.setup:
             self._password = secrets.token_urlsafe(18)
-            settings.private_dir.mkdir(mode=0o700, exist_ok=True)
+            self._key = secrets.token_bytes(32)
             with tempfile.NamedTemporaryFile(dir=settings.private_dir, delete=False) as file:
                 file.write(self._password.encode() + b"\n")
             Path(file.name).replace(setup_file)
         else:
             setup_file.unlink(missing_ok=True)
-        secret = self._password or self._hash
-        self._key = hashlib.sha256(b"sideload-signer/session/" + secret.encode()).digest()
+            self._key = _session_key(settings.private_dir, self._password or self._hash)
         self.secure = settings.cookie_secure
         self.auto_secure = "COOKIE_SECURE" not in settings.locked
         self.max_age = settings.session_days * 86400

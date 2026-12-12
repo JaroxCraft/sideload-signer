@@ -55,7 +55,12 @@ def test_setup_and_rotation(tmp_path, caplog):
     original = services.settings.cert_p12
     assert save(client, {"ASC_KEY_FILE": ("bad.p8", b"invalid")}, ASC_KEY_ID="changed").status_code == 400
     assert services.settings.asc_key_id == "abc" and services.settings.cert_p12 == original
-    assert len(list(services.settings.private_dir.iterdir())) == 3
+    assert set(services.settings.private_dir.iterdir()) == {
+        services.settings.cert_p12,
+        services.settings.asc_key_file,
+        services.settings.private_dir / "settings.json",
+        services.settings.private_dir / "session-salt",
+    }
     old_session = client.cookies["session"]
     assert save(client, credentials("OTHER"), APP_PASSWORD="changed login").is_success
     assert not original.exists()
@@ -72,7 +77,7 @@ def test_setup_and_rotation(tmp_path, caplog):
     assert save(client, remove_CERT_P12="on", remove_ASC_KEY_FILE="on").is_success
     assert not restarted.ready
     assert not Settings.from_env(env).cert_password
-    assert len(list(restarted.settings.private_dir.iterdir())) == 1
+    assert {path.name for path in restarted.settings.private_dir.iterdir()} == {"settings.json", "session-salt"}
 
 
 def test_env_overrides_and_partial_setup(tmp_path):
@@ -96,3 +101,21 @@ def test_setup_code_rotates_on_restart_and_disappears_with_env_password(tmp_path
     assert code.read_text() != first
     create_app(Services.build(Settings.from_env(env | {"APP_PASSWORD": "env-password"})))
     assert not code.exists()
+
+
+def test_sessions_survive_restart_but_are_bound_to_instance_and_password(tmp_path):
+    def client(folder, password):
+        settings = Settings.from_env({"DATA_DIR": str(folder), "APP_PASSWORD": password})
+        return TestClient(create_app(Services.build(settings)))
+
+    first = client(tmp_path, "shared-password")
+    first.post("/login", data={"password": "shared-password"})
+    cookie = first.cookies["session"]
+    for folder, password, expected in [
+        (tmp_path, "shared-password", 200),
+        (tmp_path / "other", "shared-password", 401),
+        (tmp_path, "new-password", 401),
+    ]:
+        restarted = client(folder, password)
+        restarted.cookies.set("session", cookie)
+        assert restarted.get("/api/status").status_code == expected

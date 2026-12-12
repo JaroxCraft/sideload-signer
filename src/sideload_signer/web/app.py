@@ -105,7 +105,7 @@ def create_app(services: Services, *, development: bool = False) -> FastAPI:
     async def save_settings(changes: dict[str, str], uploads: dict[str, bytes]) -> None:
         nonlocal auth
         await asyncio.to_thread(services.configure, changes, uploads)
-        auth = Auth(services.settings)
+        auth = await asyncio.to_thread(Auth, services.settings)
         templates.env.globals["team_id"] = services.provisioner.team_id if services.provisioner else ""
 
     def inspection_only() -> bool:
