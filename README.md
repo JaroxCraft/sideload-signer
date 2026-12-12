@@ -1,11 +1,10 @@
 # ![Sideload Signer — Self-hosted iOS app signing](docs/images/banner.svg)
 
 <p align="center">
-  <!-- Release snapshot. Update the version, run links and test count together after a successful release. -->
-  <a href="https://github.com/JaroxCraft/sideload-signer/releases/tag/v2.3.0"><img src="https://img.shields.io/badge/release-v2.3.0-3566CE?style=flat&amp;logo=github&amp;logoColor=white" alt="Release v2.3.0"></a>
-  <a href="https://github.com/JaroxCraft/sideload-signer/actions/runs/48974184495"><img src="https://img.shields.io/badge/v2.3.0%20build-passing-238636?style=flat&amp;logo=githubactions&amp;logoColor=white" alt="v2.3.0 build passing"></a>
-  <a href="https://github.com/JaroxCraft/sideload-signer/actions/runs/48974184495/job/150631663381"><img src="https://img.shields.io/badge/tests-68%20passed-087F70?style=flat&amp;logo=pytest&amp;logoColor=white" alt="v2.3.0 tests: 68 passed"></a>
-  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat&amp;logo=python&amp;logoColor=white" alt="Python 3.12+"></a>
+  <a href="https://github.com/JaroxCraft/sideload-signer/releases/latest"><img src="https://img.shields.io/github/v/release/JaroxCraft/sideload-signer?label=release&amp;logo=github&amp;color=3566CE" alt="Latest release"></a>
+  <a href="https://github.com/JaroxCraft/sideload-signer/actions/workflows/docker.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/JaroxCraft/sideload-signer/docker.yml?branch=main&amp;label=build&amp;logo=githubactions&amp;logoColor=white" alt="Build status on main"></a>
+  <a href="https://github.com/JaroxCraft/sideload-signer/commits/main/"><img src="https://img.shields.io/github/last-commit/JaroxCraft/sideload-signer/main?logo=git&amp;logoColor=white" alt="Last commit on main"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FJaroxCraft%2Fsideload-signer%2Fmain%2Fpyproject.toml&amp;query=%24.project%5B%27requires-python%27%5D&amp;label=Python&amp;logo=python&amp;logoColor=white&amp;color=3776AB" alt="Required Python version"></a>
   <br>
   <a href="#quick-start"><img src="https://img.shields.io/badge/Docker-Compose-2496ED?style=flat&amp;logo=docker&amp;logoColor=white" alt="Docker Compose"></a>
   <a href="#your-first-install"><img src="https://img.shields.io/badge/iOS-Over%20the%20air-5856D6?style=flat&amp;logo=apple&amp;logoColor=white" alt="iOS over the air"></a>
