@@ -1,10 +1,10 @@
 # ![Sideload Signer — Self-hosted iOS app signing](docs/images/banner.svg)
 
 <p align="center">
-  <a href="#quick-start"><img src="docs/images/docker.svg" alt="Docker Compose"></a>
-  <a href="#your-first-install"><img src="docs/images/install.svg" alt="iOS over the air"></a>
-  <a href="docs/signing.md#why-bundle-ids-matter-for-push-notifications"><img src="docs/images/push.svg" alt="Push notifications"></a>
-  <a href="https://github.com/zhlynn/zsign"><img src="docs/images/zsign.svg" alt="Signed by zsign"></a>
+  <a href="#quick-start"><img src="https://img.shields.io/badge/Docker-Compose-2496ED?style=flat&amp;logo=docker&amp;logoColor=white" alt="Docker Compose"></a>
+  <a href="#your-first-install"><img src="https://img.shields.io/badge/iOS-Over%20the%20air-5856D6?style=flat&amp;logo=apple&amp;logoColor=white" alt="iOS over the air"></a>
+  <a href="docs/signing.md#why-bundle-ids-matter-for-push-notifications"><img src="https://img.shields.io/badge/Push-Notifications-087F70?style=flat" alt="Push notifications"></a>
+  <a href="https://github.com/zhlynn/zsign"><img src="https://img.shields.io/badge/Signed%20by-zsign-3155AC?style=flat&amp;logo=github&amp;logoColor=white" alt="Signed by zsign"></a>
 </p>
 
 <p align="center">
