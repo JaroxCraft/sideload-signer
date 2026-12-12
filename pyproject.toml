@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sideload-signer"
-version = "2.3.0"
+version = "2.3.1"
 description = "Self-hosted iOS app re-signing with working push notifications and over-the-air install."
 readme = "README.md"
 requires-python = ">=3.12"
