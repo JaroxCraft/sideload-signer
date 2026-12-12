@@ -24,7 +24,15 @@
     {% if preview %}<p class="note">Local preview · IPA inspection only. Signing is disabled.</p>{% endif %}
     {% block content %}{% endblock %}
   </main>
-  {% block footer %}<footer class="footer">Sideload Signer {{ version }}</footer>{% endblock %}
+  {% block footer %}
+  <footer class="footer">
+    <span>Sideload Signer {{ version }}</span>
+    <nav aria-label="Project">
+      <a href="https://github.com/JaroxCraft/sideload-signer/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
+      <a href="https://github.com/JaroxCraft/sideload-signer" target="_blank" rel="noopener noreferrer">GitHub<span class="i i-external" aria-hidden="true"></span></a>
+    </nav>
+  </footer>
+  {% endblock %}
   <script src="/static/common.js?v={{ version }}"></script>
   {% block scripts %}{% endblock %}
   {% if development %}

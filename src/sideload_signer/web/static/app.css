@@ -297,12 +297,33 @@ table,
   color: var(--text-2);
 }
 .footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 20px;
   width: 100%;
   max-width: 1040px;
   margin: 0 auto;
   padding: 0 24px 32px;
   color: var(--muted);
   font: 12px/16px var(--mono);
+}
+
+.footer nav,
+.footer a {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.footer a {
+  gap: 4px;
+  min-height: 44px;
+  color: var(--text-2);
+  font: 14px/20px var(--sans);
+}
+.footer a:hover {
+  color: var(--accent);
 }
 
 .page-head {

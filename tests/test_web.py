@@ -105,7 +105,11 @@ def test_wrong_password_is_rejected(tmp_path):
 def test_dashboard_and_upload(tmp_path):
     client, services = make_client(tmp_path)
     login(client)
-    assert "Choose IPA" in client.get("/").text
+    dashboard = client.get("/").text
+    assert "Choose IPA" in dashboard
+    repo = "https://github.com/JaroxCraft/sideload-signer"
+    assert f'href="{repo}"' in dashboard
+    assert f'href="{repo}/blob/main/CHANGELOG.md"' in dashboard
     # Writes need the custom header (CSRF protection).
     assert client.post("/api/uploads?filename=a.ipa", content=b"PK..").status_code == 403
     r = client.post("/api/uploads?filename=a.ipa", content=b"PK" + b"\0" * 2000, headers=HEADERS)
