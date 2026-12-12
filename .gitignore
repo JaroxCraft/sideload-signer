@@ -2,6 +2,8 @@
 __pycache__/
 *.pyc
 data/
+data-dev/
+data-dev-signing/
 secrets/
 *.p12
 *.p8

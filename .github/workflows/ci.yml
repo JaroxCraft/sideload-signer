@@ -49,8 +49,9 @@ jobs:
       - uses: docker/setup-buildx-action@v4
       - name: Smoke-test credential-free development and reload
         run: |
-          ASC_KEY_ID=test ASC_ISSUER_ID=test docker compose -f compose.yaml -f compose.signing.yaml config -q
-          docker compose up --build --wait --wait-timeout 90
+          docker compose config -q
+          docker compose -f compose.dev.yaml up --build --wait --wait-timeout 90
+          docker compose -f compose.dev.yaml exec -T web zsign -v
           curl -fsS http://127.0.0.1:8790/login | grep 'Set up your login'
           sed -i 's/Set up your login/live-update/' src/sideload_signer/web/templates/login.html
           curl -fsS http://127.0.0.1:8790/login | grep 'live-update'
@@ -63,14 +64,10 @@ jobs:
             after=$(curl -fsS --max-time 2 http://127.0.0.1:8790/__dev/revision || true)
             if [[ -n "$after" && "$before" != "$after" ]]; then exit 0; fi
           done
-          docker compose logs web | grep -v "Temporary setup password"
+          docker compose -f compose.dev.yaml logs web | grep -v "Temporary setup password"
           exit 1
       - if: always()
-        run: docker compose down -v
-      - name: Check opt-in signing tools without credentials
-        run: |
-          docker build --target dev-signing -t signer-dev-check .
-          docker run --rm signer-dev-check zsign -v
+        run: docker compose -f compose.dev.yaml down
       - name: Build image (not pushed)
         uses: docker/build-push-action@v7
         with:

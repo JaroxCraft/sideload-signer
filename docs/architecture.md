@@ -35,6 +35,16 @@ src/sideload_signer/
     └── static/          CSS and vanilla JS (no build step)
 ```
 
+## Docker images
+
+The `zsign` stage compiles the patched binary. The shared `base` stage installs it alongside
+Python dependencies from `uv.lock`. Both images use the same health check and startup command.
+On a fresh bind mount, `chown` gives the app ownership of the directory. Then `setpriv` runs
+the requested command as the app user.
+
+The `dev` stage adds test tools and runs Uvicorn against the mounted source. The final
+`runtime` stage installs the package and runs `sideload-signer`.
+
 ## Data flow
 
 1. `POST /api/uploads` streams the request body to `DATA_DIR/work/<job>/upload.ipa`, records

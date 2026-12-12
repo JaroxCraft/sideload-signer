@@ -39,11 +39,13 @@
 Curious what’s inside an IPA? Run this from the repository root with Docker Compose v2 and Linux containers.
 
 ```sh
-docker compose up --build
+git submodule update --init
+docker compose -f compose.dev.yaml up --build
 ```
 
-Open [localhost:8790](http://127.0.0.1:8790) and sign in with `local-preview`.
-You can inspect a real IPA and explore its settings without an Apple account. Signing is disabled in preview mode.
+Open [localhost:8790](http://127.0.0.1:8790) and use the temporary password from the startup logs
+to create your login. Choose **Apps** to inspect an IPA without an Apple account. Add credentials
+in **Settings** to enable signing in the same container.
 
 ## Quick start
 
@@ -61,15 +63,6 @@ with its private key, a registered iPhone, and a hostname with **trusted HTTPS**
 Create an App Store Connect **team key** with the **Admin** role under **Users and Access →
 Integrations → App Store Connect API**. Save the key ID and issuer ID for the next step.
 
-Put these files in `./secrets/` alongside the Compose file.
-
-| File | Contents |
-| --- | --- |
-| `distribution.p12` | Apple Distribution certificate and private key |
-| `p12-password.txt` | Password for the certificate export |
-| `AuthKey.p8` | Downloaded App Store Connect team key |
-| `app-password.txt` | Web UI password, at least 8 characters |
-
 If you have PEM files, export the certificate and key with OpenSSL 3.
 
 ```sh
@@ -78,15 +71,21 @@ openssl pkcs12 -export -legacy -inkey key.pem -in cert.pem -out distribution.p12
 
 ### 2. Start the service
 
-In [compose.example.yaml](compose.example.yaml), set `PUBLIC_URL`, `ASC_KEY_ID`, and
-`ASC_ISSUER_ID`. Point your HTTPS reverse proxy at port `8000`, then run the following
-from the directory containing the file.
+Save [compose.yaml](compose.yaml) in a directory and point your HTTPS reverse proxy at port 8000.
 
 ```sh
-docker compose -f compose.example.yaml up -d
+docker compose up -d
+docker compose logs sideload-signer
 ```
 
-Open your HTTPS URL, sign in with the web UI password, and [sign your first app](#your-first-install).
+Open your HTTPS URL and log in with the temporary password from the latest startup.
+In **Settings**, choose a new login password, set the public HTTPS URL, upload the
+`.p12` and enter its password, then upload the `.p8` and enter both IDs. Save and check
+**Status** before you [sign your first app](#your-first-install).
+
+All persistent data lives in `./data/` beside the Compose file. Protect this folder and its backups,
+as it contains your credentials as well as your builds.
+See [configuration](docs/configuration.md) for optional environment overrides.
 
 ## Dig deeper
 

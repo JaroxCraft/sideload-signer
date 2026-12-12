@@ -8,33 +8,26 @@ are just as welcome as pull requests.
 Install Docker Engine with Compose v2 or Docker Desktop using Linux containers. From the checkout:
 
 ```sh
-docker compose up --build
+git submodule update --init
+docker compose -f compose.dev.yaml up --build
 # In another terminal:
-docker compose run --rm web python -m pytest -p no:cacheprovider
-docker compose run --rm web ruff check --no-cache src tests devserver.py
-docker compose run --rm web mypy --cache-dir=/tmp/mypy
-docker compose down
+docker compose -f compose.dev.yaml run --rm web python -m pytest -p no:cacheprovider
+docker compose -f compose.dev.yaml run --rm web ruff check --no-cache src tests devserver.py
+docker compose -f compose.dev.yaml run --rm web mypy --cache-dir=/tmp/mypy
+docker compose -f compose.dev.yaml down
 ```
 
-Open http://127.0.0.1:8790 (`local-preview`). Set `DEV_PORT` in `.env` to change the host port.
-Preview uses the real upload and inspection pipeline, but has no signing tools or Apple secrets.
-Do not expose it beyond localhost. Source files are mounted read-only. Saving templates, JS or CSS
-refreshes the browser; saving Python under `src` restarts the worker and refreshes the browser.
-This can discard unsaved form values and interrupt jobs. Rebuild after dependency or Dockerfile
-changes. Restart for changes to `devserver.py`. Named volumes persist after `down`.
+Open http://127.0.0.1:8790 and use the temporary password from the startup logs to set your
+login. Set `DEV_PORT` in `.env` to change the host port. Keep development on localhost.
 
-Signing builds zsign from the `zsign/upstream` submodule, so fetch it once with
-`git submodule update --init` (or clone with `--recurse-submodules`).
+The development image includes zsign. Before you add credentials, **Apps** lets you inspect
+IPAs. Finish or cancel pending jobs before saving credentials in **Settings**. Signing can
+change Apple resources. OTA installation requires a reachable, trusted HTTPS deployment.
 
-For real signing, supply `ASC_KEY_ID` and `ASC_ISSUER_ID` in `.env` and put `AuthKey.p8`,
-`distribution.p12`, `p12-password.txt` and `app-password.txt` in `secrets/`, readable by UID 1000.
-
-```sh
-docker compose -f compose.yaml -f compose.signing.yaml up --build
-```
-
-This uses a separate volume and the password from `app-password.txt`. It can change Apple resources.
-Local HTTP is for development; OTA installation requires a reachable, trusted HTTPS deployment.
+Source files are mounted read-only. Saving templates, JS or CSS refreshes the browser.
+Saving Python under `src` restarts the worker and refreshes the browser. This can discard
+unsaved form values and interrupt jobs. Rebuild after dependency or Dockerfile changes.
+Restart for changes to `devserver.py`. Development data persists in `./data-dev/` after `down`.
 
 ## Publishing and rollback
 
@@ -51,7 +44,7 @@ Keep **Allow GitHub Actions to create and approve pull requests** enabled under 
 on its bot-created tags starting a second workflow. The initial manifest starts at `2.2.0` and
 `bootstrap-sha` excludes already documented history from the first release.
 
-For deployments use a separate directory with `compose.example.yaml` copied to `compose.yaml`.
+For deployments use a separate directory with a copy of `compose.yaml`.
 Set `SIGNER_VERSION` in that directory's `.env` to an existing exact version, then run
 `docker compose pull && docker compose up -d`. To roll back, repeat with the previous version
 after checking data compatibility. Publishing an image does not restart a deployment.
@@ -72,11 +65,10 @@ and IPAs (`tests/builders.py`). For an end-to-end run you need a zsign build of 
 patch from `zsign/` applied, a Distribution certificate and an App Store Connect API key:
 
 ```sh
-export PUBLIC_URL=http://127.0.0.1:8000 COOKIE_SECURE=0 DATA_DIR=./data ZSIGN=/path/to/zsign \
-       CERT_P12=... CERT_P12_PASSWORD_FILE=... ASC_KEY_ID=... ASC_ISSUER_ID=... ASC_KEY_FILE=... \
-       APP_PASSWORD=dev-password LOG_LEVEL=DEBUG
-.venv/bin/sideload-signer
+DATA_DIR=./data ZSIGN=/path/to/zsign .venv/bin/sideload-signer
 ```
+
+Open http://127.0.0.1:8000 and complete setup in Settings.
 
 ## Checks
 
