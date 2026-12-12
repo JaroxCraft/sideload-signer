@@ -22,8 +22,8 @@ jobs:
       - run: pip install -e ".[dev]"
       - name: Lint
         run: |
-          ruff check src tests devserver.py image_tags.py
-          ruff format --check src tests devserver.py image_tags.py
+          ruff check src tests devserver.py
+          ruff format --check src tests devserver.py
       - name: Type check
         run: mypy
       - name: Tests

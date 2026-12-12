@@ -11,7 +11,7 @@ Install Docker Engine with Compose v2 or Docker Desktop using Linux containers. 
 docker compose up --build
 # In another terminal:
 docker compose run --rm web python -m pytest -p no:cacheprovider
-docker compose run --rm web ruff check --no-cache src tests devserver.py image_tags.py
+docker compose run --rm web ruff check --no-cache src tests devserver.py
 docker compose run --rm web mypy --cache-dir=/tmp/mypy
 docker compose down
 ```
@@ -35,11 +35,18 @@ Local HTTP is for development; OTA installation requires a reachable, trusted HT
 
 ## Publishing and rollback
 
-After merging, `main` publishes `edge` and `sha-<12 characters>` to GHCR. To release, update
-`pyproject.toml`, `src/sideload_signer/__init__.py` and the changelog together. Tag the tested
-commit, e.g. `git tag -a v2.3.1 -m "Release 2.3.1"` and `git push origin v2.3.1`. Never move a
-release tag. Only stable `vMAJOR.MINOR.PATCH` tags matching the package version pass validation.
-Maintenance releases update only aliases for which they are newest. Pre-release tags do not publish.
+Use Conventional Commits, including the title when squash-merging. On `main`, the workflow runs
+checks, publishes `edge` and `sha-<12 characters>` and lets Release Please maintain a release PR.
+Review the generated changelog and version changes in `pyproject.toml`, the package and the
+manifest. No manual version bump is needed. Merge the release PR to create the Git tag and GitHub
+release. The same workflow passes that tag to Docker Metadata Action to publish the full version,
+minor, major and `latest`. A manual stable tag matching the package version publishes **only** the
+exact version, so maintenance backfills cannot replace moving aliases.
+
+Keep **Allow GitHub Actions to create and approve pull requests** enabled under Settings → Actions
+→ General. The workflow does not approve or merge PRs. It uses the built-in token, so do not rely
+on its bot-created tags starting a second workflow. The initial manifest starts at `2.2.0` and
+`bootstrap-sha` excludes already documented history from the first release.
 
 For deployments use a separate directory with `compose.example.yaml` copied to `compose.yaml`.
 Set `SIGNER_VERSION` in that directory's `.env` to an existing exact version, then run
