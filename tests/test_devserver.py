@@ -4,17 +4,22 @@ import zipfile
 from devserver import create
 from fastapi.testclient import TestClient
 
-from builders import ipa, sample_app_files
+from builders import credentials, ipa, sample_app_files
 
 
-def test_preview_inspects_without_signing(tmp_path, monkeypatch):
-    monkeypatch.delenv("DEV_SIGNING", raising=False)
+def test_dev_inspection_then_enable_signing(tmp_path, monkeypatch, caplog):
+    for name in ("APP_PASSWORD", "APP_PASSWORD_FILE", "PUBLIC_URL", "CERT_P12", "ASC_KEY_FILE"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("PUBLIC_URL", "http://localhost")
+    monkeypatch.setenv("DEV_PORT", "8791")
     with TestClient(create()) as client:
         client.headers["X-Requested-With"] = "sideload-signer"
-        assert "Local preview" in client.post("/login", data={"password": "local-preview"}).text
-        assert "Disabled" in client.get("/status").text
+        assert "compose.dev.yaml logs web" in client.get("/login").text
+        temporary = next(m.split()[-1] for m in caplog.messages if "Temporary setup password" in m)
+        caplog.clear()
+        setup = client.post("/login", data={"password": temporary, "new_password": "test login"})
+        assert "http://127.0.0.1:8791" in setup.text
+        assert "IPA inspection only" in client.get("/").text
         files = sample_app_files()
         asset = "Payload/Demo.app/Assets.car"
         files[asset] = b"unrelated resource"
@@ -40,3 +45,12 @@ def test_preview_inspects_without_signing(tmp_path, monkeypatch):
         assert 'id="sign-button" disabled' in client.get(url).text
         assert client.post("/api" + url + "/options", json={}).status_code == 409
         assert client.post("/api" + url + "/cancel").is_success
+        response = client.post(
+            "/api/settings",
+            files=credentials(),
+            data={"CERT_P12_PASSWORD": "export secret", "ASC_KEY_ID": "key", "ASC_ISSUER_ID": "issuer"},
+        )
+        assert response.is_success
+        assert "Check status" in client.get("/settings").text
+        assert 'id="sign-button" disabled' not in client.get(url).text
+        assert client.post("/api/jobs/unknown/options", json={}).status_code == 404

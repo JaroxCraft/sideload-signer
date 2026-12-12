@@ -15,7 +15,7 @@
 {% set cert = status.certificate %}
 <div class="page-head">
   <h1>Apps</h1>
-  {% if not preview %}
+  {% if status.configured is not false %}
   <a class="status-line" href="/status" title="{{ cert.name }}">
     {% if cert.ocsp == 'valid' %}<span>Certificate · {{ validity(cert.expires) }}</span>
     {% else %}<span class="bad">Certificate {{ cert.ocsp }}</span>{% endif %}
@@ -26,6 +26,9 @@
   {% endif %}
 </div>
 
+{% if status.configured is false and not inspection_only %}
+<p class="note"><a href="/settings">Configure signing in Settings</a> to upload or sign apps.</p>
+{% else %}
 <section class="card uploader" id="upload">
   <div class="dropzone" id="dropzone">
     <span class="i i-upload" aria-hidden="true"></span>
@@ -46,6 +49,7 @@
   <p class="error-text" role="alert" id="upload-error" hidden></p>
 </section>
 
+{% endif %}
 {% set active = jobs|selectattr("state", "in", ["queued", "running", "review"])|list %}
 {% if active %}
 <section class="section">

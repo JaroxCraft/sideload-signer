@@ -2,6 +2,9 @@
 {% from "_macros.html" import validity %}
 {% block title %}Status · Sideload Signer{% endblock %}
 {% block content %}
+{% if status.configured is false %}
+<p class="note"><a href="/settings">Configure signing in Settings</a> to check your certificate and Apple account.</p>
+{% else %}
 {% set cert = status.certificate %}
 <div class="page-head">
   <div>
@@ -11,7 +14,6 @@
   <a class="button" href="/status?refresh=1"><span class="i i-refresh" aria-hidden="true"></span>Check again</a>
 </div>
 
-{% if not preview %}
 <section class="card">
   <h2>Signing certificate</h2>
   <dl class="facts">
@@ -21,7 +23,7 @@
     <dt>Revocation check</dt><dd><span class="state {{ 'ok' if cert.ocsp == 'valid' else 'bad' }}">{{ 'Not revoked' if cert.ocsp == 'valid' else cert.ocsp|capitalize }}</span>{% if cert.revoked_at %} since {{ cert.revoked_at }}{% endif %}</dd>
   </dl>
   {% if cert.ocsp == 'revoked' %}
-  <p class="error-text small">The certificate was revoked. Create a new Apple Distribution certificate, export it as .p12 and replace the file configured in CERT_P12. Profiles are recreated automatically.</p>
+  <p class="error-text small">The certificate was revoked. Create a new Apple Distribution certificate, export it as .p12 and upload it in <a href="/settings">Settings</a>. Profiles are recreated automatically.</p>
   {% endif %}
 </section>
 
@@ -35,7 +37,6 @@
   <p class="small muted">Register new devices in the developer portal. The next signing creates profiles that include them</p>
 </section>
 
-{% endif %}
 <section class="card">
   <h2>Service</h2>
   <dl class="facts">
@@ -47,4 +48,5 @@
     <dt>Versions kept per app</dt><dd>{{ 'All' if settings.keep_builds < 0 else settings.keep_builds }}</dd>
   </dl>
 </section>
+{% endif %}
 {% endblock %}

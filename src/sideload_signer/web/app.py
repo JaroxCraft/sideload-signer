@@ -13,21 +13,23 @@ import time
 import urllib.parse
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import segno
-from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from .. import __version__
+from ..config import ConfigError
 from ..jobs import Job, JobState, StageState
 from ..library import Build
 from ..pipeline import make_upload_callback
 from ..services import Services
 from ..signing.options import ICON_SUFFIXES, TWEAK_SUFFIXES, OptionsError, SigningOptions
-from .auth import COOKIE, Auth
+from .auth import COOKIE, Auth, hash_password
+from .settings import read_settings
 
 log = logging.getLogger(__name__)
 HERE = Path(__file__).parent
@@ -85,16 +87,14 @@ STATE_LABELS = {
 }
 
 
-def create_app(services: Services, *, preview: bool = False, development: bool = False) -> FastAPI:
-    settings = services.settings
-    auth = Auth(settings.app_password, settings.cookie_secure, settings.session_days)
+def create_app(services: Services, *, development: bool = False) -> FastAPI:
+    auth = Auth(services.settings)
+    config_lock = asyncio.Lock()
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals.update(
         version=__version__,
-        public_url=settings.public_url,
-        team_id=getattr(getattr(services, "provisioner", None), "team_id", ""),
+        team_id=services.provisioner.team_id if services.provisioner else "",
         state_labels=STATE_LABELS,
-        preview=preview,
         development=development,
     )
     templates.env.filters.update(bytes=_human_bytes, ago=_ago, date=_date, days_left=_days_left)
@@ -102,20 +102,37 @@ def create_app(services: Services, *, preview: bool = False, development: bool =
     app = FastAPI(title="Sideload Signer", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
+    async def save_settings(changes: dict[str, str], uploads: dict[str, bytes]) -> None:
+        nonlocal auth
+        await asyncio.to_thread(services.configure, changes, uploads)
+        auth = Auth(services.settings)
+        templates.env.globals["team_id"] = services.provisioner.team_id if services.provisioner else ""
+
+    def inspection_only() -> bool:
+        return development and not services.ready
+
+    def require_signing(request: Request, *, inspect: bool = False) -> None:
+        auth.require(request)
+        if config_lock.locked():
+            raise HTTPException(409, "Wait for settings to finish saving.")
+        if not inspect and not services.ready:
+            raise HTTPException(409, "Finish configuring signing in Settings first.")
+
     def install_url(build: Build) -> str:
-        manifest = f"{settings.public_url}/i/{build.token}/manifest.plist"
+        manifest = f"{services.settings.public_url}/i/{build.token}/manifest.plist"
         return "itms-services://?action=download-manifest&url=" + urllib.parse.quote(manifest, safe="")
 
     def build_view(build: Build) -> dict[str, Any]:
         data = build.to_dict()
         data.update(
             install_url=install_url(build),
-            page_url=f"{settings.public_url}/i/{build.token}",
+            page_url=f"{services.settings.public_url}/i/{build.token}",
             icon_url=f"/i/{build.token}/icon.png" if build.has_icon else "",
         )
         return data
 
     def render(request: Request, template: str, **context: Any) -> HTMLResponse:
+        context["inspection_only"] = inspection_only()
         return templates.TemplateResponse(request, template, context)
 
     def page_guard(request: Request) -> RedirectResponse | None:
@@ -133,21 +150,37 @@ def create_app(services: Services, *, preview: bool = False, development: bool =
 
     @app.get("/login", response_class=HTMLResponse)
     def login_page(request: Request, next: str = "/", failed: int = 0) -> HTMLResponse:
-        return render(request, "login.html", next=next if next.startswith("/") else "/", failed=failed)
+        return render(
+            request, "login.html", setup=auth.setup, next=next if next.startswith("/") else "/", failed=failed
+        )
 
     @app.post("/login")
-    async def login(request: Request) -> RedirectResponse:
-        form = urllib.parse.parse_qs((await request.body()).decode())
-        target = form.get("next", ["/"])[0]
-        target = target if target.startswith("/") and not target.startswith("//") else "/"
-        if not auth.check_password(form.get("password", [""])[0]):
+    async def login(
+        request: Request,
+        password: Annotated[str, Form()] = "",
+        new_password: Annotated[str, Form()] = "",
+        target: Annotated[str, Form(alias="next")] = "/",
+    ) -> RedirectResponse:
+        current = auth
+        if not target.startswith("/") or target.startswith(("//", "/\\")):
+            target = "/"
+        if not await asyncio.to_thread(current.check_password, password):
             log.warning("Failed login from %s", request.client.host if request.client else "?")
             await asyncio.sleep(1.5)
             return RedirectResponse(f"/login?failed=1&next={urllib.parse.quote(target)}", status_code=303)
-        response = RedirectResponse(target, status_code=303)
-        response.set_cookie(
-            COOKIE, auth.new_session(), max_age=auth.max_age, httponly=True, secure=auth.secure, samesite="lax"
-        )
+        async with config_lock:
+            if auth is not current:
+                return RedirectResponse("/login", status_code=303)
+            if auth.setup:
+                if len(new_password) < 8 or auth.check_password(new_password):
+                    return RedirectResponse("/login?failed=2", status_code=303)
+                digest = await asyncio.to_thread(hash_password, new_password)
+                await save_settings({"password_hash": digest}, {})
+                target = "/settings"
+            if target == "/" and not services.ready:
+                target = "/settings"
+            response = RedirectResponse(target, status_code=303)
+            auth.set_cookie(response, request)
         return response
 
     @app.post("/logout")
@@ -172,7 +205,7 @@ def create_app(services: Services, *, preview: bool = False, development: bool =
             status=services.status(),
             apps=apps,
             jobs=jobs,
-            max_upload=settings.max_upload_mb * 1_000_000,
+            max_upload=services.settings.max_upload_mb * 1_000_000,
         )
 
     @app.get("/jobs/{job_id}", response_class=HTMLResponse)
@@ -202,24 +235,55 @@ def create_app(services: Services, *, preview: bool = False, development: bool =
     def status_page(request: Request, refresh: int = 0) -> Response:
         if redirect := page_guard(request):
             return redirect
-        return render(request, "status.html", status=services.status(refresh=bool(refresh)), settings=settings)
+        return render(request, "status.html", status=services.status(refresh=bool(refresh)), settings=services.settings)
 
     # --- API ---------------------------------------------------------------------------------
+
+    @app.get("/settings", response_class=HTMLResponse)
+    def settings_page(request: Request, saved: int = 0) -> Response:
+        if redirect := page_guard(request):
+            return redirect
+        return render(
+            request,
+            "settings.html",
+            settings=services.settings,
+            locked=services.settings.locked,
+            identity=services.identity,
+            ready=services.ready,
+            saved=saved,
+        )
+
+    @app.post("/api/settings")
+    async def update_settings(request: Request) -> JSONResponse:
+        auth.require(request)
+        try:
+            changes, uploads = await read_settings(request)
+            async with config_lock:
+                auth.require(request)
+                await save_settings(changes, uploads)
+                response = JSONResponse({"ok": True})
+                auth.set_cookie(response, request)
+                return response
+        except ConfigError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except OSError as exc:
+            raise HTTPException(500, "Cannot save settings. Check data folder permissions and space.") from exc
 
     @app.post("/api/uploads")
     async def upload(request: Request, filename: str = "upload.ipa", review: int = 1) -> JSONResponse:
         """Receive an IPA. By default the job stops after reading the app so the user can check the
         settings first; API clients may pass ``review=0`` to sign straight away."""
-        auth.require(request)
+        inspect = inspection_only()
+        require_signing(request, inspect=inspect)
         name = SAFE_NAME.sub("_", Path(filename).name)[:120] or "upload.ipa"
         if not name.lower().endswith(".ipa"):
             raise HTTPException(400, "Please upload an .ipa file")
-        limit = settings.max_upload_mb * 1_000_000
+        limit = services.settings.max_upload_mb * 1_000_000
         declared = int(request.headers.get("content-length") or 0)
         if declared > limit:
-            raise HTTPException(413, f"The file is larger than the limit of {settings.max_upload_mb} MB")
+            raise HTTPException(413, f"The file is larger than the limit of {services.settings.max_upload_mb} MB")
 
-        job = Job(id=Job.new_id(), filename=name, review_requested=preview or bool(review))
+        job = Job(id=Job.new_id(), filename=name, review_requested=inspect or bool(review))
         work = services.runner.work_dir(job.id)
         work.mkdir(parents=True)
         target = work / "upload.ipa"
@@ -236,7 +300,7 @@ def create_app(services: Services, *, preview: bool = False, development: bool =
         started = time.monotonic()
         received, first = 0, b""
         last_report = 0.0
-        too_large = f"The file is larger than the limit of {settings.max_upload_mb} MB"
+        too_large = f"The file is larger than the limit of {services.settings.max_upload_mb} MB"
         try:
             with target.open("wb") as fh:
                 async for chunk in request.stream():
@@ -300,9 +364,7 @@ def create_app(services: Services, *, preview: bool = False, development: bool =
 
     @app.post("/api/jobs/{job_id}/options")
     async def job_options(request: Request, job_id: str) -> JSONResponse:
-        auth.require(request)
-        if preview:
-            raise HTTPException(409, "Signing is disabled in preview mode")
+        require_signing(request)
         job = get_job(job_id)
         try:
             payload = await request.json()
@@ -350,9 +412,9 @@ def create_app(services: Services, *, preview: bool = False, development: bool =
         return JSONResponse({"ok": True})
 
     @app.post("/api/builds/{build_id}/resign")
-    def build_resign(request: Request, build_id: str, review: int = 0) -> JSONResponse:
+    async def build_resign(request: Request, build_id: str, review: int = 0) -> JSONResponse:
         """Sign the kept source IPA of a build again with that build's options (or review them first)."""
-        auth.require(request)
+        require_signing(request)
         build = services.library.get(build_id)
         if build is None:
             raise HTTPException(404, "Unknown build")
@@ -367,7 +429,8 @@ def create_app(services: Services, *, preview: bool = False, development: bool =
         try:
             os.link(source, target)  # same file system: instant and no extra space
         except OSError:
-            shutil.copyfile(source, target)
+            async with config_lock:
+                await asyncio.to_thread(shutil.copyfile, source, target)
         size = target.stat().st_size
         job.upload = {"bytes": size, "seconds": 0, "mb_per_s": None, "reused": True}
         services.store.add(job)
@@ -422,9 +485,9 @@ def create_app(services: Services, *, preview: bool = False, development: bool =
     @app.get("/i/{token}/manifest.plist")
     def manifest(token: str) -> Response:
         build = build_by_token(token)
-        assets = [{"kind": "software-package", "url": f"{settings.public_url}/i/{token}/app.ipa"}]
+        assets = [{"kind": "software-package", "url": f"{services.settings.public_url}/i/{token}/app.ipa"}]
         if build.has_icon:
-            icon = f"{settings.public_url}/i/{token}/icon.png"
+            icon = f"{services.settings.public_url}/i/{token}/icon.png"
             assets += [{"kind": "display-image", "url": icon}, {"kind": "full-size-image", "url": icon}]
         body = plistlib.dumps(
             {
@@ -461,7 +524,7 @@ def create_app(services: Services, *, preview: bool = False, development: bool =
     def qr(token: str) -> Response:
         build_by_token(token)
         buf = io.BytesIO()
-        segno.make(f"{settings.public_url}/i/{token}", error="m").save(
+        segno.make(f"{services.settings.public_url}/i/{token}", error="m").save(
             buf, kind="svg", scale=6, border=2, dark="#111", light="#fff"
         )
         return Response(buf.getvalue(), media_type="image/svg+xml")

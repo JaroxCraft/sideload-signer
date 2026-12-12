@@ -30,6 +30,7 @@ src/sideload_signer/
 └── web/
     ├── app.py           routes: pages, JSON API, public install endpoints
     ├── auth.py          single-password session cookie
+    ├── settings.py      bounded credential uploads and form validation
     ├── templates/       Jinja2 pages
     └── static/          CSS and vanilla JS (no build step)
 ```

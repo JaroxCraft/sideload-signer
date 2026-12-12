@@ -29,6 +29,8 @@ class FakeRunner:
 
 @dataclass
 class FakeServices:
+    ready = True
+    provisioner = None
     settings: Settings
     store: JobStore
     library: Library

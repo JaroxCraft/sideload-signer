@@ -10,7 +10,12 @@ import io
 import plistlib
 import struct
 import zipfile
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import pkcs12
 
 MH_MAGIC_64 = 0xFEEDFACF
 
@@ -109,3 +114,33 @@ def sample_app_files(
         )
         files[root + name] = macho(ents(ext_id, groups_app))
     return files
+
+
+def credentials(team="TEAM"):
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(x509.NameOID.ORGANIZATIONAL_UNIT_NAME, team)])
+    now = datetime.now(UTC)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(1)
+        .not_valid_before(now)
+        .not_valid_after(now + timedelta(days=90))
+        .sign(key, hashes.SHA256())
+    )
+    return {
+        "CERT_P12": (
+            "cert.p12",
+            pkcs12.serialize_key_and_certificates(
+                b"test", key, cert, None, serialization.BestAvailableEncryption(b"export secret")
+            ),
+        ),
+        "ASC_KEY_FILE": (
+            "key.p8",
+            key.private_bytes(
+                serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+            ),
+        ),
+    }

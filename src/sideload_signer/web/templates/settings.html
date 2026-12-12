@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Settings · Sideload Signer{% endblock %}
+{% block main_class %}settings{% endblock %}
+{% block content %}
+{% macro field(name, label, value="", type="text", attrs="") %}
+  <div>
+    <label for="{{ name }}">{{ label }}</label>
+    {% if name in locked %}<span class="small muted"> · Set by environment</span>{% endif %}
+    <input id="{{ name }}" name="{{ name }}" type="{{ type }}" {% if type not in ["password", "file"] %}value="{{ value }}"{% endif %} {{ attrs|safe }} {% if name in locked %}disabled{% endif %}>
+  </div>
+{% endmacro %}
+<div class="page-head">
+  <h1>Settings</h1>
+  {% if ready %}<a class="button" href="/status">Check status</a>{% endif %}
+</div>
+{% if saved %}<p class="note" role="status">Settings saved. {% if ready %}<a href="/">Go to apps</a>{% endif %}</p>{% endif %}
+{% if not ready %}<p class="note">To enable signing, add a certificate, an App Store Connect key and both IDs. You can save your progress at any time.</p>{% endif %}
+<form id="settings" method="post" enctype="multipart/form-data" action="/api/settings">
+  <section class="card stack">
+    <h2>Signing certificate</h2>
+    {% if identity %}
+    <dl class="facts">
+      <dt>Name</dt><dd>{{ identity.common_name }}</dd>
+      <dt>Team</dt><dd class="mono">{{ identity.team_id }}</dd>
+      <dt>Expires</dt><dd>{{ identity.expires.isoformat()|date }}</dd>
+    </dl>
+    {% endif %}
+    {{ field("CERT_P12", "Replace certificate (.p12)" if identity else "Distribution certificate and private key (.p12)", type="file", attrs='accept=".p12,.pfx"') }}
+    {{ field("CERT_P12_PASSWORD", "Certificate password", type="password", attrs='autocomplete="off" placeholder="Leave blank to keep unchanged"') }}
+    {% if "CERT_P12_PASSWORD" not in locked and settings.cert_password %}
+    <label><input type="checkbox" name="clear_password"> Use an empty certificate password</label>
+    {% endif %}
+    {% if settings.cert_p12 and "CERT_P12" not in locked %}
+    <label><input type="checkbox" name="remove_CERT_P12"> Remove certificate and saved password</label>
+    {% endif %}
+  </section>
+  <section class="card stack">
+    <h2>App Store Connect</h2>
+    {% set has_key = settings.asc_key_file and settings.asc_key_file.is_file() %}
+    {{ field("ASC_KEY_FILE", "Replace team key (.p8)" if has_key else "Team private key (.p8)", type="file", attrs='accept=".p8"') }}
+    {% if has_key and "ASC_KEY_FILE" not in locked %}
+    <label><input type="checkbox" name="remove_ASC_KEY_FILE"> Remove saved key</label>
+    {% endif %}
+    {{ field("ASC_KEY_ID", "Key ID", settings.asc_key_id) }}
+    {{ field("ASC_ISSUER_ID", "Issuer ID", settings.asc_issuer_id) }}
+  </section>
+  <section class="card stack">
+    <h2>Installation and builds</h2>
+    {{ field("PUBLIC_URL", "Public URL", settings.public_url, "url", "required") }}
+    <p class="small text-2">Use a trusted HTTPS address reachable from your phone for over-the-air installs.</p>
+    {{ field("KEEP_BUILDS", "Builds per app (−1 keeps all)", settings.keep_builds, "number", 'min="-1" required') }}
+    {{ field("MAX_UPLOAD_MB", "Upload limit (MB)", settings.max_upload_mb, "number", 'min="1" required') }}
+    {{ field("ZIP_LEVEL", "Compression level (0–9)", settings.zip_level, "number", 'min="0" max="9" required') }}
+  </section>
+  <section class="card stack">
+    <h2>Access</h2>
+    {{ field("APP_PASSWORD", "New login password", type="password", attrs='autocomplete="new-password" minlength="8" placeholder="Leave blank to keep unchanged"') }}
+    {{ field("SESSION_DAYS", "Login lifetime (days)", settings.session_days, "number", 'min="1" max="3650" required') }}
+  </section>
+  <div class="row gap wrap">
+    <button class="primary">Save settings</button>
+    <p class="error-text small" role="alert"></p>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="/static/settings.js?v={{ version }}"></script>{% endblock %}

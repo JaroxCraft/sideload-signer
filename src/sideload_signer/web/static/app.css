@@ -1562,3 +1562,24 @@ html.ios .desktop-only {
     word-break: normal;
   }
 }
+
+.settings {
+  max-width: 680px;
+}
+.settings input {
+  margin-top: 6px;
+}
+.settings input[type="checkbox"] {
+  width: auto;
+  height: auto;
+  margin: 0 4px 0 0;
+}
+@media (max-width: 400px) {
+  .topbar,
+  .topbar nav {
+    gap: 10px;
+  }
+  .topbar {
+    padding: 0 10px;
+  }
+}

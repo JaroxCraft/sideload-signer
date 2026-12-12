@@ -16,12 +16,15 @@
       <a href="/" {% if request.url.path == "/" or request.url.path.startswith("/builds/") %}aria-current="page"{% endif %}>Apps</a>
       <a href="/jobs" {% if request.url.path.startswith("/jobs") %}aria-current="page"{% endif %}>Jobs</a>
       <a href="/status" {% if request.url.path == "/status" %}aria-current="page"{% endif %}>Status</a>
+      <a href="/settings" {% if request.url.path == "/settings" %}aria-current="page"{% endif %}>Settings</a>
     </nav>
     <form method="post" action="/logout"><button class="link">Log out</button></form>
   </header>
   {% endblock %}
   <main class="{% block main_class %}{% endblock %}">
-    {% if preview %}<p class="note">Local preview · IPA inspection only. Signing is disabled.</p>{% endif %}
+    {% if inspection_only and (request.url.path == "/" or request.url.path.startswith("/jobs/")) %}
+    <p class="note">IPA inspection only. Finish or cancel pending jobs, then <a href="/settings">configure signing in Settings</a>.</p>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
   {% block footer %}

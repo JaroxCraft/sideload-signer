@@ -12,8 +12,10 @@ that identity and create App IDs and profiles in the account. Therefore:
 
 * Run it on a private network or behind a VPN / access proxy. It is not designed
   for public exposure.
-* Mount secrets read-only and give the container user (uid 1000) exclusive read
-  access.
+* Protect container logs during setup and use HTTPS for login and credential uploads.
+  Restrict access to the `./data/` folder and backups. The service stores the signing
+  credentials and certificate password in `/data/private`. Mount optional external
+  secrets read-only for the container user (uid 1000).
 * The install endpoints under `/i/<token>/` are public by design (iOS cannot
   log in); the 32-character random token per build is the secret. Deleting a
   build revokes its link.
