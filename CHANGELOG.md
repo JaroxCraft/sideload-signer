@@ -4,6 +4,22 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org).
 
+## [2.3.1](https://github.com/JaroxCraft/sideload-signer/compare/v2.3.0...v2.3.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** make image builds reproducible and move to Python 3.14 on trixie ([#14](https://github.com/JaroxCraft/sideload-signer/issues/14)) ([d50cf99](https://github.com/JaroxCraft/sideload-signer/commit/d50cf991f297060922a3ddaf7812ab310aa5f594))
+* **release:** bump the package version in uv.lock with each release ([#16](https://github.com/JaroxCraft/sideload-signer/issues/16)) ([ddbde12](https://github.com/JaroxCraft/sideload-signer/commit/ddbde120979dab8f3f55eab39ddbae0217280ace))
+* **web:** restrict file picker to ipa files ([#15](https://github.com/JaroxCraft/sideload-signer/issues/15)) ([aacd9f8](https://github.com/JaroxCraft/sideload-signer/commit/aacd9f80c48b34d0da87c550a6d2d927c9691b56))
+
+
+### Documentation
+
+* add social preview image ([#10](https://github.com/JaroxCraft/sideload-signer/issues/10)) ([20907f0](https://github.com/JaroxCraft/sideload-signer/commit/20907f0b1819489583b6c79f0c9710ae17048871))
+* improve formatting in SECURITY.md ([#11](https://github.com/JaroxCraft/sideload-signer/issues/11)) ([a0a16c5](https://github.com/JaroxCraft/sideload-signer/commit/a0a16c5b1b7c7437f9174d2b0dc78e8d9502ade7))
+* refresh README with banner and live badges ([#8](https://github.com/JaroxCraft/sideload-signer/issues/8)) ([bda0fcf](https://github.com/JaroxCraft/sideload-signer/commit/bda0fcf5de080ab6a74c2a5f307a06a4aab6de8b))
+
 ## [2.3.0](https://github.com/JaroxCraft/sideload-signer/compare/v2.2.0...v2.3.0) (2026-12-12)
 
 ### Features
