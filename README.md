@@ -7,8 +7,6 @@ iPhone over Wi-Fi or mobile data. No Mac, cable, or weekly refresh required.
 
 ## From IPA to iPhone
 
-![Illustrated signing flow for a sample app. Choose IPA, review Notifications, select Sign app, then Install.](docs/images/signing-flow.svg)
-
 1. **Upload** an IPA to inspect the app and its extensions. Nothing changes until you confirm.
 2. **Sign** with **Notifications** selected to keep the original bundle ID and use production push.
    Each supported extension gets its own App ID and provisioning profile.
