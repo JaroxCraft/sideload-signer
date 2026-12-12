@@ -855,3 +855,150 @@ html.ios .desktop-only {
   border-radius: 9px;
   font-size: 16px;
 }
+
+/* Review screen */
+.review h2 {
+  font-size: 20px;
+}
+.lead {
+  font-size: 16px;
+  margin: 0 0 14px;
+}
+.note {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.field {
+  margin: 16px 0;
+}
+.field > label,
+.field > .label {
+  display: block;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+.field input {
+  font-size: 17px;
+}
+.choice {
+  font-size: 15px;
+  padding: 12px 14px;
+}
+.choice .muted.small {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 18px;
+}
+.review-actions .primary {
+  flex: 1 1 220px;
+}
+details.advanced {
+  margin: 18px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 14px;
+}
+details.advanced > summary,
+details.tech > summary {
+  cursor: pointer;
+  padding: 13px 0;
+  list-style: none;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-weight: 650;
+}
+details.advanced > summary::-webkit-details-marker,
+details.tech > summary::-webkit-details-marker {
+  display: none;
+}
+details.advanced > summary::before,
+details.tech > summary::before {
+  content: "›";
+  display: inline-block;
+  transition: transform 0.15s;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+details[open].advanced > summary::before,
+details[open].tech > summary::before {
+  transform: rotate(90deg);
+}
+details.tech {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+details.tech > section {
+  margin: 6px 0 18px;
+}
+
+/* Waiting while the app is read */
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 3px solid var(--line);
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+  flex: none;
+}
+.big-text {
+  font-size: 19px;
+}
+.upload-hint {
+  margin: 12px 0 0;
+}
+.ios-only-block {
+  display: none;
+}
+html.ios .ios-only-block {
+  display: block;
+}
+
+.options fieldset > .switch {
+  display: flex;
+  margin: 8px 0;
+}
+
+.options fieldset {
+  min-width: 0;
+}
+.options select,
+.options input {
+  max-width: 100%;
+}
+.switch-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.switch-text .meta {
+  margin-left: 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.checks .switch,
+.options fieldset > .switch {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.switch .toggle {
+  margin-top: 1px;
+}

@@ -1,8 +1,15 @@
-# Advanced options
+# Settings
 
-Tick **Customize before signing** before uploading. The job stops after inspection and shows the
-options with the app's real extensions and libraries. Every option is optional; *Sign with defaults*
-skips them.
+After every upload the app is read and its settings are shown; nothing is signed until you tap
+**Sign app**. The first screen only asks what a non-technical user can answer:
+
+- **Name under the app icon**
+- **What should work?** *Notifications* (recommended, keeps the original bundle IDs) or *Lock screen
+  player and Handoff* (uses the App ID as bundle ID)
+- **Use these settings again** for the next update of the same app
+
+Everything else is under **Advanced settings** and optional. API clients can skip the review with
+`POST /api/uploads?review=0`.
 
 | Option | Effect | Notes |
 |---|---|---|
@@ -26,7 +33,7 @@ skips them.
 ## Remembered options and signing again
 
 *Remember these options* (on by default) stores the choices per app (keyed by the original bundle ID).
-Later uploads of the same app use them automatically, also without *Customize before signing*.
+Later uploads of the same app show them pre-filled; **Sign again** (without review) uses them directly.
 Version and icon are never remembered. *Forget* on the build page removes them.
 
 The uploaded IPA of the newest build of every app is kept, so **Sign again** and **Sign again with

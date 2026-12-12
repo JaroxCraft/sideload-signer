@@ -22,12 +22,12 @@ log = logging.getLogger("sideload_signer.jobs")
 STAGES: tuple[tuple[str, str], ...] = (
     ("upload", "Upload"),
     ("extract", "Unpack"),
-    ("inspect", "Inspect"),
+    ("inspect", "Read the app"),
     ("prepare", "Prepare"),
-    ("provision", "Provisioning"),
+    ("provision", "Get permission from Apple"),
     ("sign", "Sign"),
-    ("verify", "Verify"),
-    ("publish", "Publish"),
+    ("verify", "Double-check"),
+    ("publish", "Ready to install"),
 )
 MAX_LOG_ENTRIES = 5000
 

@@ -12,7 +12,7 @@
       <div class="muted small">{{ job.filename }} · {{ job.created|ago }}{% if job.upload.bytes %} · {{ job.upload.bytes|bytes }}{% endif %}{% if job.warnings %} · <span class="warn-text">{{ job.warnings|length }} warning{{ '' if job.warnings|length == 1 else 's' }}</span>{% endif %}</div>
       {% if job.error %}<div class="error-text small ellipsis">{{ job.error }}</div>{% endif %}
     </div>
-    <span class="badge {{ job.state }}">{{ 'needs options' if job.state == 'review' else job.state }}</span>
+    <span class="badge {{ job.state }}">{{ {'queued': 'Waiting', 'running': 'Working …', 'review': 'Waiting for you', 'done': 'Ready', 'failed': "Didn't work", 'cancelled': 'Cancelled'}.get(job.state, job.state) }}</span>
   </a>
   {% endfor %}
 </div>

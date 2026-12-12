@@ -116,6 +116,7 @@ def test_dashboard_and_upload(tmp_path):
     assert services.runner.submitted[0][0] == job_id
     job = client.get(f"/api/jobs/{job_id}").json()
     assert job["stages"][0]["state"] == "done" and job["upload"]["bytes"] == 2002
+    assert job["review_requested"]  # every upload stops at the settings screen by default
 
 
 def test_upload_rejects_non_zip(tmp_path):
