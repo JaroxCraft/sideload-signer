@@ -4,16 +4,6 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
-
-### Added
-- Docker-only development with automatic browser refresh, credential-free IPA inspection and an
-  optional signing override. Preview and signing use separate storage.
-
-### Changed
-- Main publishes `edge` and a commit tag. Stable Git releases publish versioned images and move
-  `latest` only for the newest release. Deployments can pin `SIGNER_VERSION`.
-
 ## [2.2.0] - 2026-12-11
 
 ### Changed

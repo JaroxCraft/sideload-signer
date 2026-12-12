@@ -1,4 +1,4 @@
-name: Docker image
+name: Release and Docker image
 
 on:
   push:
@@ -7,32 +7,86 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
-  build:
+  checks:
     if: ${{ !github.event.deleted }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
           cache: pip
-      - name: Resolve image tags
-        id: meta
-        run: python3 image_tags.py
       - name: Test before publishing
         run: |
           pip install -e ".[dev]"
-          ruff check src tests devserver.py image_tags.py
-          ruff format --check src tests devserver.py image_tags.py
+          ruff check src tests devserver.py
+          ruff format --check src tests devserver.py
           mypy
           pytest
           npx --yes prettier@3 --check "src/sideload_signer/web/static/*.{js,css}"
+
+  release:
+    needs: checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - uses: googleapis/release-please-action@v5
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  publish:
+    needs: [checks, release]
+    if: ${{ !cancelled() && needs.checks.result == 'success' && (needs.release.result == 'success' || github.ref_type == 'tag') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # Tags created by GITHUB_TOKEN do not trigger another push workflow.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.sha || github.sha }}
+          persist-credentials: false
+      - name: Check release tag against the package version
+        if: needs.release.outputs.tag || github.ref_type == 'tag'
+        env:
+          TAG: ${{ needs.release.outputs.tag || github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os, re, tomllib
+          with open('pyproject.toml', 'rb') as file:
+              version = tomllib.load(file)['project']['version']
+          if not re.fullmatch(r'\d+\.\d+\.\d+', version) or os.environ['TAG'] != 'v' + version:
+              raise SystemExit('Expected a stable tag matching the package version')
+          PY
+      - uses: docker/metadata-action@v6
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}
+          # Manual backfills publish only the exact version. Release Please owns moving aliases.
+          flavor: latest=false
+          tags: |
+            type=edge,branch=main
+            type=sha,enable={{is_default_branch}}
+            type=semver,pattern={{version}},value=${{ needs.release.outputs.tag || github.ref_name }},enable=${{ needs.release.outputs.tag != '' || github.ref_type == 'tag' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.release.outputs.tag }},enable=${{ needs.release.outputs.tag != '' }}
+            type=semver,pattern={{major}},value=${{ needs.release.outputs.tag }},enable=${{ needs.release.outputs.tag != '' }}
+            type=raw,value=latest,enable=${{ needs.release.outputs.tag != '' }}
+        env:
+          DOCKER_METADATA_SHORT_SHA_LENGTH: 12
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -45,8 +99,6 @@ jobs:
           target: runtime
           push: true
           tags: ${{ steps.meta.outputs.tags }}
-          labels: |
-            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
-            org.opencontainers.image.revision=${{ github.sha }}
+          labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

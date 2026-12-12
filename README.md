@@ -126,8 +126,10 @@ automatically. See [Contributing](CONTRIBUTING.md) for tests and opt-in signing.
 ## Image channels
 
 `ghcr.io/jaroxcraft/sideload-signer:edge` follows main. `latest` follows stable releases only.
-A new stable Git tag such as `v2.3.1` publishes `2.3.1`, `2.3`, `2` and `latest` if it is the
-newest release. Set `SIGNER_VERSION` in the deployment environment to pin a published version.
+[Release Please](https://github.com/googleapis/release-please-action) opens a release PR based on
+Conventional Commits. Merging it creates the GitHub release and tag. For example, `v2.3.1` publishes
+`2.3.1`, `2.3`, `2` and `latest` via [Docker Metadata Action](https://github.com/docker/metadata-action).
+Set `SIGNER_VERSION` in the deployment environment to pin a published version.
 The example deployment uses `latest`; the development compose file never pulls that image.
 
 ## Credits
