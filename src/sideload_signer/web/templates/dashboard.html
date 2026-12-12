@@ -40,6 +40,7 @@
   <div class="list">
     {% for job in active %}
     <a class="list-row" href="/jobs/{{ job.id }}">
+      {% if job.has_icon %}<img class="icon small" src="/api/jobs/{{ job.id }}/icon.png" alt="" loading="lazy">{% else %}<div class="icon small placeholder">{{ (job.app.name or job.filename)[:1] }}</div>{% endif %}
       <div class="grow">
         <strong>{{ job.app.name or job.filename }}</strong> <span class="muted">{{ job.app.version or '' }}</span>
         <div class="bar thin"><span style="width: {{ (job.progress * 100)|round(1) }}%"></span></div>

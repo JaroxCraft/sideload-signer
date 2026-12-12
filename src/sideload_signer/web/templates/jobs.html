@@ -6,6 +6,7 @@
 <div class="list">
   {% for job in jobs %}
   <a class="list-row" href="/jobs/{{ job.id }}">
+      {% if job.has_icon %}<img class="icon small" src="/api/jobs/{{ job.id }}/icon.png" alt="" loading="lazy">{% else %}<div class="icon small placeholder">{{ (job.app.name or job.filename)[:1] }}</div>{% endif %}
     <div class="grow">
       <strong>{{ job.app.name or job.filename }}</strong> <span class="muted">{{ job.app.version or '' }}</span>
       <div class="muted small">{{ job.filename }} · {{ job.created|ago }}{% if job.upload.bytes %} · {{ job.upload.bytes|bytes }}{% endif %}{% if job.warnings %} · <span class="warn-text">{{ job.warnings|length }} warning{{ '' if job.warnings|length == 1 else 's' }}</span>{% endif %}</div>

@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org).
 
+## [2.2.0] - 2026-12-11
+
+### Added
+- Name, version and app icon appear on the job page (and in job lists) right after the upload, read
+  straight from the IPA before it is unpacked. Apple's "CgBI" PNG icons are converted.
+
 ## [2.1.0] - 2026-12-11
 
 ### Added
