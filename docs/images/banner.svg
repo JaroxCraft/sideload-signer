@@ -1,0 +1,78 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" font-family="Inter, Arial, sans-serif">
+  <title>Sideload Signer — Self-hosted iOS app signing</title>
+  <desc>An IPA file travels through a signing seal to an iPhone.</desc>
+  <defs>
+    <radialGradient id="sky" cx="72%" cy="46%" r="72%">
+      <stop stop-color="#213e88"/>
+      <stop offset=".52" stop-color="#101f46"/>
+      <stop offset="1" stop-color="#091329"/>
+    </radialGradient>
+    <linearGradient id="glass" x2=".35" y2="1">
+      <stop stop-color="#73baff"/>
+      <stop offset=".48" stop-color="#3876f5"/>
+      <stop offset="1" stop-color="#2044c6"/>
+    </linearGradient>
+    <linearGradient id="paper" x2=".6" y2="1">
+      <stop stop-color="white"/>
+      <stop offset="1" stop-color="#aecaff"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".5" y2="1">
+      <stop stop-color="#e0faff"/>
+      <stop offset=".48" stop-color="#6b97ff"/>
+      <stop offset="1" stop-color="#304c98"/>
+    </linearGradient>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.15" fill="#93bfff" opacity=".23"/>
+    </pattern>
+    <path id="trace" d="M540 0v24q0 12 12 24l56 56q12 12 28 12h476q16 0 28-12l60-60"/>
+    <g id="link">
+      <path d="M0 0h76" stroke="#a1cbff" stroke-dasharray="3 6" stroke-width="3"/>
+      <path d="m35-6 6 6-6 6" stroke="#c6ecff" fill="none" stroke-width="3"/>
+    </g>
+  </defs>
+  <rect width="1200" height="300" rx="22" fill="url(#sky)"/>
+  <rect width="1200" height="300" rx="22" fill="url(#grid)"/>
+  <g stroke="#709dff" stroke-width="1.4" fill="none" opacity=".25">
+    <use xlink:href="#trace"/>
+    <use xlink:href="#trace" transform="translate(20 -20)"/>
+    <use xlink:href="#trace" transform="translate(40 -40)"/>
+    <use xlink:href="#trace" transform="translate(0 260) scale(1 -1)"/>
+    <use xlink:href="#trace" transform="translate(20 280) scale(1 -1)"/>
+    <use xlink:href="#trace" transform="translate(40 300) scale(1 -1)"/>
+    <circle cx="866" cy="130" r="104"/>
+    <circle cx="866" cy="130" r="94" stroke-dasharray="2 7"/>
+  </g>
+  <text x="54" y="148" fill="#f6f9ff" font-size="74" font-weight="700" letter-spacing="-3.5">Sideload Signer</text>
+  <text x="58" y="200" fill="#b6cdfc" font-size="31">Self-hosted iOS app signing</text>
+  <use xlink:href="#link" x="707" y="130"/>
+  <use xlink:href="#link" x="947" y="130"/>
+  <!-- Source package -->
+  <g transform="translate(660 130) rotate(-8)">
+    <path d="M-42-47q0-10 10-10h43l31 31v73q0 10-10 10h-64q-10 0-10-10Z" fill="url(#paper)" stroke="white" stroke-width="2"/>
+    <path d="M11-57v21q0 10 10 10h21Z" fill="#7399e4"/>
+    <rect x="-53" y="-5" width="78" height="40" rx="10" fill="#2855c0" stroke="#92baff" stroke-width="2"/>
+    <text x="-14" y="24" text-anchor="middle" fill="white" font-size="26" font-weight="bold">IPA</text>
+  </g>
+  <!-- Signing seal, based on the web app favicon -->
+  <g transform="translate(866 130)">
+    <rect x="-67" y="-59" width="134" height="134" rx="36" fill="#132e80" stroke="#4e75df" stroke-width="2"/>
+    <rect x="-67" y="-67" width="134" height="134" rx="36" fill="url(#glass)" stroke="url(#rim)" stroke-width="3"/>
+    <g transform="scale(4.55) translate(-12 -12)">
+      <path fill="white" d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/>
+      <path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="#3062de" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <!-- Install destination -->
+  <g transform="translate(1072 130) rotate(8)">
+    <rect x="-44" y="-81" width="88" height="162" rx="22" fill="#071027" stroke="url(#rim)" stroke-width="4"/>
+    <rect x="-37" y="-74" width="74" height="148" rx="16" fill="url(#glass)"/>
+    <rect x="-15" y="-69" width="30" height="9" rx="5" fill="#071027"/>
+    <path d="M0-22v34m-14-14L0 12 14-2M-16 24h32" fill="none" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="-15" y="65" width="30" height="3" rx="2" fill="white"/>
+  </g>
+  <g text-anchor="middle" fill="#deebff" font-size="25" font-weight="600">
+    <text x="660" y="259">Upload</text>
+    <text x="866" y="259">Sign</text>
+    <text x="1072" y="259">Install</text>
+  </g>
+</svg>

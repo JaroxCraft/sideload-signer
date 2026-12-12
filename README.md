@@ -1,142 +1,106 @@
-# Sideload Signer
+# ![Sideload Signer — Self-hosted iOS app signing](docs/images/banner.svg)
 
-Self-hosted web service that re-signs iOS apps with **your own Apple Developer account** and
-installs them on your iPhone over the air, **with the vendor's push notifications still working**.
+<p align="center">
+  <a href="https://github.com/JaroxCraft/sideload-signer/releases/latest"><img src="https://img.shields.io/github/v/release/JaroxCraft/sideload-signer?label=release&amp;logo=github&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white&amp;color=7846CE" alt="Latest release"></a>
+  <a href="https://github.com/JaroxCraft/sideload-signer/actions/workflows/docker.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/JaroxCraft/sideload-signer/docker.yml?branch=main&amp;label=build&amp;logo=githubactions&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white" alt="Build status on main"></a>
+  <a href="https://github.com/JaroxCraft/sideload-signer/commits/main/"><img src="https://img.shields.io/github/last-commit/JaroxCraft/sideload-signer/main?logo=git&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white&amp;color=3054AA" alt="Last commit on main"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FJaroxCraft%2Fsideload-signer%2Fmain%2Fpyproject.toml&amp;query=%24.project%5B%27requires-python%27%5D&amp;label=Python&amp;logo=python&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white&amp;color=3054AA" alt="Required Python version"></a>
+  <br>
+  <a href="#quick-start"><img src="https://img.shields.io/badge/Docker-Compose-3054AA?logo=docker&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white" alt="Docker Compose"></a>
+  <a href="#your-first-install"><img src="https://img.shields.io/badge/iOS-Over%20the%20air-3054AA?logo=apple&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white" alt="iOS over the air"></a>
+  <a href="docs/signing.md#why-bundle-ids-matter-for-push-notifications"><img src="https://img.shields.io/badge/Push-Notifications-3054AA?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xMCAzYTIgMiAwIDAgMSA0IDBxNSAyIDUgOHYzbDMgNHYxSDJ2LTFsMy00di0zcTAtNiA1LThNOSAyMGg2YTMgMyAwIDAgMS02IDAiLz48L3N2Zz4%3D&amp;style=plastic&amp;labelColor=111F40" alt="Push notifications"></a>
+  <a href="https://github.com/zhlynn/zsign"><img src="https://img.shields.io/badge/Signed%20by-zsign-3054AA?logo=github&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white" alt="Signed by zsign"></a>
+</p>
 
-Upload an IPA in the browser, tap **Install** on the iPhone. No Mac, no cable, no Apple ID login,
-no weekly refresh.
+<p align="center">
+  <strong>Drop in an IPA. Scan the QR code. Tap Install.</strong><br>
+  Sign iOS apps on your own server with your Apple Developer account.<br>
+  No Mac, no cable, no weekly refresh.
+</p>
 
-- **Push notifications that work.** Apps keep their original bundle identifiers and are signed for
-  the production push environment, so Instagram, TikTok, Spotify & co. still receive notifications.
-- **Every extension, automatically.** Notification services, widgets, share sheets, Safari and
-  ExtensionKit extensions each get their own App ID and Ad Hoc profile through the App Store Connect API.
-- **Defaults that always work.** Broken or unsupported bundles (watch apps, App Clips, extensions
-  without an executable, leftover FairPlay data, identifiers without the app prefix) are repaired or
-  removed with a clear note instead of failing the install.
-- **Simple by default:** after the upload you see the app with a few plain-language settings and one
-  **Sign app** button; nothing happens before you confirm.
-- **Advanced options when you want them:** display name, bundle ID, version, minimum iOS, custom icon,
-  remove individual extensions, inject `.dylib`/`.deb` tweaks (also into extensions), remove injected
-  libraries, Files-app sharing, remove device restrictions, compression level.
-- **Everything visible.** Live upload speed and ETA, every pipeline stage with timings, bundle and
-  provisioning tables, a verification report and a filterable, downloadable log.
-- **Library with install links and QR codes**, the last builds of every app, icons, expiry dates.
+<p align="center">
+  <a href="#try-it-locally">Try it locally</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/configuration.md">Configuration</a> ·
+  <a href="docs/troubleshooting.md">Troubleshooting</a>
+</p>
 
-## How it works
+## Your first install
 
+1. **Pick an IPA.** Drop it into your browser to see the app and its extensions. Take a look around before you sign.
+2. **Make it yours.** Give it a new name or [swap the icon](docs/advanced-options.md). Keep **Notifications** selected for production push, then tap **Sign app**.
+3. **Grab your iPhone.** Scan the QR code, tap **Install**, and confirm. Already on your phone? Just open the install link.
+
+> [!TIP]
+> **Miss the old version?** Open the library and pick a previous build. Each one has its own install link and expiry date.
+
+## Try it locally
+
+Curious what’s inside an IPA? Run this from the repository root with Docker Compose v2 and Linux containers.
+
+```sh
+docker compose up --build
 ```
-upload ─▶ unpack ─▶ inspect ─▶ prepare ─▶ provision ─▶ sign ─▶ verify ─▶ publish
-                       │           │           │          │         │
-                  bundles,     repairs &    App IDs,    patched   profile ↔
-                  entitlements options      profiles    zsign     signature
-```
 
-1. **Inspect**: find the app and every nested bundle (`PlugIns/`, `Extensions/`, `Watch/`,
-   `AppClips/`), read bundle IDs and the entitlements from the code signatures.
-2. **Prepare**: apply repairs and the chosen options to the unpacked app.
-3. **Provision**: for each bundle ensure an explicit App ID (`<bundle id>.<TEAMID>` for the app,
-   `<app id>.<TEAMID>.<suffix>` for extensions – the same scheme Sideloadly uses, so existing IDs are
-   reused), enable Push on the app and find or create an Ad Hoc profile with your Distribution
-   certificate and all registered devices.
-4. **Sign** with [zsign](https://github.com/zhlynn/zsign) plus a small patch (see below).
-5. **Verify** every bundle: signature and embedded profile agree, the App ID belongs to the bundle,
-   the app has production push. Failing extensions are removed and the app is signed again.
-6. **Publish** the build with an `itms-services://` install link, a public install page and a QR code.
-
-### Why push notifications usually break
-
-A vendor's server addresses push notifications to the app's bundle identifier and only uses Apple's
-production push servers. Re-signing tools that rename the bundle ID, or that sign with a free or
-Development certificate (`aps-environment = development`), therefore never receive them. Sideload
-Signer keeps the identifiers and signs with an Ad Hoc profile for an App ID that has Push enabled.
-
-### App groups
-
-The App Store Connect API can enable the *App Groups* capability but cannot assign a group to an App
-ID ([Apple forum](https://developer.apple.com/forums/thread/861132)). When a new app or extension
-needs a group, the job shows a warning with a direct link to the developer portal; assign the group
-there once and sign again.
-
-Tweaks like *zxPluginsInject* redirect every app-group access into the **first** group of each
-process's entitlements. Apple returns a profile's groups in arbitrary order, so Sideload Signer picks
-the group most bundles share and the patched zsign puts it first everywhere. Without this, for example,
-Instagram's notification previews stay empty.
+Open [localhost:8790](http://127.0.0.1:8790) and sign in with `local-preview`.
+You can inspect a real IPA and explore its settings without an Apple account. Signing is disabled in preview mode.
 
 ## Quick start
 
-Requirements: a paid Apple Developer account, an **Apple Distribution** certificate, at least one
-registered device, and a hostname with a **trusted HTTPS certificate** (iOS refuses OTA installs
-otherwise; a reverse proxy with Let's Encrypt is fine).
+Ready to sign apps for your phone? Use the deployment file below.
 
-1. Export the certificate and its private key as `.p12`. With OpenSSL 3 use the legacy algorithms,
-   which iOS tooling expects:
-   `openssl pkcs12 -export -legacy -inkey key.pem -in cert.pem -out distribution.p12`
-2. Create an App Store Connect API **team key** with the role *Admin* (Users and Access →
-   Integrations → App Store Connect API). Only Admin keys can create distribution profiles.
-3. Put the files into `./secrets/` and start the container with
-   [`compose.example.yaml`](compose.example.yaml).
+You'll need Docker Compose, a **paid Apple Developer account**, an Apple Distribution certificate
+with its private key, a registered iPhone, and a hostname with **trusted HTTPS**.
 
-## Configuration
+> [!IMPORTANT]
+> Keep the service on a private network or behind a VPN. iOS downloads builds without logging in,
+> so anyone with a build’s install link can download it. Treat the link and QR code as secrets.
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `PUBLIC_URL` | – | HTTPS base URL the iPhone uses |
-| `CERT_P12` | – | Path to the Apple Distribution certificate (`.p12`) |
-| `CERT_P12_PASSWORD` / `_FILE` | – | Its password |
-| `ASC_KEY_ID`, `ASC_ISSUER_ID` | – | App Store Connect API key ID and issuer ID |
-| `ASC_KEY_FILE` | – | Path to the API key (`AuthKey_XXXX.p8`) |
-| `APP_PASSWORD` / `_FILE` | – | Password for the web UI (min. 8 characters) |
-| `DATA_DIR` | `/data` | Signed apps, jobs, profile cache, work folders |
-| `KEEP_BUILDS` | `-1` | Signed builds kept per app; `-1` keeps all (only the newest also keeps its source IPA) |
-| `MAX_UPLOAD_MB` | `4096` | Upload size limit |
-| `ZIP_LEVEL` | `6` | Default compression of signed IPAs (0–9) |
-| `LOG_LEVEL` | `INFO` | `DEBUG` logs every zsign line and API call |
-| `LOG_FORMAT` | `text` | `json` for one JSON object per line |
-| `COOKIE_SECURE` | `1` | Set to `0` only for local testing over plain HTTP |
-| `SESSION_DAYS` | `30` | Login lifetime |
+### 1. Prepare your credentials
 
-The install endpoints under `/i/<token>/` need no login because iOS downloads them itself; the
-random token per build is the secret. Run the service on a private network or behind a VPN.
+Create an App Store Connect **team key** with the **Admin** role under **Users and Access →
+Integrations → App Store Connect API**. Save the key ID and issuer ID for the next step.
 
-## zsign patch
+Put these files in `./secrets/` alongside the Compose file.
 
-[`zsign/sideloadly-appids-and-app-groups.patch`](zsign/sideloadly-appids-and-app-groups.patch) is
-applied to a pinned zsign commit during the Docker build:
+| File | Contents |
+| --- | --- |
+| `distribution.p12` | Apple Distribution certificate and private key |
+| `p12-password.txt` | Password for the certificate export |
+| `AuthKey.p8` | Downloaded App Store Connect team key |
+| `app-password.txt` | Web UI password, at least 8 characters |
 
-- `bundle.cpp`: upstream assigns a profile to an extension only when the profile's App ID ends with
-  the extension's bundle ID. Sideloadly-style IDs put the team in the middle
-  (`TEAM.com.app.TEAM.ext`), so the match also compares after removing the team segments.
-- `openssl.cpp`: `ZSIGN_PRIMARY_GROUP_PREFIX` moves the matching app group to the front of every
-  bundle's entitlements.
+If you have PEM files, export the certificate and key with OpenSSL 3.
 
-## Documentation
+```sh
+openssl pkcs12 -export -legacy -inkey key.pem -in cert.pem -out distribution.p12
+```
 
-- [Architecture](docs/architecture.md) – modules, data flow, persistence
-- [Advanced options](docs/advanced-options.md) – what every option does and when to use it
-- [Troubleshooting](docs/troubleshooting.md) – common errors and their causes
-- [Contributing](CONTRIBUTING.md) – development setup, tests, conventions
+### 2. Start the service
 
-## Development
+In [compose.example.yaml](compose.example.yaml), set `PUBLIC_URL`, `ASC_KEY_ID`, and
+`ASC_ISSUER_ID`. Point your HTTPS reverse proxy at port `8000`, then run the following
+from the directory containing the file.
 
-With Docker Compose v2 and Linux containers, run `docker compose up --build` from the repository
-root. Open http://127.0.0.1:8790 and use `local-preview`. No host Python, zsign or Apple account
-is required. Upload a real IPA and inspect its settings; signing is disabled. Source edits reload
-automatically. See [Contributing](CONTRIBUTING.md) for tests and opt-in signing.
+```sh
+docker compose -f compose.example.yaml up -d
+```
 
-## Image channels
+Open your HTTPS URL, sign in with the web UI password, and [sign your first app](#your-first-install).
 
-`ghcr.io/jaroxcraft/sideload-signer:edge` follows main. `latest` follows stable releases only.
-[Release Please](https://github.com/googleapis/release-please-action) opens a release PR based on
-Conventional Commits. Merging it creates the GitHub release and tag. For example, `v2.3.1` publishes
-`2.3.1`, `2.3`, `2` and `latest` via [Docker Metadata Action](https://github.com/docker/metadata-action).
-Set `SIGNER_VERSION` in the deployment environment to pin a published version.
-The example deployment uses `latest`; the development compose file never pulls that image.
+## Dig deeper
+
+| I want to… | Where to go |
+| --- | --- |
+| Set upload limits or keep fewer builds | [Configuration](docs/configuration.md) |
+| Change an icon or remove an extension | [Advanced options](docs/advanced-options.md) |
+| Understand push notifications and app groups | [How signing works](docs/signing.md) |
+| Figure out why a build failed | [Troubleshooting](docs/troubleshooting.md) |
+| Explore the code or run tests | [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) |
 
 ## Credits
 
-The web interface was redesigned with the passes of [unslop](https://github.com/heydamir/unslop) by
-Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), licensed under CC BY 4.0. Icons are from
-[Lucide](https://lucide.dev) (ISC license).
+Sideload Signer uses [zsign](https://github.com/zhlynn/zsign) to sign iOS apps and their extensions.
 
 ## Disclaimer
 
