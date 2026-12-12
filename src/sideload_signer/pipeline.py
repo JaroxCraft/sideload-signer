@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .apple.provisioning import ProvisionedBundle, Provisioner, ProvisioningError
 from .config import Settings
+from .ipa.icon import extract_icon, peek_ipa
 from .ipa.model import AppInfo
 from .ipa.reader import IpaError, extract_ipa, inspect_app
 from .jobs import Job, JobState, JobStore, StageState
@@ -124,8 +125,21 @@ class Runner:
             ctx.use_saved_options = False
             job.options = options.to_dict()
         self._contexts[job.id] = ctx
+        self._peek(job, upload)
         self.store.add(job)
         self._queue.put(job.id)
+
+    def _peek(self, job: Job, upload: Path) -> None:
+        """Name, version and icon straight from the ZIP, so the UI can show them while the job waits."""
+        info, job.has_icon = peek_ipa(upload, self.store.icon_path(job.id))
+        if info:
+            job.app = {
+                "name": str(info.get("CFBundleDisplayName") or info.get("CFBundleName") or ""),
+                "bundle_id": str(info.get("CFBundleIdentifier") or ""),
+                "version": str(info.get("CFBundleShortVersionString") or ""),
+                "build": str(info.get("CFBundleVersion") or ""),
+                "preliminary": True,
+            }
 
     def continue_with(self, job: Job, options: SigningOptions, remember: bool = False) -> None:
         if job.state is not JobState.REVIEW:
@@ -251,6 +265,7 @@ class Runner:
             raise JobFailed("The app is still FairPlay-encrypted (downloaded from the App Store). Use a decrypted IPA.")
         ctx.app = app
         job.app = app.to_dict()
+        job.has_icon = extract_icon(app.app_path, self.store.icon_path(job.id))
         job.saved_options = self.preferences.get(app.bundle_id)
         if job.saved_options and ctx.use_saved_options and not job.review_requested:
             try:
@@ -481,7 +496,9 @@ class Runner:
             fixes=list(job.fixes),
             signing_options=options.to_dict(),
         )
-        icon_file = next((p for p in sorted(meta_dir.glob("*.png"))), None) if meta_dir.is_dir() else None
+        icon_file: Path | None = self.store.icon_path(job.id)
+        if not job.has_icon or icon_file is None or not icon_file.is_file():
+            icon_file = next((p for p in sorted(meta_dir.glob("*.png"))), None) if meta_dir.is_dir() else None
         self.library.add(build, output, icon_file, source=ctx.upload)
         job.build_id = build.build_id
         store.finish_stage(job, "publish", "ready to install")

@@ -252,6 +252,14 @@ def create_app(services: Services) -> FastAPI:
             data["build"] = build_view(build)
         return JSONResponse(data)
 
+    @app.get("/api/jobs/{job_id}/icon.png")
+    def job_icon(request: Request, job_id: str) -> FileResponse:
+        auth.require(request)
+        path = services.store.icon_path(get_job(job_id).id)
+        if not path.is_file():
+            raise HTTPException(404, "No icon")
+        return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+
     @app.get("/api/jobs/{job_id}/log.txt")
     def job_log(request: Request, job_id: str) -> Response:
         auth.require(request)

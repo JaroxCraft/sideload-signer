@@ -101,6 +101,7 @@ class Job:
     fixes: list[dict[str, Any]] = field(default_factory=list)  # guided fixes (see signing/fixes.py)
     saved_options: dict[str, Any] | None = None  # options remembered for this app, if any
     source_build: str = ""  # set when the job re-signs the source of an earlier build
+    has_icon: bool = False  # icon extracted during inspection, see JobStore.icon_path()
 
     @staticmethod
     def new_id() -> str:
@@ -213,10 +214,14 @@ class JobStore:
         with self._lock:
             return sorted(self._jobs.values(), key=lambda j: j.created, reverse=True)
 
+    def icon_path(self, job_id: str) -> Path:
+        return self.directory / f"{job_id}.png"
+
     def delete(self, job_id: str) -> None:
         with self._lock:
             self._jobs.pop(job_id, None)
         (self.directory / f"{job_id}.json").unlink(missing_ok=True)
+        self.icon_path(job_id).unlink(missing_ok=True)
 
     # --- mutation helpers (used by the runner) -----------------------------------------------
 

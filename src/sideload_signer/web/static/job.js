@@ -27,14 +27,12 @@
     $("job-subtitle").textContent = app.bundle_id
       ? `${app.version || ""}${app.build && app.build !== app.version ? " (" + app.build + ")" : ""} · ${app.bundle_id} · ${job.filename}`
       : job.filename;
-    if (job.build?.icon_url && !$("job-icon").matches("img")) {
+    const iconUrl = job.has_icon
+      ? `/api/jobs/${jobId}/icon.png`
+      : job.build?.icon_url;
+    if (iconUrl && !$("job-icon").matches("img")) {
       $("job-icon").replaceWith(
-        el("img", {
-          class: "icon",
-          id: "job-icon",
-          src: job.build.icon_url,
-          alt: "",
-        }),
+        el("img", { class: "icon", id: "job-icon", src: iconUrl, alt: "" }),
       );
     }
     const state = $("job-state");
@@ -209,8 +207,9 @@
 
   function renderApp() {
     const app = job.app;
-    $("app-info").hidden = !app?.bundle_id;
-    if (!app?.bundle_id) return;
+    // Before inspection finishes, job.app only holds name/version from a quick look at the IPA.
+    $("app-info").hidden = !app?.bundles;
+    if (!app?.bundles) return;
     const facts = [
       ["Name", app.name],
       ["Bundle ID", app.bundle_id],

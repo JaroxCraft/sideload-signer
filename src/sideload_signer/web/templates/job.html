@@ -3,7 +3,7 @@
 {% block content %}
 <div id="job" data-job-id="{{ job.id }}" data-team="{{ team_id }}">
   <section class="job-head">
-    <div class="icon placeholder" id="job-icon">{{ (job.app.name or job.filename)[:1] }}</div>
+    {% if job.has_icon %}<img class="icon" id="job-icon" src="/api/jobs/{{ job.id }}/icon.png" alt="">{% else %}<div class="icon placeholder" id="job-icon">{{ (job.app.name or job.filename)[:1] }}</div>{% endif %}
     <div class="grow">
       <h1 id="job-title">{{ job.app.name or job.filename }}</h1>
       <div class="muted small" id="job-subtitle">{{ job.filename }}</div>
