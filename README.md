@@ -8,7 +8,7 @@
   <br>
   <a href="#quick-start"><img src="https://img.shields.io/badge/Docker-Compose-2496ED?style=flat&amp;logo=docker&amp;logoColor=white" alt="Docker Compose"></a>
   <a href="#your-first-install"><img src="https://img.shields.io/badge/iOS-Over%20the%20air-5856D6?style=flat&amp;logo=apple&amp;logoColor=white" alt="iOS over the air"></a>
-  <a href="docs/signing.md#why-bundle-ids-matter-for-push-notifications"><img src="https://img.shields.io/badge/Push-Notifications-087F70?style=flat" alt="Push notifications"></a>
+  <a href="docs/signing.md#why-bundle-ids-matter-for-push-notifications"><img src="https://img.shields.io/badge/Push-Notifications-087F70?style=flat&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xMCAzYTIgMiAwIDAgMSA0IDBxNSAyIDUgOHYzbDMgNHYxSDJ2LTFsMy00di0zcTAtNiA1LThNOSAyMGg2YTMgMyAwIDAgMS02IDAiLz48L3N2Zz4%3D" alt="Push notifications"></a>
   <a href="https://github.com/zhlynn/zsign"><img src="https://img.shields.io/badge/Signed%20by-zsign-3155AC?style=flat&amp;logo=github&amp;logoColor=white" alt="Signed by zsign"></a>
 </p>
 
