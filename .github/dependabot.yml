@@ -1,0 +1,49 @@
+# Weekly dependency updates. Commit prefixes follow Conventional Commits for Release Please:
+# chore(deps) for tooling and CI (no release), fix(deps) for what ships in the image (patch release).
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: fix(deps)
+      prefix-development: chore(deps)
+    groups:
+      runtime:
+        dependency-type: production
+      dev:
+        dependency-type: development
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: fix(deps)
+    groups:
+      base-images:
+        patterns: ["*"]
+    ignore:
+      # The Python minor version is kept in step with the CI workflows by hand.
+      - dependency-name: python
+        update-types: ["version-update:semver-minor"]
+
+  # zsign is the zsign/upstream submodule; each upstream commit becomes a PR, and CI checks
+  # that zsign/*.patch still applies and the binary builds.
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: fix(deps)
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      actions:
+        patterns: ["*"]

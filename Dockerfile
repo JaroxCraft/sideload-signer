@@ -1,16 +1,21 @@
 # syntax=docker/dockerfile:1
 
-# --- zsign: pinned upstream commit + our patch ---------------------------------------------------
+# --- zsign: upstream submodule (zsign/upstream, bumped by Dependabot) + our patch ----------------
 FROM debian:bookworm-slim AS zsign
-ARG ZSIGN_COMMIT=9299685bab7ef99827e06e5dfda93af747386590
+# The build context has no git metadata; CI passes `git describe` of the submodule.
+ARG ZSIGN_VERSION=
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates git g++ make pkg-config libssl-dev \
+ && apt-get install -y --no-install-recommends g++ make pkg-config libssl-dev patch \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
-RUN git clone https://github.com/zhlynn/zsign.git . && git checkout "$ZSIGN_COMMIT"
+COPY zsign/upstream/ ./
 COPY zsign/*.patch /patches/
-RUN git apply /patches/*.patch \
- && make -C build/linux -j"$(nproc)" \
+# Windows checkouts (core.autocrlf) bring CRLF files; normalise before patching and building.
+RUN test -f build/linux/Makefile \
+   || { echo 'zsign/upstream is empty: run "git submodule update --init"' >&2; exit 1; } \
+ && find src build/linux /patches -type f -exec sed -i 's/\r$//' {} + \
+ && for p in /patches/*.patch; do patch -p1 --forward --batch < "$p"; done \
+ && make -C build/linux -j"$(nproc)" ${ZSIGN_VERSION:+VERSION="${ZSIGN_VERSION#v}"} \
  && ./bin/zsign -v
 
 # --- Python wheel -------------------------------------------------------------------------------

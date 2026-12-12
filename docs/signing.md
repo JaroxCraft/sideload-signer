@@ -37,7 +37,9 @@ Instagram's notification previews stay empty.
 ## Changes to zsign
 
 [`zsign/sideloadly-appids-and-app-groups.patch`](../zsign/sideloadly-appids-and-app-groups.patch) is
-applied to a pinned zsign commit during the Docker build.
+applied during the Docker build to the zsign commit pinned by the `zsign/upstream` submodule.
+Dependabot proposes each new upstream commit as a pull request; CI then checks that the patch still
+applies and zsign builds.
 
 - `bundle.cpp`: upstream assigns a profile to an extension only when the profile's App ID ends with
   the extension's bundle ID. Sideloadly-style IDs put the team in the middle

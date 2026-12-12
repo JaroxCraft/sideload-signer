@@ -23,6 +23,9 @@ refreshes the browser; saving Python under `src` restarts the worker and refresh
 This can discard unsaved form values and interrupt jobs. Rebuild after dependency or Dockerfile
 changes. Restart for changes to `devserver.py`. Named volumes persist after `down`.
 
+Signing builds zsign from the `zsign/upstream` submodule, so fetch it once with
+`git submodule update --init` (or clone with `--recurse-submodules`).
+
 For real signing, supply `ASC_KEY_ID` and `ASC_ISSUER_ID` in `.env` and put `AuthKey.p8`,
 `distribution.p12`, `p12-password.txt` and `app-password.txt` in `secrets/`, readable by UID 1000.
 
@@ -56,14 +59,14 @@ after checking data compatibility. Publishing an image does not restart a deploy
 ## Native setup (optional)
 
 ```sh
-git clone https://github.com/JaroxCraft/sideload-signer && cd sideload-signer
+git clone --recurse-submodules https://github.com/JaroxCraft/sideload-signer && cd sideload-signer
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest
 ```
 
 The unit tests need neither zsign nor an Apple account: they build synthetic Mach-O files, profiles
-and IPAs (`tests/builders.py`). For an end-to-end run you need a zsign build with the patch from
-`zsign/` applied, a Distribution certificate and an App Store Connect API key:
+and IPAs (`tests/builders.py`). For an end-to-end run you need a zsign build of `zsign/upstream` with the
+patch from `zsign/` applied, a Distribution certificate and an App Store Connect API key:
 
 ```sh
 export PUBLIC_URL=http://127.0.0.1:8000 COOKIE_SECURE=0 DATA_DIR=./data ZSIGN=/path/to/zsign \
