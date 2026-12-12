@@ -6,7 +6,6 @@ After every upload the app is read and its settings are shown; nothing is signed
 - **Name under the app icon**
 - **What should work?** *Notifications* (recommended, keeps the original bundle IDs) or *Lock screen
   player and Handoff* (uses the App ID as bundle ID)
-- **Use these settings again** for the next update of the same app
 
 Everything else is under **Advanced settings** and optional. API clients can skip the review with
 `POST /api/uploads?review=0`.
@@ -30,14 +29,14 @@ Everything else is under **Advanced settings** and optional. API clients can ski
 | Remove device restrictions | Deletes `UISupportedDevices` | For IPAs thinned to other device models |
 | Compression | ZIP level of the signed IPA | `None` is fastest; `Smallest` takes much longer for big apps |
 
-## Remembered options and signing again
+## Signing again
 
-*Remember these options* (on by default) stores the choices per app (keyed by the original bundle ID).
-Later uploads of the same app show them pre-filled; **Sign again** (without review) uses them directly.
-Version and icon are never remembered. *Forget* on the build page removes them.
+Settings are not stored per app: every upload starts with the recommended settings.
 
-The uploaded IPA of the newest build of every app is kept, so **Sign again** and **Sign again with
-options** work without uploading again (for example after fixing an App ID in the developer portal).
+The uploaded IPA of the newest build of every app is kept. **Sign again** signs it with the same
+settings as that build (attached tweaks and icon are not carried over) without uploading again, for
+example after fixing an App ID in the developer portal. **Sign again with other settings** shows the
+settings screen, pre-filled with that build's settings.
 
 ## Tweaks and Cydia Substrate
 

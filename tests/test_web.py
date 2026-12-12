@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from sideload_signer.config import Settings
 from sideload_signer.jobs import JobStore
-from sideload_signer.library import Build, Library, Preferences
+from sideload_signer.library import Build, Library
 from sideload_signer.web.app import create_app
 
 HEADERS = {"X-Requested-With": "sideload-signer"}
@@ -33,7 +33,6 @@ class FakeServices:
     store: JobStore
     library: Library
     runner: FakeRunner
-    preferences: Preferences
 
     def status(self, refresh=False):
         return {
@@ -72,7 +71,6 @@ def make_client(tmp_path):
         JobStore(settings.jobs_dir),
         Library(settings.builds_dir),
         FakeRunner(settings.work_dir),
-        Preferences(tmp_path / "preferences"),
     )
     return TestClient(create_app(services)), services
 
@@ -145,10 +143,14 @@ def test_resign_reuses_kept_source(tmp_path):
     ipa.write_bytes(b"PK")
     source = tmp_path / "src.ipa"
     source.write_bytes(b"PK-source")
-    build = services.library.add(Build(build_id="b1", bundle_id="com.x", name="X", version="1"), ipa, None, source)
+    signed_with = {"display_name": "Y", "bundle_id_mode": "app_id", "inject": ["tweak.dylib"]}
+    build = Build(build_id="b1", bundle_id="com.x", name="X", version="1", signing_options=signed_with)
+    build = services.library.add(build, ipa, None, source)
     assert build.has_source
     r = client.post(f"/api/builds/{build.build_id}/resign", headers=HEADERS)
     assert r.status_code == 200
     job_id, upload, options = services.runner.submitted[-1]
-    assert upload.read_bytes() == b"PK-source" and options is None
+    assert upload.read_bytes() == b"PK-source"
+    # same settings as the build, but attachments of the old job are not carried over
+    assert options.display_name == "Y" and options.bundle_id_mode == "app_id" and options.inject == []
     assert client.get(f"/api/jobs/{job_id}").json()["stages"][0]["state"] == "done"

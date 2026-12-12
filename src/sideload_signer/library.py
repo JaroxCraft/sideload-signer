@@ -78,41 +78,6 @@ def _migrate_v1(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-class Preferences:
-    """Signing options remembered per app (keyed by the app's original bundle ID)."""
-
-    def __init__(self, root: Path):
-        self.root = root
-        root.mkdir(parents=True, exist_ok=True)
-
-    def _path(self, bundle_id: str) -> Path:
-        safe = "".join(c for c in bundle_id if c.isalnum() or c in ".-_")
-        return self.root / f"{safe}.json"
-
-    def get(self, bundle_id: str) -> dict[str, Any] | None:
-        path = self._path(bundle_id)
-        try:
-            return json.loads(path.read_text()) if path.is_file() else None
-        except ValueError:
-            log.warning("Ignoring unreadable preferences %s", path.name)
-            return None
-
-    def set(self, bundle_id: str, options: dict[str, Any]) -> None:
-        self._path(bundle_id).write_text(json.dumps(options, indent=1, ensure_ascii=False))
-
-    def delete(self, bundle_id: str) -> None:
-        self._path(bundle_id).unlink(missing_ok=True)
-
-    def all(self) -> dict[str, dict[str, Any]]:
-        out = {}
-        for path in sorted(self.root.glob("*.json")):
-            try:
-                out[path.stem] = json.loads(path.read_text())
-            except ValueError:
-                continue
-        return out
-
-
 class Library:
     def __init__(self, root: Path, keep_per_app: int = -1):
         """``keep_per_app`` limits the builds kept per app; -1 keeps all of them."""

@@ -8,7 +8,7 @@ All notable changes are documented here. The format follows
 
 ### Changed
 - Every upload now stops at a settings screen before anything is signed. The screen uses plain
-  language (app name, "Notifications" vs "Lock screen player", remember for next update); everything
+  language (app name, "Notifications" vs "Lock screen player"); everything
   else is under *Advanced settings*. App extensions are described by what they do ("Widgets on the
   Home and Lock Screen"). Technical tables and the log are collapsed under *Technical details*.
 - Friendlier stage and state names ("Get permission from Apple", "Waiting for you", "Ready to install").
@@ -16,6 +16,15 @@ All notable changes are documented here. The format follows
 ### Added
 - Name, version and app icon appear on the job page (and in job lists) right after the upload, read
   straight from the IPA before it is unpacked. Apple's "CgBI" PNG icons are converted.
+
+### Removed
+- Options are no longer remembered per app. Every upload starts with the recommended settings, so the
+  result never depends on what was chosen for an earlier version. **Sign again** reuses the settings
+  of that build (without attached tweaks or icon); **Sign again with other settings** starts from
+  them. `DELETE /api/preferences/{bundle_id}` is gone; the `remember` field is ignored.
+
+### Fixed
+- Job files with fields from other versions no longer fail to load.
 
 ## [2.1.0] - 2026-12-11
 

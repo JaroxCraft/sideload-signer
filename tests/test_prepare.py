@@ -112,8 +112,8 @@ def test_app_id_mode_and_custom_bundle_id_are_exclusive():
         SigningOptions.from_dict({"bundle_id_mode": "other"})
 
 
-def test_remembered_options_skip_per_release_fields():
-    opts = SigningOptions.from_dict({"version": "9", "icon": "a.png", "display_name": "X", "bundle_id_mode": "app_id"})
-    remembered = opts.remembered()
-    assert "version" not in remembered and "icon" not in remembered
-    assert SigningOptions.from_dict(remembered).display_name == "X"
+def test_without_attachments_keeps_choices():
+    opts = SigningOptions(display_name="X", version="2", icon="i.png", inject=["a.dylib"])
+    copy = opts.without_attachments()
+    assert copy.display_name == "X" and copy.version == "2"
+    assert copy.icon == "" and copy.inject == [] and opts.inject == ["a.dylib"]

@@ -86,7 +86,6 @@ def create_app(services: Services) -> FastAPI:
     def build_view(build: Build) -> dict[str, Any]:
         data = build.to_dict()
         data.update(
-            saved_options=services.preferences.get(build.original_bundle_id or build.bundle_id),
             install_url=install_url(build),
             page_url=f"{settings.public_url}/i/{build.token}",
             icon_url=f"/i/{build.token}/icon.png" if build.has_icon else "",
@@ -284,9 +283,9 @@ def create_app(services: Services) -> FastAPI:
             payload = await request.json()
             if not isinstance(payload, dict):
                 raise OptionsError("Expected a JSON object")
-            remember = bool(payload.pop("remember", False))
+            payload.pop("remember", None)  # sent by older pages; options are no longer stored per app
             options = SigningOptions.from_dict(payload)
-            services.runner.continue_with(job, options, remember=remember)
+            services.runner.continue_with(job, options)
         except (OptionsError, ValueError) as exc:
             raise HTTPException(400, str(exc)) from exc
         return JSONResponse({"ok": True})
@@ -327,7 +326,7 @@ def create_app(services: Services) -> FastAPI:
 
     @app.post("/api/builds/{build_id}/resign")
     def build_resign(request: Request, build_id: str, review: int = 0) -> JSONResponse:
-        """Sign the kept source IPA of a build again (with saved options, or reviewing them first)."""
+        """Sign the kept source IPA of a build again with that build's options (or review them first)."""
         auth.require(request)
         build = services.library.get(build_id)
         if build is None:
@@ -350,14 +349,12 @@ def create_app(services: Services) -> FastAPI:
         services.store.start_stage(job, "upload")
         services.store.finish_stage(job, "upload", f"reused the stored IPA ({_human_bytes(size)})")
         log.info("Signing %s again from build %s", build.name, build.build_id, extra={"job_id": job.id})
-        services.runner.submit(job, target)
+        try:
+            options = SigningOptions.from_dict(build.signing_options).without_attachments()
+        except OptionsError:
+            options = SigningOptions()  # builds from older versions may carry unknown options
+        services.runner.submit(job, target, options)
         return JSONResponse({"job": job.id, "url": f"/jobs/{job.id}"})
-
-    @app.delete("/api/preferences/{bundle_id}")
-    def preferences_delete(request: Request, bundle_id: str) -> JSONResponse:
-        auth.require(request)
-        services.preferences.delete(bundle_id)
-        return JSONResponse({"ok": True})
 
     @app.delete("/api/builds/{build_id}")
     def build_delete(request: Request, build_id: str) -> JSONResponse:

@@ -436,8 +436,6 @@
     form.querySelectorAll("[data-app-text]").forEach((node) => {
       node.textContent = node.dataset.appText.replaceAll("{app}", name);
     });
-    $("remember-label").textContent =
-      `Use these settings again for the next update of ${name}`;
     form.version.placeholder = job.app?.version || "unchanged";
     form.minimum_os.placeholder = job.app?.minimum_os || "unchanged";
     form.bundle_id.placeholder = job.app?.bundle_id || "unchanged";
@@ -504,7 +502,8 @@
           ]
         : []),
     );
-    applySaved(form, job.saved_options);
+    // "Sign again with other settings" starts from the settings of that build.
+    if (job.source_build) applyOptions(form, job.options);
 
     form.querySelectorAll("[data-attach]").forEach((input) =>
       input.addEventListener("change", async () => {
@@ -560,7 +559,7 @@
     attachments.inject = [];
     attachments.icon = "";
     showAttached();
-    $("saved-note").hidden = true;
+    $("preset-note").hidden = true;
   }
 
   function showAttached() {
@@ -571,12 +570,12 @@
     $("attached").replaceChildren(...items.map((t) => el("li", { text: t })));
   }
 
-  // Pre-fill the form with the settings remembered for this app.
-  function applySaved(form, saved) {
-    if (!saved) return;
-    $("saved-note").hidden = false;
-    $("saved-note").textContent =
-      `These are the settings you chose last time for ${appName()}.`;
+  // Pre-fill the form with the settings of the build that is signed again.
+  function applyOptions(form, saved) {
+    if (!saved || !Object.keys(saved).length) return;
+    $("preset-note").hidden = false;
+    $("preset-note").textContent =
+      "These are the settings this app was signed with before.";
     if (saved.display_name) form.display_name.value = saved.display_name;
     if (saved.minimum_os) form.minimum_os.value = saved.minimum_os;
     if (saved.bundle_id) form.bundle_id.value = saved.bundle_id;
@@ -600,7 +599,7 @@
       .querySelectorAll("[data-dylib]")
       .forEach((c) => (c.checked = !dropped.has(c.dataset.dylib)));
     if (saved.zip_level != null) form.zip_level.value = String(saved.zip_level);
-    // Open the advanced section when a saved setting lives there.
+    // Open the advanced section when one of these settings lives there.
     const advanced =
       saved.bundle_id ||
       saved.minimum_os ||
@@ -620,7 +619,6 @@
       // An own bundle ID always means "original" mode with that ID.
       bundle_id_mode: customId ? "original" : form.bundle_id_mode.value,
       bundle_id: customId,
-      remember: form.remember.checked,
       version: value("version"),
       minimum_os: value("minimum_os"),
       remove_extensions: [...form.querySelectorAll("[data-ext]")]

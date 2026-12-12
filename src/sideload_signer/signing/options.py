@@ -8,29 +8,15 @@ with a personal Ad Hoc profile (watch apps, App Clips).
 from __future__ import annotations
 
 import re
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from typing import Any
 
 BUNDLE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9]$")
 VERSION_RE = re.compile(r"^\d+(\.\d+){0,3}$")
 TWEAK_SUFFIXES = (".dylib", ".deb")
 BUNDLE_ID_MODES = ("original", "app_id")
-# Options remembered per app. Version and icon change with every release, attachments are per job.
-REMEMBERED_FIELDS = (
-    "display_name",
-    "bundle_id_mode",
-    "bundle_id",
-    "minimum_os",
-    "remove_extensions",
-    "remove_all_extensions",
-    "remove_watch_apps",
-    "remove_app_clips",
-    "inject_into_extensions",
-    "remove_dylibs",
-    "enable_file_sharing",
-    "remove_device_restrictions",
-    "zip_level",
-)
+# Attachments (tweaks, icon) belong to one job; they are not carried over when a build is signed again.
+JOB_ONLY_FIELDS = ("inject", "icon")
 ICON_SUFFIXES = (".png",)
 
 
@@ -79,10 +65,9 @@ class SigningOptions:
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
-    def remembered(self) -> dict[str, Any]:
-        """The part of the options worth reusing for the next version of the same app."""
-        data = self.to_dict()
-        return {k: data[k] for k in REMEMBERED_FIELDS}
+    def without_attachments(self) -> SigningOptions:
+        """A copy without per-job attachments, for signing the same IPA again."""
+        return replace(self, **{name: type(getattr(self, name))() for name in JOB_ONLY_FIELDS})
 
     def summary(self) -> list[str]:
         """Human-readable list of non-default choices."""

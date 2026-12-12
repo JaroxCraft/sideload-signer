@@ -24,7 +24,7 @@ from .ipa.icon import extract_icon, peek_ipa
 from .ipa.model import AppInfo
 from .ipa.reader import IpaError, extract_ipa, inspect_app
 from .jobs import Job, JobState, JobStore, StageState
-from .library import Build, Library, Preferences
+from .library import Build, Library
 from .signing import fixes
 from .signing.options import OptionsError, SigningOptions
 from .signing.prepare import prepare
@@ -74,7 +74,6 @@ class JobContext:
     upload: Path
     app: AppInfo | None = None
     options: SigningOptions = field(default_factory=SigningOptions)
-    use_saved_options: bool = True  # apply the options remembered for this app, if any
     cancel: threading.Event = field(default_factory=threading.Event)
 
     @property
@@ -96,12 +95,10 @@ class Runner:
         library: Library,
         provisioner: Provisioner,
         zsign: ZSign,
-        preferences: Preferences,
     ):
         self.settings = settings
         self.store = store
         self.library = library
-        self.preferences = preferences
         self.provisioner = provisioner
         self.zsign = zsign
         self._queue: queue.Queue[str] = queue.Queue()
@@ -118,11 +115,10 @@ class Runner:
         return self.settings.work_dir / job_id
 
     def submit(self, job: Job, upload: Path, options: SigningOptions | None = None) -> None:
-        """Queue a job. ``options=None`` means: the app's saved options, or the defaults."""
+        """Queue a job. ``options=None`` means the defaults."""
         ctx = JobContext(work=self.work_dir(job.id), upload=upload)
         if options is not None:
             ctx.options = options
-            ctx.use_saved_options = False
             job.options = options.to_dict()
         self._contexts[job.id] = ctx
         self._peek(job, upload)
@@ -141,18 +137,12 @@ class Runner:
                 "preliminary": True,
             }
 
-    def continue_with(self, job: Job, options: SigningOptions, remember: bool = False) -> None:
+    def continue_with(self, job: Job, options: SigningOptions) -> None:
         if job.state is not JobState.REVIEW:
             raise OptionsError("This job is not waiting for options.")
         ctx = self._context(job)
         ctx.options = options
-        ctx.use_saved_options = False
         job.options = options.to_dict()
-        app_id = str(job.app.get("bundle_id", ""))
-        if remember and app_id:
-            self.preferences.set(app_id, options.remembered())
-            job.saved_options = options.remembered()
-            self.store.write(job, "info", f"Saved these options for future versions of {job.app.get('name', app_id)}.")
         job.review_requested = False
         job.state = JobState.QUEUED
         self.store.save(job, force=True)
@@ -266,16 +256,6 @@ class Runner:
         ctx.app = app
         job.app = app.to_dict()
         job.has_icon = extract_icon(app.app_path, self.store.icon_path(job.id))
-        job.saved_options = self.preferences.get(app.bundle_id)
-        if job.saved_options and ctx.use_saved_options and not job.review_requested:
-            try:
-                ctx.options = SigningOptions.from_dict(job.saved_options)
-            except OptionsError as exc:
-                store.warn(job, f"Your saved options for this app are invalid and were ignored ({exc}).")
-            else:
-                job.options = ctx.options.to_dict()
-                summary = "; ".join(ctx.options.summary()) or "defaults"
-                store.write(job, "info", f"Using the options you saved for {app.name}: {summary}")
         kinds = Counter(str(b.kind) for b in app.nested)
         store.write(
             job,

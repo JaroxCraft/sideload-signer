@@ -12,7 +12,7 @@ import logging
 import secrets
 import threading
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -99,7 +99,6 @@ class Job:
     finished: float | None = None
     attachments: list[str] = field(default_factory=list)
     fixes: list[dict[str, Any]] = field(default_factory=list)  # guided fixes (see signing/fixes.py)
-    saved_options: dict[str, Any] | None = None  # options remembered for this app, if any
     source_build: str = ""  # set when the job re-signs the source of an earlier build
     has_icon: bool = False  # icon extracted during inspection, see JobStore.icon_path()
 
@@ -151,6 +150,8 @@ class Job:
         data = dict(data)
         for key in ("log_total", "progress"):
             data.pop(key, None)
+        known = {f.name for f in fields(cls)}
+        data = {k: v for k, v in data.items() if k in known}  # drop fields removed in newer versions
         stages = [Stage(**{k: v for k, v in s.items() if k != "seconds"}) for s in data.pop("stages", [])]
         entries = [LogEntry(**e) for e in data.pop("log", [])]
         job = cls(**data)

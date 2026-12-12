@@ -22,6 +22,12 @@ def test_job_roundtrip_and_progress(tmp_path):
     assert 0 < loaded.progress < 1
 
 
+def test_job_ignores_fields_of_other_versions():
+    data = Job(id="j1", filename="a.ipa").to_dict()
+    data["saved_options"] = {"display_name": "old"}  # removed in 2.2.0
+    assert Job.from_dict(data).id == "j1"
+
+
 def test_running_jobs_are_marked_failed_after_restart(tmp_path):
     store = JobStore(tmp_path)
     job = Job(id="j2", filename="a.ipa", state=JobState.RUNNING)
