@@ -12,3 +12,4 @@ data
 secrets
 **/__pycache__
 *.ipa
+zsign/upstream/.git
