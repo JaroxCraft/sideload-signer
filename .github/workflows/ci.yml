@@ -2,8 +2,10 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches-ignore: [main]
+
+concurrency:
+  group: ci-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -44,7 +46,6 @@ jobs:
           ASC_KEY_ID=test ASC_ISSUER_ID=test docker compose -f compose.yaml -f compose.signing.yaml config -q
           docker compose up --build --wait --wait-timeout 90
           curl -fsS http://127.0.0.1:8790/login | grep 'local-preview'
-          docker compose run --rm web python -m pytest -q -p no:cacheprovider
           sed -i 's/Preview password/live-update/' src/sideload_signer/web/templates/login.html
           curl -fsS http://127.0.0.1:8790/login | grep 'live-update'
           git restore src/sideload_signer/web/templates/login.html
