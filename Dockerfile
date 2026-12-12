@@ -20,8 +20,26 @@ COPY pyproject.toml README.md ./
 COPY src ./src
 RUN pip wheel --no-cache-dir --no-deps --wheel-dir /wheels .
 
+# Development uses bind-mounted sources. The preview does not build or ship zsign.
+FROM python:3.13-slim-bookworm AS dev
+WORKDIR /workspace
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN pip install --no-cache-dir -e ".[dev]" \
+ && useradd --system --uid 1000 --home-dir /data --no-create-home app \
+ && mkdir /data && chown app /data
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/workspace/src
+USER app
+CMD ["python", "-m", "uvicorn", "devserver:create", "--factory", "--host", "0.0.0.0", "--reload", "--reload-dir", "/workspace/src"]
+
+FROM dev AS dev-signing
+COPY --from=zsign /src/bin/zsign /usr/local/bin/zsign
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends zstd && rm -rf /var/lib/apt/lists/*
+USER app
+
 # --- runtime ------------------------------------------------------------------------------------
-FROM python:3.13-slim-bookworm
+FROM python:3.13-slim-bookworm AS runtime
 LABEL org.opencontainers.image.title="Sideload Signer" \
       org.opencontainers.image.description="Self-hosted iOS app re-signing with working push notifications" \
       org.opencontainers.image.source="https://github.com/JaroxCraft/sideload-signer"

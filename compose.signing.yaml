@@ -1,0 +1,19 @@
+# Explicit opt-in: docker compose -f compose.yaml -f compose.signing.yaml up --build
+services:
+  web:
+    build:
+      target: dev-signing
+    environment:
+      DEV_SIGNING: "1"
+      ASC_KEY_ID: ${ASC_KEY_ID:?Set ASC_KEY_ID in .env}
+      ASC_ISSUER_ID: ${ASC_ISSUER_ID:?Set ASC_ISSUER_ID in .env}
+      ASC_KEY_FILE: /secrets/AuthKey.p8
+      CERT_P12: /secrets/distribution.p12
+      CERT_P12_PASSWORD_FILE: /secrets/p12-password.txt
+      APP_PASSWORD_FILE: /secrets/app-password.txt
+      ZSIGN: /usr/local/bin/zsign
+    volumes:
+      - ./secrets:/secrets:ro
+      - signing:/data
+volumes:
+  signing:

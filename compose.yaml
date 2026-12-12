@@ -1,0 +1,29 @@
+# Local development only. Use compose.example.yaml for deployment.
+name: sideload-signer-dev
+services:
+  web:
+    build:
+      context: .
+      target: dev
+    ports:
+      - "127.0.0.1:${DEV_PORT:-8790}:8000"
+    environment:
+      PUBLIC_URL: http://127.0.0.1:${DEV_PORT:-8790}
+      COOKIE_SECURE: "0"
+      DATA_DIR: /data
+    volumes:
+      - ./src:/workspace/src:ro
+      - ./tests:/workspace/tests:ro
+      - ./pyproject.toml:/workspace/pyproject.toml:ro
+      - ./image_tags.py:/workspace/image_tags.py:ro
+      - ./devserver.py:/workspace/devserver.py:ro
+      - preview:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  preview:

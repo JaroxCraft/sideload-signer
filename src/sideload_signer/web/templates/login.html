@@ -6,6 +6,7 @@
 <div class="login-head"><span class="i i-seal" aria-hidden="true"></span><h1>Sideload Signer</h1></div>
 <form method="post" action="/login" class="card stack">
   <input type="hidden" name="next" value="{{ next }}">
+  {% if preview %}<p>Preview password: <code>local-preview</code></p>{% endif %}
   <label for="password">Password</label>
   <input id="password" type="password" name="password" autocomplete="current-password" autofocus required>
   {% if failed %}<p class="error-text small">Wrong password</p>{% endif %}

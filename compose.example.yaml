@@ -1,7 +1,7 @@
 # Example deployment. Put the secrets into ./secrets (never commit them); signed apps go to ./data.
 services:
   sideload-signer:
-    image: ghcr.io/jaroxcraft/sideload-signer:latest
+    image: ghcr.io/jaroxcraft/sideload-signer:${SIGNER_VERSION:-latest}
     container_name: sideload-signer
     restart: unless-stopped
     ports:

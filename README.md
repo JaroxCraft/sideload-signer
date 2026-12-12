@@ -118,13 +118,17 @@ applied to a pinned zsign commit during the Docker build:
 
 ## Development
 
-```sh
-python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/pytest && .venv/bin/ruff check src tests && .venv/bin/mypy
-```
+With Docker Compose v2 and Linux containers, run `docker compose up --build` from the repository
+root. Open http://127.0.0.1:8790 and use `local-preview`. No host Python, zsign or Apple account
+is required. Upload a real IPA and inspect its settings; signing is disabled. Source edits reload
+automatically. See [Contributing](CONTRIBUTING.md) for tests and opt-in signing.
 
-Running locally needs a zsign binary with the patch applied (`ZSIGN=/path/to/zsign`) and
-`COOKIE_SECURE=0` when you use plain HTTP. See [CONTRIBUTING.md](CONTRIBUTING.md).
+## Image channels
+
+`ghcr.io/jaroxcraft/sideload-signer:edge` follows main. `latest` follows stable releases only.
+A new stable Git tag such as `v2.3.1` publishes `2.3.1`, `2.3`, `2` and `latest` if it is the
+newest release. Set `SIGNER_VERSION` in the deployment environment to pin a published version.
+The example deployment uses `latest`; the development compose file never pulls that image.
 
 ## Credits
 
