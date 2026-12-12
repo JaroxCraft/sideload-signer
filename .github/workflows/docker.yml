@@ -20,6 +20,9 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
       - name: Test before publishing
         run: |
           pip install -e ".[dev]"
@@ -27,7 +30,7 @@ jobs:
           ruff format --check src tests devserver.py
           mypy
           pytest
-          npx --yes prettier@3 --check "src/sideload_signer/web/static/*.{js,css}"
+          bunx --bun prettier@3 --check "src/sideload_signer/web/static/*.{js,css}"
 
   release:
     needs: checks
