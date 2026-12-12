@@ -20,8 +20,8 @@ jobs:
       - run: pip install -e ".[dev]"
       - name: Lint
         run: |
-          ruff check src tests
-          ruff format --check src tests
+          ruff check src tests devserver.py image_tags.py
+          ruff format --check src tests devserver.py image_tags.py
       - name: Type check
         run: mypy
       - name: Tests
@@ -39,6 +39,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      - name: Smoke-test credential-free development and reload
+        run: |
+          ASC_KEY_ID=test ASC_ISSUER_ID=test docker compose -f compose.yaml -f compose.signing.yaml config -q
+          docker compose up --build --wait --wait-timeout 90
+          curl -fsS http://127.0.0.1:8790/login | grep 'local-preview'
+          docker compose run --rm web python -m pytest -q -p no:cacheprovider
+          echo '<!-- live-update -->' >> src/sideload_signer/web/templates/login.html
+          curl -fsS http://127.0.0.1:8790/login | grep 'live-update'
+          git restore src/sideload_signer/web/templates/login.html
+          before=$(curl -fsS http://127.0.0.1:8790/__dev/revision)
+          touch src/sideload_signer/web/app.py
+          for attempt in {1..30}; do
+            sleep 1
+            after=$(curl -fsS --max-time 2 http://127.0.0.1:8790/__dev/revision || true)
+            if [[ -n "$after" && "$before" != "$after" ]]; then exit 0; fi
+          done
+          docker compose logs web
+          exit 1
+      - if: always()
+        run: docker compose down -v
       - name: Build image (not pushed)
         uses: docker/build-push-action@v6
         with:

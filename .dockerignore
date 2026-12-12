@@ -1,3 +1,11 @@
+.env*
+**/.env*
+**/*.p8
+**/*.p12
+**/*.key
+**/*.pem
+**/secrets
+**/*.ipa
 .venv
 .git
 data

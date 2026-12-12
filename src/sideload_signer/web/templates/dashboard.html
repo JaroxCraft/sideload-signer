@@ -15,6 +15,7 @@
 {% set cert = status.certificate %}
 <div class="page-head">
   <h1>Apps</h1>
+  {% if not preview %}
   <a class="status-line" href="/status" title="{{ cert.name }}">
     {% if cert.ocsp == 'valid' %}<span>Certificate · {{ validity(cert.expires) }}</span>
     {% else %}<span class="bad">Certificate {{ cert.ocsp }}</span>{% endif %}
@@ -22,6 +23,7 @@
     <span class="num">{{ status.devices|length }} device{{ '' if status.devices|length == 1 else 's' }}</span>
     <span class="num">{{ status.storage.free_bytes|bytes }} free</span>
   </a>
+  {% endif %}
 </div>
 
 <section class="card uploader" id="upload">

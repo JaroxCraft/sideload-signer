@@ -85,7 +85,7 @@ STATE_LABELS = {
 }
 
 
-def create_app(services: Services) -> FastAPI:
+def create_app(services: Services, *, preview: bool = False, development: bool = False) -> FastAPI:
     settings = services.settings
     auth = Auth(settings.app_password, settings.cookie_secure, settings.session_days)
     templates = Jinja2Templates(directory=HERE / "templates")
@@ -94,6 +94,8 @@ def create_app(services: Services) -> FastAPI:
         public_url=settings.public_url,
         team_id=getattr(getattr(services, "provisioner", None), "team_id", ""),
         state_labels=STATE_LABELS,
+        preview=preview,
+        development=development,
     )
     templates.env.filters.update(bytes=_human_bytes, ago=_ago, date=_date, days_left=_days_left)
 
@@ -217,7 +219,7 @@ def create_app(services: Services) -> FastAPI:
         if declared > limit:
             raise HTTPException(413, f"The file is larger than the limit of {settings.max_upload_mb} MB")
 
-        job = Job(id=Job.new_id(), filename=name, review_requested=bool(review))
+        job = Job(id=Job.new_id(), filename=name, review_requested=preview or bool(review))
         work = services.runner.work_dir(job.id)
         work.mkdir(parents=True)
         target = work / "upload.ipa"
@@ -299,6 +301,8 @@ def create_app(services: Services) -> FastAPI:
     @app.post("/api/jobs/{job_id}/options")
     async def job_options(request: Request, job_id: str) -> JSONResponse:
         auth.require(request)
+        if preview:
+            raise HTTPException(409, "Signing is disabled in preview mode")
         job = get_job(job_id)
         try:
             payload = await request.json()

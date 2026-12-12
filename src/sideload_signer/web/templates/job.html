@@ -23,8 +23,8 @@
   <!-- The settings, shown after every upload before anything is signed. -->
   <section class="card review" id="review" hidden>
     <h2>Check the settings</h2>
-    <p class="lead">Nothing has been changed yet. Check the settings and tap <strong>Sign app</strong>.
-      Not sure? Leave everything as it is: the recommended settings work for almost every app.</p>
+    {% if not preview %}<p class="lead">Nothing has been changed yet. Check the settings and tap <strong>Sign app</strong>.
+      Not sure? Leave everything as it is: the recommended settings work for almost every app.</p>{% endif %}
     <p class="note" id="preset-note" hidden></p>
 
     <form id="options-form" class="options" novalidate>
@@ -98,7 +98,7 @@
 
       <p class="error-text" id="options-error" hidden></p>
       <div class="review-actions">
-        <button class="button primary big" id="sign-button">Sign app</button>
+        <button class="button primary big" id="sign-button" {% if preview %}disabled{% endif %}>Sign app</button>
         <button type="button" class="button big" id="review-cancel">Cancel</button>
       </div>
     </form>

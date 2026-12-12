@@ -21,10 +21,28 @@
   </header>
   {% endblock %}
   <main class="{% block main_class %}{% endblock %}">
+    {% if preview %}<p class="note">Local preview · IPA inspection only. Signing is disabled.</p>{% endif %}
     {% block content %}{% endblock %}
   </main>
   {% block footer %}<footer class="footer">Sideload Signer {{ version }}</footer>{% endblock %}
   <script src="/static/common.js?v={{ version }}"></script>
   {% block scripts %}{% endblock %}
+  {% if development %}
+  <script>
+    let revision;
+    async function watchSource() {
+      try {
+        const response = await fetch("/__dev/revision", {cache: "no-store"});
+        if (response.ok) {
+          const current = await response.json();
+          if (revision && current !== revision) return location.reload();
+          revision = current;
+        }
+      } catch { /* The Python worker is restarting. */ }
+      setTimeout(watchSource, 900);
+    }
+    watchSource();
+  </script>
+  {% endif %}
 </body>
 </html>
