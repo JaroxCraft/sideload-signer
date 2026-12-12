@@ -67,6 +67,10 @@ export PUBLIC_URL=http://127.0.0.1:8000 COOKIE_SECURE=0 DATA_DIR=./data ZSIGN=/p
 
 ## Checks
 
+Feature branch pushes without an open pull request do not start CI. Opening, reopening or
+updating a pull request runs one workflow and cancels outdated runs for that PR. Main and
+release tags run the checks in the image publishing workflow before pushing to GHCR.
+
 Every pull request runs:
 
 ```sh
