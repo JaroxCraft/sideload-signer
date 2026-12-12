@@ -1,15 +1,15 @@
 # ![Sideload Signer — Self-hosted iOS app signing](docs/images/banner.svg)
 
 <p align="center">
-  <a href="https://github.com/JaroxCraft/sideload-signer/releases/latest"><img src="https://img.shields.io/github/v/release/JaroxCraft/sideload-signer?label=release&amp;logo=github&amp;color=3566CE" alt="Latest release"></a>
-  <a href="https://github.com/JaroxCraft/sideload-signer/actions/workflows/docker.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/JaroxCraft/sideload-signer/docker.yml?branch=main&amp;label=build&amp;logo=githubactions&amp;logoColor=white" alt="Build status on main"></a>
-  <a href="https://github.com/JaroxCraft/sideload-signer/commits/main/"><img src="https://img.shields.io/github/last-commit/JaroxCraft/sideload-signer/main?logo=git&amp;logoColor=white" alt="Last commit on main"></a>
-  <a href="pyproject.toml"><img src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FJaroxCraft%2Fsideload-signer%2Fmain%2Fpyproject.toml&amp;query=%24.project%5B%27requires-python%27%5D&amp;label=Python&amp;logo=python&amp;logoColor=white&amp;color=3776AB" alt="Required Python version"></a>
+  <a href="https://github.com/JaroxCraft/sideload-signer/releases/latest"><img src="https://img.shields.io/github/v/release/JaroxCraft/sideload-signer?label=release&amp;logo=github&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white&amp;color=3054AA" alt="Latest release"></a>
+  <a href="https://github.com/JaroxCraft/sideload-signer/actions/workflows/docker.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/JaroxCraft/sideload-signer/docker.yml?branch=main&amp;label=build&amp;logo=githubactions&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white" alt="Build status on main"></a>
+  <a href="https://github.com/JaroxCraft/sideload-signer/commits/main/"><img src="https://img.shields.io/github/last-commit/JaroxCraft/sideload-signer/main?logo=git&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white&amp;color=3054AA" alt="Last commit on main"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FJaroxCraft%2Fsideload-signer%2Fmain%2Fpyproject.toml&amp;query=%24.project%5B%27requires-python%27%5D&amp;label=Python&amp;logo=python&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white&amp;color=3054AA" alt="Required Python version"></a>
   <br>
-  <a href="#quick-start"><img src="https://img.shields.io/badge/Docker-Compose-2496ED?style=flat&amp;logo=docker&amp;logoColor=white" alt="Docker Compose"></a>
-  <a href="#your-first-install"><img src="https://img.shields.io/badge/iOS-Over%20the%20air-5856D6?style=flat&amp;logo=apple&amp;logoColor=white" alt="iOS over the air"></a>
-  <a href="docs/signing.md#why-bundle-ids-matter-for-push-notifications"><img src="https://img.shields.io/badge/Push-Notifications-087F70?style=flat&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xMCAzYTIgMiAwIDAgMSA0IDBxNSAyIDUgOHYzbDMgNHYxSDJ2LTFsMy00di0zcTAtNiA1LThNOSAyMGg2YTMgMyAwIDAgMS02IDAiLz48L3N2Zz4%3D" alt="Push notifications"></a>
-  <a href="https://github.com/zhlynn/zsign"><img src="https://img.shields.io/badge/Signed%20by-zsign-3155AC?style=flat&amp;logo=github&amp;logoColor=white" alt="Signed by zsign"></a>
+  <a href="#quick-start"><img src="https://img.shields.io/badge/Docker-Compose-3054AA?logo=docker&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white" alt="Docker Compose"></a>
+  <a href="#your-first-install"><img src="https://img.shields.io/badge/iOS-Over%20the%20air-3054AA?logo=apple&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white" alt="iOS over the air"></a>
+  <a href="docs/signing.md#why-bundle-ids-matter-for-push-notifications"><img src="https://img.shields.io/badge/Push-Notifications-3054AA?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xMCAzYTIgMiAwIDAgMSA0IDBxNSAyIDUgOHYzbDMgNHYxSDJ2LTFsMy00di0zcTAtNiA1LThNOSAyMGg2YTMgMyAwIDAgMS02IDAiLz48L3N2Zz4%3D&amp;style=plastic&amp;labelColor=111F40" alt="Push notifications"></a>
+  <a href="https://github.com/zhlynn/zsign"><img src="https://img.shields.io/badge/Signed%20by-zsign-3054AA?logo=github&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white" alt="Signed by zsign"></a>
 </p>
 
 <p align="center">
