@@ -51,7 +51,7 @@ def _b64url(data: bytes) -> str:
 class AppStoreConnectClient:
     def __init__(self, key_id: str, issuer_id: str, private_key_pem: bytes, timeout: float = 60.0):
         key = serialization.load_pem_private_key(private_key_pem, password=None)
-        if not isinstance(key, ec.EllipticCurvePrivateKey):
+        if not isinstance(key, ec.EllipticCurvePrivateKey) or not isinstance(key.curve, ec.SECP256R1):
             raise ValueError("The App Store Connect key must be an EC P-256 private key (.p8)")
         self._key = key
         self.key_id = key_id

@@ -6,9 +6,9 @@ to a patched `zsign` for the actual code signing.
 ```
 src/sideload_signer/
 ├── __main__.py          entry point, starts uvicorn with the app factory
-├── config.py            Settings from environment variables (+ *_FILE secrets)
+├── config.py            Persistent settings and environment overrides
 ├── log.py               text / JSON log formatters
-├── services.py          builds every long-lived object once; cached status
+├── services.py          signing configuration, shared worker and cached status
 ├── jobs.py              Job model (stages, log, results) + JSON persistence
 ├── pipeline.py          Runner (worker thread) and the signing pipeline
 ├── library.py           signed builds on disk, install tokens, pruning
@@ -30,16 +30,28 @@ src/sideload_signer/
 └── web/
     ├── app.py           routes: pages, JSON API, public install endpoints
     ├── auth.py          single-password session cookie
+    ├── settings.py      bounded credential uploads and form validation
     ├── templates/       Jinja2 pages
     └── static/          CSS and vanilla JS (no build step)
 ```
+
+## Docker images
+
+The `zsign` stage compiles the patched binary. The shared `base` stage installs it alongside
+Python dependencies from `uv.lock`. Both images use the same health check and startup command.
+On a fresh bind mount, `chown` gives the app ownership of the directory. Then `setpriv` runs
+the requested command as the app user.
+
+The `dev` stage adds test tools and runs Uvicorn against the mounted source. The final
+`runtime` stage installs the package and runs `sideload-signer`.
 
 ## Data flow
 
 1. `POST /api/uploads` streams the request body to `DATA_DIR/work/<job>/upload.ipa`, records
    upload speed, creates a `Job` and hands it to the `Runner`.
-2. The `Runner` processes one job at a time. `_inspect` unpacks and inspects. If the user asked to
-   customise, the job stops in state `review` until `POST /api/jobs/<id>/options` arrives.
+2. The `Runner` processes one job at a time. Review reads the icon, bundle plists and executables.
+   The original IPA stays in the data folder while the user chooses options. Signing unpacks the
+   full IPA into a temporary directory on the worker and removes it after the attempt.
 3. `_sign_attempt` runs prepare → provision → sign → verify → publish. Extensions that cannot be
    provisioned or fail verification are removed and the whole attempt restarts from the upload
    (at most three attempts). Problems with the app itself are fatal.

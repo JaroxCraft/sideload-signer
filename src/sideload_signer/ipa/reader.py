@@ -47,21 +47,61 @@ def _member_name(info: zipfile.ZipInfo) -> str:
 
 def _safe_target(root: Path, name: str) -> Path | None:
     parts = PurePosixPath(name.replace("\\", "/")).parts
-    if not parts or any(p in ("..", "") for p in parts) or parts[0] in _JUNK_NAMES or parts[0] == "/":
+    if not parts or any(p in ("..", "") for p in parts) or parts[0] in _JUNK_NAMES or parts[0] in {"/", "//"}:
         return None
     if any(p in _JUNK_NAMES for p in parts):
         return None
     return root.joinpath(*parts)
 
 
-def extract_ipa(ipa: Path, dest: Path, progress: ProgressCallback | None = None) -> None:
+def _review_members(archive: zipfile.ZipFile, dest: Path) -> list[zipfile.ZipInfo]:
+    """Select only bundle metadata and executables, regardless of archive order."""
+    entries = {}
+    bundles = set()
+    for info in archive.infolist():
+        path = _safe_target(dest, _member_name(info))
+        if path is None:
+            continue
+        entries[path] = info
+        directory = path if info.is_dir() else path.parent
+        while directory != dest:
+            if directory.suffix in {".app", ".appex"} and "Frameworks" not in directory.relative_to(dest).parts:
+                bundles.add(directory)
+            directory = directory.parent
+
+    selected = []
+    for bundle in sorted(bundles):
+        # Keep broken extensions visible in review even when the plist is missing.
+        bundle.mkdir(parents=True, exist_ok=True)
+        plist = entries.get(bundle / "Info.plist")
+        if not plist:
+            continue
+        selected.append(plist)
+        try:
+            info_dict = plistlib.loads(archive.read(plist))
+        except Exception as exc:
+            log.debug("Cannot read executable name from %s: %s", plist.filename, exc)
+            continue
+        if not isinstance(info_dict, dict):
+            continue
+        executable = info_dict.get("CFBundleExecutable")
+        if isinstance(executable, str) and executable:
+            binary = entries.get(bundle / executable)
+            if binary:
+                selected.append(binary)
+    if any(stat.S_ISLNK(item.external_attr >> 16) for item in selected):
+        return archive.infolist()  # A linked executable can depend on another archive member.
+    return selected
+
+
+def extract_ipa(ipa: Path, dest: Path, progress: ProgressCallback | None = None, *, review_only: bool = False) -> int:
     """Unpack ``ipa`` into ``dest`` (which must be empty), guarding against path traversal."""
     try:
         archive = zipfile.ZipFile(ipa)
     except zipfile.BadZipFile as exc:
         raise IpaError("The upload is not an IPA (not a ZIP archive).") from exc
     with archive:
-        members = archive.infolist()
+        members = _review_members(archive, dest) if review_only else archive.infolist()
         total = sum(m.file_size for m in members) or 1
         done = 0
         for info in members:
@@ -86,6 +126,7 @@ def extract_ipa(ipa: Path, dest: Path, progress: ProgressCallback | None = None)
             done += info.file_size
             if progress:
                 progress(done, total)
+        return done
 
 
 # --- inspection ---------------------------------------------------------------------------------
@@ -95,6 +136,8 @@ def read_plist(path: Path) -> dict:
     try:
         with path.open("rb") as fh:
             value = plistlib.load(fh)
+    except FileNotFoundError as exc:
+        raise ValueError(f"{path.name} is missing") from exc
     except Exception as exc:
         raise ValueError(f"unreadable {path.name}: {exc}") from exc
     if not isinstance(value, dict):

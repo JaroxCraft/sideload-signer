@@ -6,10 +6,20 @@
 <div class="login-head"><span class="i i-seal" aria-hidden="true"></span><h1>Sideload Signer</h1></div>
 <form method="post" action="/login" class="card stack">
   <input type="hidden" name="next" value="{{ next }}">
-  {% if preview %}<p>Preview password: <code>local-preview</code></p>{% endif %}
-  <label for="password">Password</label>
+  {% if setup %}
+  <h2>Set up your login</h2>
+  <p class="small text-2">Run this command on your Docker host to get the one-time code.</p>
+  <p class="small"><code>docker compose {% if development %}-f compose.dev.yaml exec -u app web{% else %}exec -u app sideload-signer{% endif %} cat /data/private/setup-code</code></p>
+  <p class="small text-2">In the container console, run <code>start cat /data/private/setup-code</code>.</p>
+  {% endif %}
+  <label for="password">{{ "Setup code" if setup else "Password" }}</label>
   <input id="password" type="password" name="password" autocomplete="current-password" autofocus required>
-  {% if failed %}<p class="error-text small">Wrong password</p>{% endif %}
-  <button class="primary">Log in</button>
+  {% if setup %}
+  <label for="new_password">New password · at least 8 characters</label>
+  <input id="new_password" name="new_password" type="password" autocomplete="new-password" minlength="8" required>
+  {% endif %}
+  {% if failed == 2 %}<p class="error-text small">Choose a different password with at least 8 characters.</p>
+  {% elif failed %}<p class="error-text small">{{ "Wrong setup code" if setup else "Wrong password" }}</p>{% endif %}
+  <button class="primary">{{ "Create password" if setup else "Log in" }}</button>
 </form>
 {% endblock %}

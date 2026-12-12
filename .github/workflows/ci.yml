@@ -49,13 +49,15 @@ jobs:
       - uses: docker/setup-buildx-action@v4
       - name: Smoke-test credential-free development and reload
         run: |
-          ASC_KEY_ID=test ASC_ISSUER_ID=test docker compose -f compose.yaml -f compose.signing.yaml config -q
-          docker compose up --build --wait --wait-timeout 90
-          curl -fsS http://127.0.0.1:8790/login | grep 'local-preview'
-          sed -i 's/Preview password/live-update/' src/sideload_signer/web/templates/login.html
+          docker compose config -q
+          docker compose -f compose.dev.yaml up --build --wait --wait-timeout 90
+          docker compose -f compose.dev.yaml exec -T web zsign -v
+          docker compose -f compose.dev.yaml exec -T -u app web test -r /data/private/setup-code
+          curl -fsS http://127.0.0.1:8790/login | grep 'Set up your login'
+          sed -i 's/Set up your login/live-update/' src/sideload_signer/web/templates/login.html
           curl -fsS http://127.0.0.1:8790/login | grep 'live-update'
           git restore src/sideload_signer/web/templates/login.html
-          curl -fsS http://127.0.0.1:8790/login | grep 'Preview password'
+          curl -fsS http://127.0.0.1:8790/login | grep 'Set up your login'
           before=$(curl -fsS http://127.0.0.1:8790/__dev/revision)
           touch src/sideload_signer/web/app.py
           for attempt in {1..30}; do
@@ -63,14 +65,10 @@ jobs:
             after=$(curl -fsS --max-time 2 http://127.0.0.1:8790/__dev/revision || true)
             if [[ -n "$after" && "$before" != "$after" ]]; then exit 0; fi
           done
-          docker compose logs web
+          docker compose -f compose.dev.yaml logs web
           exit 1
       - if: always()
-        run: docker compose down -v
-      - name: Check opt-in signing tools without credentials
-        run: |
-          docker build --target dev-signing -t signer-dev-check .
-          docker run --rm signer-dev-check zsign -v
+        run: docker compose -f compose.dev.yaml down
       - name: Build image (not pushed)
         uses: docker/build-push-action@v7
         with:

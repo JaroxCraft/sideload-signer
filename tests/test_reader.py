@@ -98,3 +98,19 @@ def test_decodes_utf8_names_without_flag(tmp_path):
     root.mkdir()
     extract_ipa(src, root)
     assert (root / "Payload/Demo.app/de.lproj/Grüße.txt").exists()
+
+
+def test_review_matches_full_inspection_without_unpacking_resources(tmp_path):
+    files = sample_app_files()
+    files["Payload/Demo.app/Assets.car"] = b"large resource"
+    files["Payload/Demo.app/Watch/W.app/Info.plist"] = info_plist("com.example.demo.watch", "W")
+    files["Payload/Demo.app/Watch/W.app/W"] = macho({})
+    files["Payload/Demo.app/PlugIns/Broken.appex/file"] = b"no plist"
+    files["Payload/Demo.app/Frameworks/X.framework/Helper.app/Info.plist"] = info_plist("x.helper", "H")
+    full = unpack(tmp_path, dict(reversed(files.items())))
+    review = tmp_path / "review"
+    review.mkdir()
+    extract_ipa(tmp_path / "in.ipa", review, review_only=True)
+    assert inspect_app(review).to_dict() == inspect_app(full).to_dict()
+    assert not (review / "Payload/Demo.app/Assets.car").exists()
+    assert (full / "Payload/Demo.app/Assets.car").is_file()

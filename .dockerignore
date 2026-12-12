@@ -9,6 +9,8 @@
 .venv
 .git
 data
+data-dev
+data-dev-signing
 secrets
 **/__pycache__
 *.ipa

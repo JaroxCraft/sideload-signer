@@ -1,20 +1,39 @@
 import time
+import zipfile
 
 from devserver import create
 from fastapi.testclient import TestClient
 
-from builders import ipa, sample_app_files
+from builders import credentials, ipa, sample_app_files
 
 
-def test_preview_inspects_without_signing(tmp_path, monkeypatch):
-    monkeypatch.delenv("DEV_SIGNING", raising=False)
+def test_dev_inspection_then_enable_signing(tmp_path, monkeypatch, caplog):
+    for name in ("APP_PASSWORD", "APP_PASSWORD_FILE", "PUBLIC_URL", "CERT_P12", "ASC_KEY_FILE"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("PUBLIC_URL", "http://localhost")
+    monkeypatch.setenv("DEV_PORT", "8791")
     with TestClient(create()) as client:
         client.headers["X-Requested-With"] = "sideload-signer"
-        assert "Local preview" in client.post("/login", data={"password": "local-preview"}).text
-        assert "Disabled" in client.get("/status").text
-        result = client.post("/api/uploads?filename=demo.ipa&review=0", content=ipa(sample_app_files()))
+        assert "compose.dev.yaml exec -u app web cat /data/private/setup-code" in client.get("/login").text
+        temporary = (tmp_path / "private" / "setup-code").read_text().strip()
+        assert temporary not in caplog.text
+        caplog.clear()
+        setup = client.post("/login", data={"password": temporary, "new_password": "test login"})
+        assert "http://127.0.0.1:8791" in setup.text
+        assert "IPA inspection only" in client.get("/").text
+        files = sample_app_files()
+        asset = "Payload/Demo.app/Assets.car"
+        files[asset] = b"unrelated resource"
+        archive = ipa(files)
+        opened = []
+        original = zipfile.ZipFile.open
+
+        def track_reads(self, name, *args, **kwargs):
+            opened.append(name.filename if isinstance(name, zipfile.ZipInfo) else name)
+            return original(self, name, *args, **kwargs)
+
+        monkeypatch.setattr(zipfile.ZipFile, "open", track_reads)
+        result = client.post("/api/uploads?filename=demo.ipa&review=0", content=archive)
         url = result.json()["url"]
         for _ in range(100):
             job = client.get("/api" + url).json()
@@ -22,6 +41,17 @@ def test_preview_inspects_without_signing(tmp_path, monkeypatch):
                 break
             time.sleep(0.05)
         assert job["state"] == "review" and job["app"]["name"] == "Demo"
+        assert len(job["app"]["bundles"]) == 2
+        assert asset not in opened
         assert 'id="sign-button" disabled' in client.get(url).text
         assert client.post("/api" + url + "/options", json={}).status_code == 409
         assert client.post("/api" + url + "/cancel").is_success
+        response = client.post(
+            "/api/settings",
+            files=credentials(),
+            data={"CERT_P12_PASSWORD": "export secret", "ASC_KEY_ID": "key", "ASC_ISSUER_ID": "issuer"},
+        )
+        assert response.is_success
+        assert "Check status" in client.get("/settings").text
+        assert 'id="sign-button" disabled' not in client.get(url).text
+        assert client.post("/api/jobs/unknown/options", json={}).status_code == 404

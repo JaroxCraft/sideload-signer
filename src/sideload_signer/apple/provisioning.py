@@ -55,8 +55,8 @@ class SigningIdentity:
     @classmethod
     def from_p12(cls, data: bytes, password: str) -> SigningIdentity:
         _key, cert, _chain = pkcs12.load_key_and_certificates(data, password.encode())
-        if cert is None:
-            raise ValueError("The .p12 contains no certificate")
+        if cert is None or _key is None:
+            raise ValueError("The .p12 needs a certificate and private key")
         ou = cert.subject.get_attributes_for_oid(x509.NameOID.ORGANIZATIONAL_UNIT_NAME)
         cn = cert.subject.get_attributes_for_oid(x509.NameOID.COMMON_NAME)
         if not ou:
