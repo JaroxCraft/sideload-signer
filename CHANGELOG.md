@@ -6,6 +6,13 @@ All notable changes are documented here. The format follows
 
 ## [2.2.0] - 2026-12-11
 
+### Changed
+- Every upload now stops at a settings screen before anything is signed. The screen uses plain
+  language (app name, "Notifications" vs "Lock screen player", remember for next update); everything
+  else is under *Advanced settings*. App extensions are described by what they do ("Widgets on the
+  Home and Lock Screen"). Technical tables and the log are collapsed under *Technical details*.
+- Friendlier stage and state names ("Get permission from Apple", "Waiting for you", "Ready to install").
+
 ### Added
 - Name, version and app icon appear on the job page (and in job lists) right after the upload, read
   straight from the IPA before it is unpacked. Apple's "CgBI" PNG icons are converted.

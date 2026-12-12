@@ -13,6 +13,8 @@ no weekly refresh.
 - **Defaults that always work.** Broken or unsupported bundles (watch apps, App Clips, extensions
   without an executable, leftover FairPlay data, identifiers without the app prefix) are repaired or
   removed with a clear note instead of failing the install.
+- **Simple by default:** after the upload you see the app with a few plain-language settings and one
+  **Sign app** button; nothing happens before you confirm.
 - **Advanced options when you want them:** display name, bundle ID, version, minimum iOS, custom icon,
   remove individual extensions, inject `.dylib`/`.deb` tweaks (also into extensions), remove injected
   libraries, Files-app sharing, remove device restrictions, compression level.

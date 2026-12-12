@@ -1,4 +1,4 @@
-// Job page: live stages, upload/signing stats, tables, log viewer and the options form.
+// Job page: settings review, live progress, result, guided fixes and the technical details.
 "use strict";
 
 (() => {
@@ -6,26 +6,63 @@
   if (!root) return;
   const jobId = root.dataset.jobId;
   const $ = (id) => document.getElementById(id);
+  const DONE_STATES = ["done", "failed", "cancelled"];
+
+  // Plain-language labels for the job state badge.
+  const STATE_LABEL = {
+    queued: "Waiting",
+    running: "Working …",
+    review: "Waiting for you",
+    done: "Ready to install",
+    failed: "Didn't work",
+    cancelled: "Cancelled",
+  };
   const KIND = {
     app: "App",
     extension: "Extension",
     watch_app: "Watch app",
     app_clip: "App Clip",
   };
-  const DONE_STATES = ["done", "failed", "cancelled"];
+  // What an extension does, in words anyone understands (keyed by extension point).
+  const EXTENSION_PURPOSE = {
+    "com.apple.usernotifications.service": "Pictures and text in notifications",
+    "com.apple.usernotifications.content-extension":
+      "Bigger notification preview when you press and hold",
+    "com.apple.widgetkit-extension": "Widgets on the Home and Lock Screen",
+    "com.apple.widget-extension": "Widget in the Today view",
+    "com.apple.share-services": "Sharing from other apps",
+    "com.apple.ui-services": "Action in the share menu",
+    "com.apple.broadcast-services-upload": "Screen broadcasting",
+    "com.apple.Safari.web-extension": "Safari extension",
+    "com.apple.Safari.content-blocker": "Safari content blocker",
+    "com.apple.intents-service": "Siri and Shortcuts",
+    "com.apple.intents-ui-service": "Siri and Shortcuts",
+    "com.apple.message-payload-provider": "App in Messages",
+    "com.apple.securecapture": "Camera on the Lock Screen",
+    "com.apple.PassKit.issuer-provisioning": "Apple Wallet",
+    "com.apple.PassKit.issuer-provisioning.authorization": "Apple Wallet",
+    "com.apple.fileprovider-nonui": "Files app",
+    "com.apple.keyboard-service": "Keyboard",
+    "com.apple.photo-editing": "Photo editing",
+    "com.apple.callkit.call-directory": "Caller ID",
+    "com.apple.background-asset-downloader-extension":
+      "Downloads in the background",
+  };
 
   let job = JSON.parse($("initial").textContent);
   let logCount = 0;
   let optionsBuilt = false;
   const attachments = { inject: [], icon: "" };
 
+  const appName = () => job.app?.name || "the app";
+
   // --- rendering ------------------------------------------------------------------------
 
   function render() {
     const app = job.app || {};
     $("job-title").textContent = app.name || job.filename;
-    $("job-subtitle").textContent = app.bundle_id
-      ? `${app.version || ""}${app.build && app.build !== app.version ? " (" + app.build + ")" : ""} · ${app.bundle_id} · ${job.filename}`
+    $("job-subtitle").textContent = app.version
+      ? `Version ${app.version}${app.build && app.build !== app.version ? " (" + app.build + ")" : ""}`
       : job.filename;
     const iconUrl = job.has_icon
       ? `/api/jobs/${jobId}/icon.png`
@@ -38,21 +75,27 @@
     const state = $("job-state");
     state.className = "badge " + job.state;
     state.textContent =
-      job.state === "review"
-        ? "needs options"
-        : job.state === "queued" && job.queue_position > 1
-          ? `queued (#${job.queue_position})`
-          : job.state;
-    $("job-bar").style.width = (job.progress * 100).toFixed(1) + "%";
+      job.state === "queued" && job.queue_position > 1
+        ? `Waiting (${job.queue_position - 1} ahead)`
+        : STATE_LABEL[job.state] || job.state;
 
+    // Before the settings are shown we are still reading the app.
+    const reading =
+      job.review_requested &&
+      !DONE_STATES.includes(job.state) &&
+      job.state !== "review";
+    $("reading").hidden = !reading;
+    $("review").hidden = job.state !== "review";
+    $("progress-card").hidden = job.state === "review" || reading;
+    if (job.state === "review" && !optionsBuilt) buildOptions();
+
+    $("job-bar").style.width = (job.progress * 100).toFixed(1) + "%";
     const running = job.stages.find((s) => s.state === "running");
     $("job-stage-label").textContent = running
       ? `${running.label}${running.detail ? " – " + running.detail : ""}`
-      : job.state === "review"
-        ? "Waiting for your options"
-        : job.state === "done"
-          ? "Finished"
-          : " ";
+      : job.state === "done"
+        ? "Finished"
+        : " ";
     const end = job.finished || Date.now() / 1000;
     $("job-elapsed").textContent = Format.duration(end - job.created);
 
@@ -63,15 +106,13 @@
     renderApp();
     renderProvisioning();
     renderVerification();
-    $("cancel").hidden = DONE_STATES.includes(job.state);
+    $("cancel").hidden =
+      DONE_STATES.includes(job.state) || job.state === "review";
     $("delete-job").hidden = !DONE_STATES.includes(job.state);
-    $("review").hidden = job.state !== "review";
-    if (job.state === "review" && !optionsBuilt) buildOptions();
   }
 
   function renderStages() {
-    const list = $("stages");
-    list.replaceChildren(
+    $("stages").replaceChildren(
       ...job.stages.map((s) => {
         let detail = s.detail || "";
         if (s.key === "upload" && job.upload?.bytes && s.state === "running") {
@@ -103,10 +144,9 @@
   }
 
   function renderFixes() {
-    const box = $("fixes");
     const resign =
       job.state === "done" && job.build?.has_source ? job.build.build_id : null;
-    box.replaceChildren(
+    $("fixes").replaceChildren(
       ...(job.fixes || []).map((f) => renderFix(f, { resignBuild: resign })),
     );
   }
@@ -117,45 +157,45 @@
     box.hidden = !(job.state === "done" && build);
     if (box.hidden) return;
     box.replaceChildren(
-      build.icon_url
-        ? el("img", { class: "icon", src: build.icon_url, alt: "" })
-        : el("div", { class: "icon placeholder", text: build.name[0] }),
       el(
         "div",
         { class: "grow stack" },
         el(
           "div",
           {},
-          el("strong", { text: `${build.name} ${build.version} is ready` }),
+          el("strong", { class: "big-text", text: `${build.name} is ready` }),
           el("div", {
             class: "muted small",
-            text: `${Format.bytes(build.size)} · valid until ${Format.date(build.profile_expires)}`,
+            text: `Version ${build.version} · ${Format.bytes(build.size)} · works until ${Format.date(build.profile_expires)}`,
           }),
         ),
+        el("p", {
+          class: "ios-only-block",
+          text: "Tap Install. Then go to your Home Screen and watch the app download.",
+        }),
+        el("p", {
+          class: "desktop-only",
+          text: "Scan the code with your iPhone's camera and tap Install there.",
+        }),
         el(
           "div",
           { class: "row gap wrap" },
           el("a", {
-            class: "button primary ios-only",
+            class: "button primary big ios-only",
             href: build.install_url,
             text: "Install",
           }),
           el("a", {
             class: "button",
             href: "/builds/" + build.build_id,
-            text: "Details & QR code",
-          }),
-          el("a", {
-            class: "button",
-            href: `/api/builds/${build.build_id}/download`,
-            text: "Download IPA",
+            text: "More about this app",
           }),
           build.has_source
             ? el("button", {
                 class: "button",
                 "data-resign": build.build_id,
                 "data-review": "1",
-                text: "Sign again with options",
+                text: "Sign again with other settings",
               })
             : null,
         ),
@@ -163,8 +203,8 @@
       el("img", {
         class: "qr desktop-only",
         src: `/i/${build.token}/qr.svg`,
-        width: 120,
-        height: 120,
+        width: 140,
+        height: 140,
         alt: "QR code",
       }),
     );
@@ -174,7 +214,9 @@
     const box = $("warnings");
     box.hidden = !job.warnings.length;
     box.replaceChildren(
-      el("h2", { text: `Warnings (${job.warnings.length})` }),
+      el("h2", {
+        text: `Good to know (${job.warnings.length})`,
+      }),
       el(
         "ul",
         {},
@@ -185,15 +227,20 @@
     err.hidden = !job.error || job.state === "done";
     err.replaceChildren(
       el("h2", {
-        text: job.state === "cancelled" ? "Cancelled" : "Signing failed",
+        text: job.state === "cancelled" ? "Cancelled" : "This didn't work",
       }),
       el("p", { text: job.error }),
+      job.state === "failed"
+        ? el("p", {
+            class: "muted small",
+            text: "You can try again by uploading the app once more. The technical details below show what happened.",
+          })
+        : null,
     );
   }
 
   function linkify(text) {
-    const parts = text.split(/(https:\/\/\S+)/);
-    return parts.map((p) =>
+    return text.split(/(https:\/\/\S+)/).map((p) =>
       p.startsWith("https://")
         ? el("a", {
             href: p,
@@ -224,7 +271,9 @@
       [
         "Upload",
         job.upload?.bytes
-          ? `${Format.bytes(job.upload.bytes)} in ${Format.duration(job.upload.seconds)} (${job.upload.mb_per_s} MB/s)`
+          ? job.upload.reused
+            ? `reused the stored IPA (${Format.bytes(job.upload.bytes)})`
+            : `${Format.bytes(job.upload.bytes)} in ${Format.duration(job.upload.seconds)} (${job.upload.mb_per_s} MB/s)`
           : "–",
       ],
       [
@@ -364,11 +413,35 @@
   );
   $("log").classList.add("hide-debug");
 
-  // --- options form ---------------------------------------------------------------------
+  // --- settings form --------------------------------------------------------------------
+
+  function extensionLabel(bundle) {
+    const file = bundle.relpath
+      .split("/")
+      .pop()
+      .replace(/\.appex$/, "");
+    // Widget extensions also host Live Activities and Control Center buttons; the name tells.
+    if (/LiveActivit/i.test(file)) return "Live Activities on the Lock Screen";
+    if (/Control/i.test(file) && /widgetkit/.test(bundle.extension_point))
+      return "Button in Control Center";
+    return EXTENSION_PURPOSE[bundle.extension_point] || file;
+  }
 
   function buildOptions() {
     optionsBuilt = true;
     const form = $("options-form");
+    const name = appName();
+
+    form.display_name.value = job.app?.name || "";
+    form.querySelectorAll("[data-app-text]").forEach((node) => {
+      node.textContent = node.dataset.appText.replaceAll("{app}", name);
+    });
+    $("remember-label").textContent =
+      `Use these settings again for the next update of ${name}`;
+    form.version.placeholder = job.app?.version || "unchanged";
+    form.minimum_os.placeholder = job.app?.minimum_os || "unchanged";
+    form.bundle_id.placeholder = job.app?.bundle_id || "unchanged";
+
     const nested = (job.app?.bundles || []).filter(
       (b) => b.kind === "extension",
     );
@@ -384,20 +457,24 @@
                 checked: true,
               }),
               el("span", { class: "toggle" }),
-              b.relpath
-                .split("/")
-                .pop()
-                .replace(/\.appex$/, ""),
-              el("span", {
-                class: "meta",
-                text: (b.extension_point || "").replace(/^com\.apple\./, ""),
-              }),
+              el(
+                "span",
+                { class: "switch-text" },
+                extensionLabel(b),
+                el("span", {
+                  class: "meta",
+                  text: b.relpath
+                    .split("/")
+                    .pop()
+                    .replace(/\.appex$/, ""),
+                }),
+              ),
             ),
           )
         : [
             el("p", {
               class: "muted small",
-              text: "This app has no extensions.",
+              text: "This app has no extra parts.",
             }),
           ]),
     );
@@ -409,7 +486,7 @@
         ? [
             el("p", {
               class: "muted small",
-              text: "Tweak libraries already in this app (untick to remove):",
+              text: "Tweaks that are already in this app (untick to remove them):",
             }),
             ...dylibs.map((d) =>
               el(
@@ -421,28 +498,13 @@
                   checked: true,
                 }),
                 el("span", { class: "toggle" }),
-                el("span", { class: "mono", text: d }),
+                el("span", { class: "mono", text: d.split("/").pop() }),
               ),
             ),
           ]
         : []),
     );
-    form.version.placeholder = job.app?.version || "unchanged";
-    form.display_name.placeholder = job.app?.name || "unchanged";
-    form.minimum_os.placeholder = job.app?.minimum_os || "unchanged";
-    const team = root.dataset.team;
-    $("app-id-preview").textContent =
-      job.app?.bundle_id && team ? `(${job.app.bundle_id}.${team})` : "";
-    const syncMode = () => {
-      form.bundle_id.disabled = form.bundle_id_mode.value !== "custom";
-    };
-    form
-      .querySelectorAll("[name=bundle_id_mode]")
-      .forEach((r) => r.addEventListener("change", syncMode));
-    $("remember-label").textContent =
-      `Remember these options for future versions of ${job.app?.name || "this app"}`;
     applySaved(form, job.saved_options);
-    syncMode();
 
     form.querySelectorAll("[data-attach]").forEach((input) =>
       input.addEventListener("change", async () => {
@@ -470,7 +532,35 @@
       e.preventDefault();
       submit(collect(form));
     });
-    $("use-defaults").addEventListener("click", () => submit({}));
+    $("reset-defaults").addEventListener("click", () => resetForm(form));
+    $("review-cancel").addEventListener("click", async () => {
+      if (!confirm(`Cancel? ${name} will not be signed.`)) return;
+      await Api.post(`/api/jobs/${jobId}/cancel`);
+      location.href = "/";
+    });
+  }
+
+  function resetForm(form) {
+    form.display_name.value = job.app?.name || "";
+    form.querySelector("[name=bundle_id_mode][value=original]").checked = true;
+    for (const name of ["version", "minimum_os", "bundle_id"])
+      form[name].value = "";
+    for (const name of ["remove_watch_apps", "remove_app_clips"])
+      form[name].checked = true;
+    for (const name of [
+      "inject_into_extensions",
+      "enable_file_sharing",
+      "remove_device_restrictions",
+    ])
+      form[name].checked = false;
+    form
+      .querySelectorAll("[data-ext], [data-dylib]")
+      .forEach((c) => (c.checked = true));
+    form.zip_level.value = "";
+    attachments.inject = [];
+    attachments.icon = "";
+    showAttached();
+    $("saved-note").hidden = true;
   }
 
   function showAttached() {
@@ -481,19 +571,18 @@
     $("attached").replaceChildren(...items.map((t) => el("li", { text: t })));
   }
 
-  // Pre-fill the form with the options remembered for this app.
+  // Pre-fill the form with the settings remembered for this app.
   function applySaved(form, saved) {
     if (!saved) return;
     $("saved-note").hidden = false;
     $("saved-note").textContent =
-      "Pre-filled with the options you saved for this app.";
-    for (const key of ["display_name", "minimum_os"])
-      if (saved[key]) form[key].value = saved[key];
-    const mode = saved.bundle_id
-      ? "custom"
-      : saved.bundle_id_mode || "original";
-    form.querySelector(`[name=bundle_id_mode][value=${mode}]`).checked = true;
+      `These are the settings you chose last time for ${appName()}.`;
+    if (saved.display_name) form.display_name.value = saved.display_name;
+    if (saved.minimum_os) form.minimum_os.value = saved.minimum_os;
     if (saved.bundle_id) form.bundle_id.value = saved.bundle_id;
+    form.querySelector(
+      `[name=bundle_id_mode][value=${saved.bundle_id_mode === "app_id" ? "app_id" : "original"}]`,
+    ).checked = true;
     for (const key of [
       "remove_watch_apps",
       "remove_app_clips",
@@ -511,15 +600,26 @@
       .querySelectorAll("[data-dylib]")
       .forEach((c) => (c.checked = !dropped.has(c.dataset.dylib)));
     if (saved.zip_level != null) form.zip_level.value = String(saved.zip_level);
+    // Open the advanced section when a saved setting lives there.
+    const advanced =
+      saved.bundle_id ||
+      saved.minimum_os ||
+      removed.size ||
+      dropped.size ||
+      saved.enable_file_sharing ||
+      saved.remove_device_restrictions;
+    if (advanced) $("advanced").open = true;
   }
 
   function collect(form) {
     const value = (name) => form[name].value.trim();
-    const mode = form.bundle_id_mode.value;
+    const customId = value("bundle_id");
+    const name = value("display_name");
     const opts = {
-      display_name: value("display_name"),
-      bundle_id_mode: mode === "app_id" ? "app_id" : "original",
-      bundle_id: mode === "custom" ? value("bundle_id") : "",
+      display_name: name && name !== job.app?.name ? name : "",
+      // An own bundle ID always means "original" mode with that ID.
+      bundle_id_mode: customId ? "original" : form.bundle_id_mode.value,
+      bundle_id: customId,
       remember: form.remember.checked,
       version: value("version"),
       minimum_os: value("minimum_os"),
@@ -544,12 +644,16 @@
 
   async function submit(options) {
     $("options-error").hidden = true;
+    $("sign-button").disabled = true;
     try {
       await Api.post(`/api/jobs/${jobId}/options`, options);
       $("review").hidden = true;
+      window.scrollTo({ top: 0, behavior: "smooth" });
       poll();
     } catch (err) {
       showError(err.message);
+    } finally {
+      $("sign-button").disabled = false;
     }
   }
 
@@ -562,13 +666,13 @@
   // --- actions & polling ----------------------------------------------------------------
 
   $("cancel").addEventListener("click", async () => {
-    if (confirm("Cancel this job?")) {
+    if (confirm("Stop signing this app?")) {
       await Api.post(`/api/jobs/${jobId}/cancel`);
       poll();
     }
   });
   $("delete-job").addEventListener("click", async () => {
-    if (confirm("Delete this job and its log? Signed builds are kept.")) {
+    if (confirm("Delete this job and its log? Signed apps are kept.")) {
       await Api.del(`/api/jobs/${jobId}`);
       location.href = "/jobs";
     }
@@ -594,7 +698,6 @@
   render();
   appendLog(job.log);
   logCount = job.log_total;
-  // Re-fetch once so the queue position and build info are filled in.
   poll();
   setInterval(() => {
     if (!DONE_STATES.includes(job.state))

@@ -5,7 +5,6 @@
   const zone = document.getElementById("dropzone");
   const input = document.getElementById("file");
   if (!zone || !input) return;
-  const review = document.getElementById("review");
   const box = document.getElementById("upload-progress");
   const errorBox = document.getElementById("upload-error");
   const bar = document.getElementById("upload-bar");
@@ -54,7 +53,7 @@
       lastTime = performance.now();
     const startTime = lastTime;
     xhr = new XMLHttpRequest();
-    const url = `/api/uploads?filename=${encodeURIComponent(file.name)}&review=${review.checked ? 1 : 0}`;
+    const url = `/api/uploads?filename=${encodeURIComponent(file.name)}&review=1`;
     xhr.open("POST", url);
     xhr.setRequestHeader("X-Requested-With", "sideload-signer");
     xhr.setRequestHeader("Content-Type", "application/octet-stream");

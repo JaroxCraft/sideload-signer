@@ -16,13 +16,10 @@
   <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose an IPA">
     <svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true"><path d="M12 16V4m0 0-5 5m5-5 5 5M5 20h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <p><strong>Drop an IPA here</strong> or tap to choose</p>
-    <p class="muted small">Up to {{ max_upload|bytes }}</p>
+    <p class="muted small">The file that ends in .ipa · up to {{ max_upload|bytes }}</p>
     <input type="file" id="file" accept=".ipa,application/octet-stream" hidden>
   </div>
-  <div class="upload-options">
-    <label class="switch"><input type="checkbox" id="review"><span class="toggle"></span> Customize before signing</label>
-    <span class="muted small">Name, bundle ID, extensions, tweaks and more. The defaults work for every app.</span>
-  </div>
+  <p class="muted small upload-hint">After the upload you see the app and its settings. Nothing happens until you tap <strong>Sign app</strong>.</p>
   <div class="upload-progress" id="upload-progress" hidden>
     <div class="row between"><strong id="upload-name"></strong><button class="link" id="upload-cancel">Cancel</button></div>
     <div class="bar"><span id="upload-bar"></span></div>
@@ -45,7 +42,7 @@
         <strong>{{ job.app.name or job.filename }}</strong> <span class="muted">{{ job.app.version or '' }}</span>
         <div class="bar thin"><span style="width: {{ (job.progress * 100)|round(1) }}%"></span></div>
       </div>
-      <span class="badge {{ job.state }}">{{ 'needs options' if job.state == 'review' else job.state }}</span>
+      <span class="badge {{ job.state }}">{{ {'queued': 'Waiting', 'running': 'Working …', 'review': 'Waiting for you'}.get(job.state, job.state) }}</span>
     </a>
     {% endfor %}
   </div>

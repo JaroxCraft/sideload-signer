@@ -185,7 +185,9 @@ def create_app(services: Services) -> FastAPI:
     # --- API ---------------------------------------------------------------------------------
 
     @app.post("/api/uploads")
-    async def upload(request: Request, filename: str = "upload.ipa", review: int = 0) -> JSONResponse:
+    async def upload(request: Request, filename: str = "upload.ipa", review: int = 1) -> JSONResponse:
+        """Receive an IPA. By default the job stops after reading the app so the user can check the
+        settings first; API clients may pass ``review=0`` to sign straight away."""
         auth.require(request)
         name = SAFE_NAME.sub("_", Path(filename).name)[:120] or "upload.ipa"
         if not name.lower().endswith(".ipa"):
