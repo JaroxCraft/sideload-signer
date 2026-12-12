@@ -170,3 +170,23 @@ def test_days_left():
     assert _days_left(None) is None
     assert _days_left((datetime.now() + timedelta(days=10, hours=1)).isoformat()) == 10
     assert _days_left((datetime.now() - timedelta(days=2)).timestamp()) < 0
+
+
+def test_login_only_redirects_to_known_pages(tmp_path):
+    client, _ = make_client(tmp_path)
+    for path in ["/", "/settings", "/status", "/jobs", "/jobs/20261212-120000-abc123", "/builds/b1"]:
+        response = client.post("/login", data={"password": "correct-horse", "next": path}, follow_redirects=False)
+        assert response.headers["location"] == path
+
+    for path in [
+        "https://example.com/",
+        "//example.com",
+        "/\\example.com",
+        "/\t/example.com",
+        "/%2fexample.com",
+        "/jobs/../../outside",
+        "/builds/a?next=//example.com",
+        "/api/status",
+    ]:
+        response = client.post("/login", data={"password": "correct-horse", "next": path}, follow_redirects=False)
+        assert response.headers["location"] == "/"

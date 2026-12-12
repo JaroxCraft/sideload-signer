@@ -148,11 +148,20 @@ def create_app(services: Services, *, development: bool = False) -> FastAPI:
 
     # --- auth --------------------------------------------------------------------------------
 
+    def login_destination(path: str) -> str:
+        """Build redirects from named page routes only."""
+        pages = {"/jobs": "jobs_page", "/settings": "settings_page", "/status": "status_page"}
+        if path in pages:
+            return app.url_path_for(pages[path])
+        if match := re.fullmatch(r"/jobs/([A-Za-z0-9_-]+)", path):
+            return app.url_path_for("job_page", job_id=match[1])
+        if match := re.fullmatch(r"/builds/([A-Za-z0-9_-]+)", path):
+            return app.url_path_for("build_page", build_id=match[1])
+        return "/"
+
     @app.get("/login", response_class=HTMLResponse)
     def login_page(request: Request, next: str = "/", failed: int = 0) -> HTMLResponse:
-        return render(
-            request, "login.html", setup=auth.setup, next=next if next.startswith("/") else "/", failed=failed
-        )
+        return render(request, "login.html", setup=auth.setup, next=login_destination(next), failed=failed)
 
     @app.post("/login")
     async def login(
@@ -162,8 +171,7 @@ def create_app(services: Services, *, development: bool = False) -> FastAPI:
         target: Annotated[str, Form(alias="next")] = "/",
     ) -> RedirectResponse:
         current = auth
-        if not target.startswith("/") or target.startswith(("//", "/\\")):
-            target = "/"
+        target = login_destination(target)
         if not await asyncio.to_thread(current.check_password, password):
             log.warning("Failed login from %s", request.client.host if request.client else "?")
             await asyncio.sleep(1.5)
