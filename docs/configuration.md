@@ -1,8 +1,10 @@
 # Configuration
 
 Start [compose.yaml](../compose.yaml) with `docker compose up -d`. All environment variables are optional.
-Without a configured login, each startup prints a new temporary password in
-`docker compose logs sideload-signer`. Use it once to set your permanent password.
+On first launch, run `docker compose exec -u app sideload-signer cat /data/private/setup-code`
+or use `start cat /data/private/setup-code` in the Dockge container console. Enter the code
+in the browser to set your permanent password. Restarting before setup replaces the code.
+The service deletes the code once a login password is configured.
 
 **Settings** accepts the certificate and team key, their IDs and passwords, the public URL,
 build limits, compression level and session lifetime. Blank password fields keep the previous

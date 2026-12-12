@@ -17,7 +17,7 @@ docker compose -f compose.dev.yaml run --rm web mypy --cache-dir=/tmp/mypy
 docker compose -f compose.dev.yaml down
 ```
 
-Open http://127.0.0.1:8790 and use the temporary password from the startup logs to set your
+Open http://127.0.0.1:8790 and use `docker compose -f compose.dev.yaml exec -u app web cat /data/private/setup-code` to set your
 login. Set `DEV_PORT` in `.env` to change the host port. Keep development on localhost.
 
 The development image includes zsign. Before you add credentials, **Apps** lets you inspect

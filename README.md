@@ -40,10 +40,11 @@ Curious what’s inside an IPA? Run this from the repository root with Docker Co
 
 ```sh
 git submodule update --init
-docker compose -f compose.dev.yaml up --build
+docker compose -f compose.dev.yaml up --build -d --wait
+docker compose -f compose.dev.yaml exec -u app web cat /data/private/setup-code
 ```
 
-Open [localhost:8790](http://127.0.0.1:8790) and use the temporary password from the startup logs
+Open [localhost:8790](http://127.0.0.1:8790) and use the one-time setup code
 to create your login. Choose **Apps** to inspect an IPA without an Apple account. Add credentials
 in **Settings** to enable signing in the same container.
 
@@ -74,12 +75,13 @@ openssl pkcs12 -export -legacy -inkey key.pem -in cert.pem -out distribution.p12
 Save [compose.yaml](compose.yaml) in a directory and point your HTTPS reverse proxy at port 8000.
 
 ```sh
-docker compose up -d
-docker compose logs sideload-signer
+docker compose up -d --wait
+docker compose exec -u app sideload-signer cat /data/private/setup-code
 ```
 
-Open your HTTPS URL and log in with the temporary password from the latest startup.
-In **Settings**, choose a new login password, set the public HTTPS URL, upload the
+On Dockge, run `start cat /data/private/setup-code` in the container console.
+Open your HTTPS URL and enter the code to create your login password.
+In **Settings**, set the public HTTPS URL, upload the
 `.p12` and enter its password, then upload the `.p8` and enter both IDs. Save and check
 **Status** before you [sign your first app](#your-first-install).
 

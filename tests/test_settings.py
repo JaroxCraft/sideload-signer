@@ -21,12 +21,16 @@ def test_setup_and_rotation(tmp_path, caplog):
     services = Services.build(Settings.from_env(env))
     with caplog.at_level(logging.WARNING):
         client = TestClient(create_app(services), base_url="https://sign.test")
-    temporary = next(m.split()[-1] for m in caplog.messages if "Temporary setup password" in m)
+    setup_file = services.settings.private_dir / "setup-code"
+    temporary = setup_file.read_text().strip()
+    assert temporary and temporary not in caplog.text
+    assert setup_file.stat().st_mode & 0o077 == 0
     assert "Set up your login" in client.get("/").text
     assert temporary not in client.get("/login").text
     assert save(client).status_code == 401
     response = client.post("/login", data={"password": temporary, "new_password": "permanent123"})
     assert response.url.path == "/settings"
+    assert not setup_file.exists()
     assert "Configure signing" in client.get("/").text
     assert "Configure signing" in client.get("/status").text
     assert client.post("/api/settings").status_code == 403
@@ -81,3 +85,14 @@ def test_env_overrides_and_partial_setup(tmp_path):
     assert save(client, ASC_ISSUER_ID="issuer").is_success
     assert Settings.from_env(env).asc_issuer_id == "issuer"
     assert "external password" not in (services.settings.private_dir / "settings.json").read_text()
+
+
+def test_setup_code_rotates_on_restart_and_disappears_with_env_password(tmp_path):
+    env = {"DATA_DIR": str(tmp_path)}
+    code = tmp_path / "private" / "setup-code"
+    create_app(Services.build(Settings.from_env(env)))
+    first = code.read_text()
+    create_app(Services.build(Settings.from_env(env)))
+    assert code.read_text() != first
+    create_app(Services.build(Settings.from_env(env | {"APP_PASSWORD": "env-password"})))
+    assert not code.exists()

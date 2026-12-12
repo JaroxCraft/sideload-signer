@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import logging
 import secrets
+import tempfile
 import time
+from pathlib import Path
 
 from fastapi import HTTPException, Request, Response
 
@@ -30,9 +31,15 @@ class Auth:
         self._password = settings.app_password
         self._hash = "" if self._password else settings.password_hash
         self.setup = not (self._password or self._hash)
+        setup_file = settings.private_dir / "setup-code"
         if self.setup:
             self._password = secrets.token_urlsafe(18)
-            logging.getLogger(__name__).warning("Temporary setup password: %s", self._password)
+            settings.private_dir.mkdir(mode=0o700, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=settings.private_dir, delete=False) as file:
+                file.write(self._password.encode() + b"\n")
+            Path(file.name).replace(setup_file)
+        else:
+            setup_file.unlink(missing_ok=True)
         secret = self._password or self._hash
         self._key = hashlib.sha256(b"sideload-signer/session/" + secret.encode()).digest()
         self.secure = settings.cookie_secure

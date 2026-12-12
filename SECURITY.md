@@ -12,7 +12,7 @@ that identity and create App IDs and profiles in the account. Therefore:
 
 * Run it on a private network or behind a VPN / access proxy. It is not designed
   for public exposure.
-* Protect container logs during setup and use HTTPS for login and credential uploads.
+* Keep the one-time setup code private and use HTTPS for login and credential uploads.
   Restrict access to the `./data/` folder and backups. The service stores the signing
   credentials and certificate password in `/data/private`. Mount optional external
   secrets read-only for the container user (uid 1000).

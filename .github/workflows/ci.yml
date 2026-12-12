@@ -52,6 +52,7 @@ jobs:
           docker compose config -q
           docker compose -f compose.dev.yaml up --build --wait --wait-timeout 90
           docker compose -f compose.dev.yaml exec -T web zsign -v
+          docker compose -f compose.dev.yaml exec -T -u app web test -r /data/private/setup-code
           curl -fsS http://127.0.0.1:8790/login | grep 'Set up your login'
           sed -i 's/Set up your login/live-update/' src/sideload_signer/web/templates/login.html
           curl -fsS http://127.0.0.1:8790/login | grep 'live-update'
@@ -64,7 +65,7 @@ jobs:
             after=$(curl -fsS --max-time 2 http://127.0.0.1:8790/__dev/revision || true)
             if [[ -n "$after" && "$before" != "$after" ]]; then exit 0; fi
           done
-          docker compose -f compose.dev.yaml logs web | grep -v "Temporary setup password"
+          docker compose -f compose.dev.yaml logs web
           exit 1
       - if: always()
         run: docker compose -f compose.dev.yaml down
