@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="174" height="32" viewBox="0 0 174 32">
+  <title>Push notifications</title>
+  <rect width="174" height="32" rx="8" fill="#087468"/>
+  <path d="M4 16h15l-2-4V9a5.5 5.5 0 0 0-11 0v3Zm6 3q1.5 2 3 0M2 7l2-4m17 4-2-4" transform="translate(9 5)" stroke="white" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="38" y="21" fill="white" font-family="Arial, sans-serif" font-size="14" font-weight="bold">Push notifications</text>
+</svg>

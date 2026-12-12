@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="162" height="32" viewBox="0 0 162 32">
+  <title>Docker Compose</title>
+  <rect width="162" height="32" rx="8" fill="#185ac3"/>
+  <path d="M2 11h16q0 8-9 8-5 0-7-8Zm3-3h1m3 0h1m3 0h1M9 5h1m3 0h1m-1-3h1m4 9 3-3" transform="translate(9 5)" stroke="white" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="38" y="21" fill="white" font-family="Arial, sans-serif" font-size="14" font-weight="bold">Docker Compose</text>
+</svg>

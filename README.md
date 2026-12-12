@@ -1,24 +1,48 @@
 # ![Sideload Signer — Self-hosted iOS app signing](docs/images/banner.svg)
 
-Sign an IPA in your browser with your own Apple Developer account, then install it on your
-iPhone over Wi-Fi or mobile data. No Mac, cable, or weekly refresh required.
+<p align="center">
+  <a href="#quick-start"><img src="docs/images/docker.svg" alt="Docker Compose"></a>
+  <a href="#your-first-install"><img src="docs/images/install.svg" alt="iOS over the air"></a>
+  <a href="docs/signing.md#why-bundle-ids-matter-for-push-notifications"><img src="docs/images/push.svg" alt="Push notifications"></a>
+  <a href="https://github.com/zhlynn/zsign"><img src="docs/images/zsign.svg" alt="Signed by zsign"></a>
+</p>
 
-[Quick start](#quick-start) · [Configuration](#configuration) · [Advanced options](docs/advanced-options.md) · [Troubleshooting](docs/troubleshooting.md)
+<p align="center">
+  <strong>Drop in an IPA. Scan the QR code. Tap Install.</strong><br>
+  Sign iOS apps on your own server with your Apple Developer account.<br>
+  No Mac, no cable, no weekly refresh.
+</p>
 
-## From IPA to iPhone
+<p align="center">
+  <a href="#try-it-locally">Try it locally</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/configuration.md">Configuration</a> ·
+  <a href="docs/troubleshooting.md">Troubleshooting</a>
+</p>
 
-1. **Upload** an IPA to inspect the app and its extensions. Nothing changes until you confirm.
-2. **Sign** with **Notifications** selected to keep the original bundle ID and use production push.
-   Each supported extension gets its own App ID and provisioning profile.
-3. **Install** from the link on your iPhone, or scan the QR code on your computer.
-   Tap **Install** again when iOS asks you to confirm.
+## Your first install
 
-The library keeps previous builds, install links, and expiry dates. Each job includes live progress,
-a verification report, and downloadable logs.
+1. **Pick an IPA.** Drop it into your browser to see the app and its extensions. Take a look around before you sign.
+2. **Make it yours.** Give it a new name or [swap the icon](docs/advanced-options.md). Keep **Notifications** selected for production push, then tap **Sign app**.
+3. **Grab your iPhone.** Scan the QR code, tap **Install**, and confirm. Already on your phone? Just open the install link.
 
-See [Advanced options](docs/advanced-options.md) to change the app icon, manage extensions, or add tweaks.
+> [!TIP]
+> **Miss the old version?** Open the library and pick a previous build. Each one has its own install link and expiry date.
+
+## Try it locally
+
+Curious what’s inside an IPA? Run this from the repository root with Docker Compose v2 and Linux containers.
+
+```sh
+docker compose up --build
+```
+
+Open [localhost:8790](http://127.0.0.1:8790) and sign in with `local-preview`.
+You can inspect a real IPA and explore its settings without an Apple account. Signing is disabled in preview mode.
 
 ## Quick start
+
+Ready to sign apps for your phone? Use the deployment file below.
 
 You'll need Docker Compose, a **paid Apple Developer account**, an Apple Distribution certificate
 with its private key, a registered iPhone, and a hostname with **trusted HTTPS**.
@@ -57,44 +81,17 @@ from the directory containing the file.
 docker compose -f compose.example.yaml up -d
 ```
 
-Open your HTTPS URL, sign in with the web UI password, and choose an IPA.
+Open your HTTPS URL, sign in with the web UI password, and [sign your first app](#your-first-install).
 
-## Configuration
+## Dig deeper
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `PUBLIC_URL` | – | HTTPS base URL the iPhone uses |
-| `CERT_P12` | – | Path to the Apple Distribution certificate (`.p12`) |
-| `CERT_P12_PASSWORD` / `_FILE` | – | Its password |
-| `ASC_KEY_ID`, `ASC_ISSUER_ID` | – | App Store Connect API key ID and issuer ID |
-| `ASC_KEY_FILE` | – | Path to the API key (`AuthKey_XXXX.p8`) |
-| `APP_PASSWORD` / `_FILE` | – | Password for the web UI (min. 8 characters) |
-| `DATA_DIR` | `/data` | Signed apps, jobs, profile cache, work folders |
-| `KEEP_BUILDS` | `-1` | Signed builds kept per app; `-1` keeps all (only the newest also keeps its source IPA) |
-| `MAX_UPLOAD_MB` | `4096` | Upload size limit |
-| `ZIP_LEVEL` | `6` | Default compression of signed IPAs (0–9) |
-| `LOG_LEVEL` | `INFO` | `DEBUG` logs every zsign line and API call |
-| `LOG_FORMAT` | `text` | `json` for one JSON object per line |
-| `COOKIE_SECURE` | `1` | Set to `0` only for local testing over plain HTTP |
-| `SESSION_DAYS` | `30` | Login lifetime |
-
-The example deployment uses `latest` for stable releases. Set `SIGNER_VERSION` to a published
-version to pin it, or use `edge` to follow `main`.
-
-## Documentation
-
-- [How signing works](docs/signing.md) – provisioning, verification, push notifications, and app groups
-- [Architecture](docs/architecture.md) – modules, data flow, persistence
-- [Advanced options](docs/advanced-options.md) – what every option does and when to use it
-- [Troubleshooting](docs/troubleshooting.md) – common errors and their causes
-- [Contributing](CONTRIBUTING.md) – development setup, tests, conventions
-
-## Development
-
-With Docker Compose v2 and Linux containers, run `docker compose up --build` from the repository
-root. Open http://127.0.0.1:8790 and use `local-preview`. No host Python, zsign or Apple account
-is required. Upload a real IPA and inspect its settings. Signing is disabled. Source edits reload
-automatically. See [Contributing](CONTRIBUTING.md) for tests and opt-in signing.
+| I want to… | Where to go |
+| --- | --- |
+| Set upload limits or keep fewer builds | [Configuration](docs/configuration.md) |
+| Change an icon or remove an extension | [Advanced options](docs/advanced-options.md) |
+| Understand push notifications and app groups | [How signing works](docs/signing.md) |
+| Figure out why a build failed | [Troubleshooting](docs/troubleshooting.md) |
+| Explore the code or run tests | [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) |
 
 ## Credits
 
