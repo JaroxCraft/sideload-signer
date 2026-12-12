@@ -8,10 +8,10 @@
   const $ = (id) => document.getElementById(id);
   const DONE_STATES = ["done", "failed", "cancelled"];
 
-  // Plain-language labels for the job state badge.
+  // Plain-language job states (same wording as STATE_LABELS in web/app.py).
   const STATE_LABEL = {
     queued: "Waiting",
-    running: "Working …",
+    running: "Working",
     review: "Waiting for you",
     done: "Ready to install",
     failed: "Didn't work",
@@ -73,7 +73,7 @@
       );
     }
     const state = $("job-state");
-    state.className = "badge " + job.state;
+    state.className = "state " + job.state;
     state.textContent =
       job.state === "queued" && job.queue_position > 1
         ? `Waiting (${job.queue_position - 1} ahead)`
@@ -89,7 +89,8 @@
     $("progress-card").hidden = job.state === "review" || reading;
     if (job.state === "review" && !optionsBuilt) buildOptions();
 
-    $("job-bar").style.width = (job.progress * 100).toFixed(1) + "%";
+    $("job-bar").style.setProperty("--p", job.progress);
+    $("job-bar").parentElement.hidden = DONE_STATES.includes(job.state);
     const running = job.stages.find((s) => s.state === "running");
     $("job-stage-label").textContent = running
       ? `${running.label}${running.detail ? " – " + running.detail : ""}`
@@ -120,11 +121,11 @@
         }
         if (s.state === "running" && s.progress != null)
           detail += ` (${Math.round(s.progress * 100)}%)`;
-        const mark = { done: "✓", failed: "✕" }[s.state] || "";
+        const mark = { done: "i i-check", failed: "i i-x" }[s.state];
         return el(
           "li",
           { class: "stage " + s.state },
-          el("span", { class: "mark", text: mark }),
+          el("span", { class: "mark" }, mark ? icon(mark) : null),
           el(
             "span",
             {},
@@ -151,62 +152,85 @@
     );
   }
 
+  // The signed app as a receipt: icon, install action, QR code and the stamp (see _macros.html).
   function renderResult() {
     const box = $("result");
     const build = job.build;
     box.hidden = !(job.state === "done" && build);
+    // The receipt repeats icon, name and state, so it replaces the page head once it is there.
+    $("job-head").hidden = !box.hidden;
     if (box.hidden) return;
+    const iconNode = build.icon_url
+      ? el("img", { class: "icon big", src: build.icon_url, alt: "" })
+      : el("div", {
+          class: "icon big placeholder",
+          text: build.name.slice(0, 1),
+        });
     box.replaceChildren(
       el(
         "div",
-        { class: "grow stack" },
+        { class: "receipt-main" },
+        iconNode,
         el(
           "div",
-          {},
-          el("strong", { class: "big-text", text: `${build.name} is ready` }),
-          el("div", {
-            class: "muted small",
-            text: `Version ${build.version} · ${Format.bytes(build.size)} · works until ${Format.date(build.profile_expires)}`,
+          { class: "receipt-text" },
+          el("h2", { class: "receipt-title", text: `${build.name} is ready` }),
+          el("p", {
+            class: "num",
+            text: `Version ${build.version} · ${Format.bytes(build.size)}`,
           }),
+          el("p", {
+            class: "ios-only-block text-2",
+            text: "Tap Install, then go to your Home Screen and watch the app download",
+          }),
+          el("p", {
+            class: "desktop-only text-2",
+            text: "Scan the code with your iPhone's camera and tap Install there",
+          }),
+          el(
+            "div",
+            { class: "actions" },
+            el("a", {
+              class: "button primary big ios-only",
+              href: build.install_url,
+              text: "Install",
+            }),
+            el("a", {
+              class: "button",
+              href: "/builds/" + build.build_id,
+              text: "More about this app",
+            }),
+            build.has_source
+              ? el("button", {
+                  class: "button",
+                  "data-resign": build.build_id,
+                  "data-review": "1",
+                  text: "Sign again with other settings",
+                })
+              : null,
+          ),
         ),
-        el("p", {
-          class: "ios-only-block",
-          text: "Tap Install. Then go to your Home Screen and watch the app download.",
-        }),
-        el("p", {
-          class: "desktop-only",
-          text: "Scan the code with your iPhone's camera and tap Install there.",
-        }),
         el(
-          "div",
-          { class: "row gap wrap" },
-          el("a", {
-            class: "button primary big ios-only",
-            href: build.install_url,
-            text: "Install",
+          "figure",
+          { class: "qr-frame desktop-only" },
+          el("img", {
+            src: `/i/${build.token}/qr.svg`,
+            width: 136,
+            height: 136,
+            alt: "QR code for the install page",
           }),
-          el("a", {
-            class: "button",
-            href: "/builds/" + build.build_id,
-            text: "More about this app",
-          }),
-          build.has_source
-            ? el("button", {
-                class: "button",
-                "data-resign": build.build_id,
-                "data-review": "1",
-                text: "Sign again with other settings",
-              })
-            : null,
+          el("figcaption", { text: "Scan with iPhone" }),
         ),
       ),
-      el("img", {
-        class: "qr desktop-only",
-        src: `/i/${build.token}/qr.svg`,
-        width: 140,
-        height: 140,
-        alt: "QR code",
-      }),
+      el(
+        "div",
+        { class: "stamp" },
+        validity(build.profile_expires),
+        el("span", { text: `Signed ${Format.date(build.created * 1000)}` }),
+        root.dataset.team
+          ? el("span", { text: `Team ${root.dataset.team}` })
+          : null,
+      ),
     );
   }
 
@@ -214,9 +238,7 @@
     const box = $("warnings");
     box.hidden = !job.warnings.length;
     box.replaceChildren(
-      el("h2", {
-        text: `Good to know (${job.warnings.length})`,
-      }),
+      el("h2", {}, icon("i lg i-alert"), "Good to know"),
       el(
         "ul",
         {},
@@ -225,18 +247,27 @@
     );
     const err = $("error");
     err.hidden = !job.error || job.state === "done";
-    err.replaceChildren(
-      el("h2", {
-        text: job.state === "cancelled" ? "Cancelled" : "This didn't work",
+    const cancelled = job.state === "cancelled";
+    // replaceChildren() would print a null child as the text "null", so build a plain list.
+    const parts = [
+      el(
+        "h2",
+        {},
+        icon("i lg i-x"),
+        cancelled ? "Cancelled" : "This didn't work",
+      ),
+      el("p", {
+        text: cancelled ? "Nothing was signed." : job.error || "",
       }),
-      el("p", { text: job.error }),
-      job.state === "failed"
-        ? el("p", {
-            class: "muted small",
-            text: "You can try again by uploading the app once more. The technical details below show what happened.",
-          })
-        : null,
-    );
+    ];
+    if (job.state === "failed")
+      parts.push(
+        el("p", {
+          class: "muted small",
+          text: "Try again by uploading the app once more. The technical details below show what happened.",
+        }),
+      );
+    err.replaceChildren(...parts);
   }
 
   function linkify(text) {
@@ -343,7 +374,7 @@
               { class: "mono" },
               p.app_id,
               p.created_app_id
-                ? el("span", { class: "badge done", text: " new" })
+                ? el("span", { class: "tag", text: "new" })
                 : null,
             ),
             el(
@@ -351,7 +382,7 @@
               {},
               p.profile,
               p.created_profile
-                ? el("span", { class: "badge done", text: " new" })
+                ? el("span", { class: "tag", text: "new" })
                 : el("span", { class: "muted small", text: " reused" }),
             ),
             el("td", { text: Format.date(p.profile_expires) }),
@@ -382,9 +413,9 @@
               "td",
               {},
               c.ok
-                ? el("span", { class: "badge done", text: "ok" })
+                ? el("span", { class: "state ok", text: "ok" })
                 : el("span", {
-                    class: "badge failed",
+                    class: "state bad",
                     text: c.errors.join("; "),
                   }),
             ),

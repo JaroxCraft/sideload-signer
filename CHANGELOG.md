@@ -8,10 +8,18 @@ All notable changes are documented here. The format follows
 
 ### Changed
 - Every upload now stops at a settings screen before anything is signed. The screen uses plain
-  language (app name, "Notifications" vs "Lock screen player"); everything
-  else is under *Advanced settings*. App extensions are described by what they do ("Widgets on the
-  Home and Lock Screen"). Technical tables and the log are collapsed under *Technical details*.
+  language (app name, "Notifications" vs "Lock screen player"); everything else is under *Advanced
+  settings*. App extensions are described by what they do ("Widgets on the Home and Lock Screen").
+  Technical tables and the log are collapsed under *Technical details*.
 - Friendlier stage and state names ("Get permission from Apple", "Waiting for you", "Ready to install").
+- New look for the whole web interface, worked through with the
+  [unslop](https://github.com/heydamir/unslop) passes: graphite surfaces with one ink-blue accent,
+  a 4px spacing grid, one line-icon set, quiet state labels instead of coloured pills, and a seal
+  next to every "valid until" date. A finished app is shown as a receipt with the install button,
+  QR code and validity at the top of the job and app pages; the public install page uses the same
+  layout with simple steps.
+- The dashboard lists signed apps as rows with their validity, and the status pills became one
+  quiet status line.
 
 ### Added
 - Name, version and app icon appear on the job page (and in job lists) right after the upload, read
@@ -25,6 +33,8 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 - Job files with fields from other versions no longer fail to load.
+- A cancelled job no longer shows the text "null" under the error.
+- Stage details use proper plurals ("1 profile", "2 bundles") instead of "profile(s)".
 
 ## [2.1.0] - 2026-12-11
 

@@ -105,7 +105,7 @@ def test_wrong_password_is_rejected(tmp_path):
 def test_dashboard_and_upload(tmp_path):
     client, services = make_client(tmp_path)
     login(client)
-    assert "Drop an IPA here" in client.get("/").text
+    assert "Choose IPA" in client.get("/").text
     # Writes need the custom header (CSRF protection).
     assert client.post("/api/uploads?filename=a.ipa", content=b"PK..").status_code == 403
     r = client.post("/api/uploads?filename=a.ipa", content=b"PK" + b"\0" * 2000, headers=HEADERS)
@@ -154,3 +154,13 @@ def test_resign_reuses_kept_source(tmp_path):
     # same settings as the build, but attachments of the old job are not carried over
     assert options.display_name == "Y" and options.bundle_id_mode == "app_id" and options.inject == []
     assert client.get(f"/api/jobs/{job_id}").json()["stages"][0]["state"] == "done"
+
+
+def test_days_left():
+    from datetime import datetime, timedelta
+
+    from sideload_signer.web.app import _days_left
+
+    assert _days_left(None) is None
+    assert _days_left((datetime.now() + timedelta(days=10, hours=1)).isoformat()) == 10
+    assert _days_left((datetime.now() - timedelta(days=2)).timestamp()) < 0

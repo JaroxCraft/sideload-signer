@@ -11,7 +11,7 @@
 <body>
   {% block header %}
   <header class="topbar">
-    <a class="brand" href="/"><img src="/static/favicon.svg" alt="" width="22" height="22"><span>Sideload Signer</span></a>
+    <a class="brand" href="/"><span class="i i-seal" aria-hidden="true"></span><span>Sideload Signer</span></a>
     <nav>
       <a href="/" {% if request.url.path == "/" %}aria-current="page"{% endif %}>Apps</a>
       <a href="/jobs" {% if request.url.path.startswith("/jobs") %}aria-current="page"{% endif %}>Jobs</a>
@@ -23,7 +23,7 @@
   <main class="{% block main_class %}{% endblock %}">
     {% block content %}{% endblock %}
   </main>
-  <footer class="footer">Sideload Signer {{ version }}</footer>
+  {% block footer %}<footer class="footer">Sideload Signer {{ version }}</footer>{% endblock %}
   <script src="/static/common.js?v={{ version }}"></script>
   {% block scripts %}{% endblock %}
 </body>

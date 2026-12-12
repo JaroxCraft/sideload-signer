@@ -1,17 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Log in · Sideload Signer{% endblock %}
 {% block header %}{% endblock %}
-{% block main_class %}narrow center{% endblock %}
+{% block main_class %}center login{% endblock %}
 {% block content %}
-<div class="login">
-  <img src="/static/favicon.svg" alt="" width="56" height="56">
-  <h1>Sideload Signer</h1>
-  <form method="post" action="/login" class="card stack">
-    <input type="hidden" name="next" value="{{ next }}">
-    <label for="password">Password</label>
-    <input id="password" type="password" name="password" autocomplete="current-password" autofocus required>
-    {% if failed %}<p class="error-text">Wrong password.</p>{% endif %}
-    <button class="primary">Log in</button>
-  </form>
-</div>
+<div class="login-head"><span class="i i-seal" aria-hidden="true"></span><h1>Sideload Signer</h1></div>
+<form method="post" action="/login" class="card stack">
+  <input type="hidden" name="next" value="{{ next }}">
+  <label for="password">Password</label>
+  <input id="password" type="password" name="password" autocomplete="current-password" autofocus required>
+  {% if failed %}<p class="error-text small">Wrong password</p>{% endif %}
+  <button class="primary">Log in</button>
+</form>
 {% endblock %}

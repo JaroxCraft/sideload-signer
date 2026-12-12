@@ -1,29 +1,34 @@
 {% extends "base.html" %}
+{% from "_macros.html" import app_icon, validity, state %}
 {% block content %}
 {% set cert = status.certificate %}
-<section class="status-strip">
-  <a href="/status" class="pill {{ 'ok' if cert.ocsp == 'valid' else 'bad' }}" title="{{ cert.name }}">
-    <span class="dot"></span>Certificate {{ 'valid' if cert.ocsp == 'valid' else cert.ocsp }} · {{ cert.days_left|int }} days left
+<div class="page-head">
+  <h1>Apps</h1>
+  <a class="status-line" href="/status" title="{{ cert.name }}">
+    {% if cert.ocsp == 'valid' %}<span>Certificate {{ validity(cert.expires) }}</span>
+    {% else %}<span class="bad">Certificate {{ cert.ocsp }}</span>{% endif %}
+    {% if status.api.ok %}<span>Apple account connected</span>{% else %}<span class="bad" title="{{ status.api.error }}">Apple account not reachable</span>{% endif %}
+    <span class="num">{{ status.devices|length }} device{{ '' if status.devices|length == 1 else 's' }}</span>
+    <span class="num">{{ status.storage.free_bytes|bytes }} free</span>
   </a>
-  <a href="/status" class="pill {{ 'ok' if status.api.ok else 'bad' }}" title="{{ status.api.error }}">
-    <span class="dot"></span>Apple API {{ 'connected' if status.api.ok else 'error' }}
-  </a>
-  <a href="/status" class="pill neutral"><span class="dot"></span>{{ status.devices|length }} device{{ '' if status.devices|length == 1 else 's' }}</a>
-  <span class="pill neutral"><span class="dot"></span>{{ status.storage.library_bytes|bytes }} stored · {{ status.storage.free_bytes|bytes }} free</span>
-</section>
+</div>
 
-<section class="card upload" id="upload">
-  <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose an IPA">
-    <svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true"><path d="M12 16V4m0 0-5 5m5-5 5 5M5 20h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <p><strong>Drop an IPA here</strong> or tap to choose</p>
-    <p class="muted small">The file that ends in .ipa · up to {{ max_upload|bytes }}</p>
+<section class="card uploader" id="upload">
+  <div class="dropzone" id="dropzone">
+    <div>
+      <h2>Sign an app</h2>
+      <p>Choose the app file (it ends in .ipa, up to {{ max_upload|bytes }}). You check the settings before anything is signed</p>
+    </div>
+    <div class="uploader-actions">
+      <span class="muted small desktop-only">or drop it here</span>
+      <button class="button primary big" type="button" id="choose"><span class="i i-upload" aria-hidden="true"></span>Choose IPA</button>
+    </div>
     <input type="file" id="file" accept=".ipa,application/octet-stream" hidden>
   </div>
-  <p class="muted small upload-hint">After the upload you see the app and its settings. Nothing happens until you tap <strong>Sign app</strong>.</p>
   <div class="upload-progress" id="upload-progress" hidden>
-    <div class="row between"><strong id="upload-name"></strong><button class="link" id="upload-cancel">Cancel</button></div>
+    <div class="row between"><span class="name ellipsis" id="upload-name"></span><button class="link" id="upload-cancel">Cancel</button></div>
     <div class="bar"><span id="upload-bar"></span></div>
-    <div class="row between small muted">
+    <div class="row between small text-2 num">
       <span id="upload-bytes"></span><span id="upload-speed"></span><span id="upload-eta"></span>
     </div>
   </div>
@@ -32,60 +37,61 @@
 
 {% set active = jobs|selectattr("state", "in", ["queued", "running", "review"])|list %}
 {% if active %}
-<section>
-  <h2>In progress</h2>
-  <div class="list">
+<section class="section">
+  <div class="section-head"><h2>In progress</h2></div>
+  <div class="card list-card">
     {% for job in active %}
     <a class="list-row" href="/jobs/{{ job.id }}">
-      {% if job.has_icon %}<img class="icon small" src="/api/jobs/{{ job.id }}/icon.png" alt="" loading="lazy">{% else %}<div class="icon small placeholder">{{ (job.app.name or job.filename)[:1] }}</div>{% endif %}
+      {{ app_icon("/api/jobs/" ~ job.id ~ "/icon.png" if job.has_icon else "", job.app.name or job.filename, "small") }}
       <div class="grow">
-        <strong>{{ job.app.name or job.filename }}</strong> <span class="muted">{{ job.app.version or '' }}</span>
-        <div class="bar thin"><span style="width: {{ (job.progress * 100)|round(1) }}%"></span></div>
+        <span class="name">{{ job.app.name or job.filename }}</span> <span class="text-2 num">{{ job.app.version or '' }}</span>
+        {% if job.state != 'review' %}<div class="bar thin"><span style="--p: {{ job.progress }}"></span></div>{% endif %}
       </div>
-      <span class="badge {{ job.state }}">{{ {'queued': 'Waiting', 'running': 'Working …', 'review': 'Waiting for you'}.get(job.state, job.state) }}</span>
+      {{ state(job.state) }}
     </a>
     {% endfor %}
   </div>
 </section>
 {% endif %}
 
-<section>
-  <div class="row between"><h2>Apps</h2><span class="muted small">{{ apps|length }} app{{ '' if apps|length == 1 else 's' }}</span></div>
+<section class="section">
+  <div class="section-head"><h2>Signed apps</h2><span class="muted small num">{{ apps|length }}</span></div>
   {% if not apps %}
-  <div class="card empty">Nothing signed yet. Upload an IPA to get started.</div>
-  {% endif %}
-  <div class="apps">
+  <div class="card empty">No apps signed yet. Choose an IPA above to sign the first one</div>
+  {% else %}
+  <div class="card list-card">
     {% for build, older in apps %}
-    <article class="card app">
-      <a class="app-head" href="/builds/{{ build.build_id }}">
-        {% if build.icon_url %}<img class="icon" src="{{ build.icon_url }}" alt="" loading="lazy">{% else %}<div class="icon placeholder">{{ build.name[:1] }}</div>{% endif %}
+    <article class="app-row">
+      <a class="app-main" href="/builds/{{ build.build_id }}">
+        {{ app_icon(build.icon_url, build.name) }}
         <div class="grow">
-          <strong>{{ build.name }}</strong>
-          <div class="muted small">{{ build.version }}{% if build.build and build.build != build.version %} ({{ build.build }}){% endif %} · {{ build.size|bytes }}</div>
-          <div class="muted small mono ellipsis">{{ build.bundle_id }}</div>
+          <div class="ellipsis"><span class="name">{{ build.name }}</span> <span class="text-2 num">{{ build.version }}</span></div>
+          <div class="mono muted ellipsis">{{ build.bundle_id }}</div>
         </div>
       </a>
-      <div class="app-meta small muted">
-        <span>Signed {{ build.created|ago }}</span>
-        {% if build.profile_expires %}<span>Valid until {{ build.profile_expires|date }}</span>{% endif %}
-        {% if build.warnings %}<span class="warn-text">{{ build.warnings|length }} warning{{ '' if build.warnings|length == 1 else 's' }}</span>{% endif %}
+      <div class="app-facts">
+        {% if build.profile_expires %}{{ validity(build.profile_expires) }}{% endif %}
+        <span class="num">Signed {{ build.created|ago }} · {{ build.size|bytes }}</span>
+        {% if build.warnings %}<a class="warn-text" href="/builds/{{ build.build_id }}">{{ build.warnings|length }} thing{{ '' if build.warnings|length == 1 else 's' }} to know</a>{% endif %}
       </div>
-      <div class="row gap">
-        <a class="button primary grow ios-only" href="{{ build.install_url }}">Install</a>
-        <a class="button grow desktop-only" href="/builds/{{ build.build_id }}">Install on iPhone</a>
-        <a class="button" href="/builds/{{ build.build_id }}">Details</a>
+      <div class="actions">
+        <a class="button primary ios-only" href="{{ build.install_url }}">Install</a>
+        <a class="button desktop-only" href="/builds/{{ build.build_id }}"><span class="i i-phone" aria-hidden="true"></span>Install on iPhone</a>
       </div>
       {% if older %}
-      <details class="older small">
-        <summary>{{ older|length }} older version{{ '' if older|length == 1 else 's' }}</summary>
-        {% for b in older %}
-        <div class="row between"><a href="/builds/{{ b.build_id }}">{{ b.version }} · {{ b.created|ago }}</a><a class="ios-only" href="{{ b.install_url }}">Install</a></div>
-        {% endfor %}
+      <details class="older">
+        <summary><span class="i i-chevron" aria-hidden="true"></span>{{ older|length }} older version{{ '' if older|length == 1 else 's' }}</summary>
+        <div class="older-list">
+          {% for b in older %}
+          <div class="row"><a class="num" href="/builds/{{ b.build_id }}">{{ b.version }}</a><span class="muted num">signed {{ b.created|ago }}</span><a class="ios-only" href="{{ b.install_url }}">Install</a></div>
+          {% endfor %}
+        </div>
       </details>
       {% endif %}
     </article>
     {% endfor %}
   </div>
+  {% endif %}
 </section>
 {% endblock %}
 {% block scripts %}<script src="/static/upload.js?v={{ version }}"></script>{% endblock %}

@@ -15,13 +15,8 @@
   const cancel = document.getElementById("upload-cancel");
   let xhr = null;
 
+  // The whole card is a drop target and clickable; the button inside gives keyboard access.
   zone.addEventListener("click", () => xhr || input.click());
-  zone.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      input.click();
-    }
-  });
   zone.addEventListener("dragover", (e) => {
     e.preventDefault();
     zone.classList.add("drag");
@@ -68,17 +63,17 @@
         lastTime = now;
       }
       const pct = (e.loaded / e.total) * 100;
-      bar.style.width = pct.toFixed(1) + "%";
+      bar.style.setProperty("--p", e.loaded / e.total);
       bytesEl.textContent = `${Format.bytes(e.loaded)} of ${Format.bytes(e.total)} (${pct.toFixed(0)}%)`;
       speedEl.textContent = speed ? Format.bytes(speed) + "/s" : "";
       etaEl.textContent =
         speed && e.loaded < e.total
           ? Format.duration((e.total - e.loaded) / speed) + " left"
-          : "Processing…";
+          : "Processing";
     };
     xhr.onload = () => {
       const avg = file.size / ((performance.now() - startTime) / 1000);
-      speedEl.textContent = "avg. " + Format.bytes(avg) + "/s";
+      speedEl.textContent = "average " + Format.bytes(avg) + "/s";
       if (xhr.status === 200) {
         const data = JSON.parse(xhr.responseText);
         location.href = data.url;
