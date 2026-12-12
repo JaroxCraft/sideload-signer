@@ -60,9 +60,12 @@ after checking data compatibility. Publishing an image does not restart a deploy
 
 ```sh
 git clone --recurse-submodules https://github.com/JaroxCraft/sideload-signer && cd sideload-signer
-python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+uv sync   # creates .venv from uv.lock, dev tools included
 .venv/bin/pytest
 ```
+
+Dependencies are locked in `uv.lock`. After changing them in `pyproject.toml`, run `uv lock` and
+commit both files; CI fails when the lockfile is out of date.
 
 The unit tests need neither zsign nor an Apple account: they build synthetic Mach-O files, profiles
 and IPAs (`tests/builders.py`). For an end-to-end run you need a zsign build of `zsign/upstream` with the

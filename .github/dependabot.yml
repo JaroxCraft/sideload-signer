@@ -2,7 +2,7 @@
 # chore(deps) for tooling and CI (no release), fix(deps) for what ships in the image (patch release).
 version: 2
 updates:
-  - package-ecosystem: pip
+  - package-ecosystem: uv
     directory: /
     schedule:
       interval: weekly
@@ -25,7 +25,8 @@ updates:
       base-images:
         patterns: ["*"]
     ignore:
-      # The Python minor version is kept in step with the CI workflows by hand.
+      # Images are pinned by digest, so routine updates arrive as digest bumps. The Python minor
+      # version is kept in step with the CI workflows by hand.
       - dependency-name: python
         update-types: ["version-update:semver-minor"]
 
