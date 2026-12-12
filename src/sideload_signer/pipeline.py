@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import queue
 import shutil
+import tempfile
 import threading
 import time
 from collections import Counter
@@ -79,13 +80,8 @@ class JobContext:
 
     work: Path
     upload: Path
-    app: AppInfo | None = None
     options: SigningOptions = field(default_factory=SigningOptions)
     cancel: threading.Event = field(default_factory=threading.Event)
-
-    @property
-    def root(self) -> Path:
-        return self.work / "root"
 
     @property
     def attachments(self) -> Path:
@@ -196,14 +192,15 @@ class Runner:
         job.state = JobState.RUNNING
         self.store.save(job, force=True)
         try:
-            if ctx.app is None:
-                self._inspect(job, ctx)
+            # Thousands of small files are expensive on Docker Desktop bind mounts.
+            with tempfile.TemporaryDirectory(prefix="sideload-") as scratch:
+                app = self._inspect(job, ctx, Path(scratch) / "root")
                 if job.review_requested:
                     job.state = JobState.REVIEW
                     self.store.write(job, "info", "Waiting for your options.")
                     self.store.save(job, force=True)
                     return
-            self._sign(job, ctx)
+                self._sign(job, ctx, app)
         except JobCancelled:
             self._finish(job, JobState.CANCELLED, "Cancelled.")
         except (JobFailed, IpaError, OptionsError, TweakError) as exc:
@@ -236,12 +233,12 @@ class Runner:
 
     # --- phases ----------------------------------------------------------------------------
 
-    def _inspect(self, job: Job, ctx: JobContext) -> None:
+    def _inspect(self, job: Job, ctx: JobContext, root: Path) -> AppInfo:
         store = self.store
         store.start_stage(job, "extract")
-        if ctx.root.exists():
-            shutil.rmtree(ctx.root)
-        ctx.root.mkdir(parents=True)
+        if root.exists():
+            shutil.rmtree(root)
+        root.mkdir(parents=True)
         last = [0.0]
 
         def progress(done: int, total: int) -> None:
@@ -251,18 +248,18 @@ class Runner:
                 self._check_cancel(ctx)
 
         started = time.monotonic()
-        extract_ipa(ctx.upload, ctx.root, progress)
-        unpacked = sum(p.stat().st_size for p in ctx.root.rglob("*") if p.is_file())
+        unpacked = extract_ipa(ctx.upload, root, progress, review_only=job.review_requested)
+        self._check_cancel(ctx)
         store.finish_stage(job, "extract", f"{unpacked / 1e6:.0f} MB in {time.monotonic() - started:.1f} s")
 
         store.start_stage(job, "inspect")
-        app = inspect_app(ctx.root)
+        app = inspect_app(root)
         main = app.main
         if main.encrypted:
             raise JobFailed("The app is still FairPlay-encrypted (downloaded from the App Store). Use a decrypted IPA.")
-        ctx.app = app
         job.app = app.to_dict()
-        job.has_icon = extract_icon(app.app_path, self.store.icon_path(job.id))
+        if not job.has_icon:
+            job.has_icon = extract_icon(app.app_path, self.store.icon_path(job.id))
         kinds = Counter(str(b.kind) for b in app.nested)
         store.write(
             job,
@@ -281,20 +278,16 @@ class Runner:
         summary = ", ".join(f"{n} {k.replace('_', ' ')}{'s' if n != 1 else ''}" for k, n in kinds.items())
         summary = summary or "no extensions"
         store.finish_stage(job, "inspect", summary)
+        return app
 
-    def _sign(self, job: Job, ctx: JobContext) -> None:
-        if ctx.app is None:
-            raise JobFailed("The app was not inspected yet.")
-        store, app, options = self.store, ctx.app, ctx.options
+    def _sign(self, job: Job, ctx: JobContext, app: AppInfo) -> None:
+        store, options = self.store, ctx.options
         excluded: set[str] = set()
         for attempt in range(1, MAX_SIGN_ATTEMPTS + 1):
             if attempt > 1:
                 # Start over from the upload so no half-signed state leaks into the retry.
                 store.write(job, "info", f"Retrying without: {', '.join(sorted(excluded))}")
-                self._inspect(job, ctx)
-                app = ctx.app
-                if app is None:
-                    raise JobFailed("The app could not be inspected again.")
+                app = self._inspect(job, ctx, app.root)
             attempt_options = SigningOptions.from_dict(options.to_dict())
             attempt_options.remove_extensions = sorted(set(options.remove_extensions) | excluded)
             failed = self._sign_attempt(job, ctx, app, attempt_options)
@@ -399,7 +392,7 @@ class Runner:
                 store.write(job, "warning", line.lstrip("> "))
 
         request = SignRequest(
-            root=ctx.root,
+            root=app.root,
             output=output,
             p12=self.settings.cert_p12,
             password=self.settings.cert_password,

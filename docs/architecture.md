@@ -38,8 +38,9 @@ src/sideload_signer/
 
 1. `POST /api/uploads` streams the request body to `DATA_DIR/work/<job>/upload.ipa`, records
    upload speed, creates a `Job` and hands it to the `Runner`.
-2. The `Runner` processes one job at a time. `_inspect` unpacks and inspects. If the user asked to
-   customise, the job stops in state `review` until `POST /api/jobs/<id>/options` arrives.
+2. The `Runner` processes one job at a time. Review reads the icon, bundle plists and executables.
+   The original IPA stays in the data folder while the user chooses options. Signing unpacks the
+   full IPA into a temporary directory on the worker and removes it after the attempt.
 3. `_sign_attempt` runs prepare → provision → sign → verify → publish. Extensions that cannot be
    provisioned or fail verification are removed and the whole attempt restarts from the upload
    (at most three attempts). Problems with the app itself are fatal.

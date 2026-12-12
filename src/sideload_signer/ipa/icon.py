@@ -178,7 +178,7 @@ def peek_ipa(ipa: Path, icon_target: Path) -> tuple[dict, bool]:
     try:
         with zipfile.ZipFile(ipa) as archive:
             names = archive.namelist()
-            plist_name = next((n for n in names if re.fullmatch(r"Payload/[^/]+\.app/Info\.plist", n)), None)
+            plist_name = next((n for n in names if re.fullmatch(r"(?:Payload/)?[^/]+\.app/Info\.plist", n)), None)
             if plist_name is None:
                 return {}, False
             info = plistlib.loads(archive.read(plist_name))
