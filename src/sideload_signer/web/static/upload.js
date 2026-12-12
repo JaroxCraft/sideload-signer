@@ -15,13 +15,30 @@
   const cancel = document.getElementById("upload-cancel");
   let xhr = null;
 
+  // Re-signing can produce several builds with identical version numbers on the same day.
+  const signedAt = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  document.querySelectorAll("[data-signed]").forEach((stamp) => {
+    stamp.textContent = signedAt.format(Number(stamp.dataset.signed) * 1000);
+  });
+
   // The whole card is a drop target and clickable; the button inside gives keyboard access.
-  zone.addEventListener("click", () => xhr || input.click());
+  zone.addEventListener("click", (event) => {
+    if (!xhr && event.target !== input) input.click();
+  });
   zone.addEventListener("dragover", (e) => {
     e.preventDefault();
     zone.classList.add("drag");
   });
-  zone.addEventListener("dragleave", () => zone.classList.remove("drag"));
+  zone.addEventListener("dragleave", (event) => {
+    if (!zone.contains(event.relatedTarget)) zone.classList.remove("drag");
+  });
   zone.addEventListener("drop", (e) => {
     e.preventDefault();
     zone.classList.remove("drag");

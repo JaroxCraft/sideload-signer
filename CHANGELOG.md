@@ -7,6 +7,8 @@ All notable changes are documented here. The format follows
 ## [2.2.0] - 2026-12-11
 
 ### Changed
+- The dashboard highlights the IPA drop target and shows the three most recent earlier builds
+  with local signing times, sizes and direct links. Navigation sits beside the brand.
 - Every upload now stops at a settings screen before anything is signed. The screen uses plain
   language (app name, "Notifications" vs "Lock screen player"); everything else is under *Advanced
   settings*. App extensions are described by what they do ("Widgets on the Home and Lock Screen").

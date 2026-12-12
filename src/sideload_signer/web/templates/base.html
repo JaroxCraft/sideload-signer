@@ -11,13 +11,13 @@
 <body>
   {% block header %}
   <header class="topbar">
-    <a class="brand" href="/"><span class="i i-seal" aria-hidden="true"></span><span>Sideload Signer</span></a>
-    <nav>
-      <a href="/" {% if request.url.path == "/" %}aria-current="page"{% endif %}>Apps</a>
+    <a class="brand" aria-label="Sideload Signer" href="/"><span class="i i-seal" aria-hidden="true"></span><span>Sideload Signer</span></a>
+    <nav aria-label="Main">
+      <a href="/" {% if request.url.path == "/" or request.url.path.startswith("/builds/") %}aria-current="page"{% endif %}>Apps</a>
       <a href="/jobs" {% if request.url.path.startswith("/jobs") %}aria-current="page"{% endif %}>Jobs</a>
       <a href="/status" {% if request.url.path == "/status" %}aria-current="page"{% endif %}>Status</a>
-      <form method="post" action="/logout"><button class="link">Log out</button></form>
     </nav>
+    <form method="post" action="/logout"><button class="link">Log out</button></form>
   </header>
   {% endblock %}
   <main class="{% block main_class %}{% endblock %}">
