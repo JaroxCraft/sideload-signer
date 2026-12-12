@@ -1,7 +1,7 @@
 # ![Sideload Signer — Self-hosted iOS app signing](docs/images/banner.svg)
 
 <p align="center">
-  <a href="https://github.com/JaroxCraft/sideload-signer/releases/latest"><img src="https://img.shields.io/github/v/release/JaroxCraft/sideload-signer?label=release&amp;logo=github&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white&amp;color=3054AA" alt="Latest release"></a>
+  <a href="https://github.com/JaroxCraft/sideload-signer/releases/latest"><img src="https://img.shields.io/github/v/release/JaroxCraft/sideload-signer?label=release&amp;logo=github&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white&amp;color=7846CE" alt="Latest release"></a>
   <a href="https://github.com/JaroxCraft/sideload-signer/actions/workflows/docker.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/JaroxCraft/sideload-signer/docker.yml?branch=main&amp;label=build&amp;logo=githubactions&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white" alt="Build status on main"></a>
   <a href="https://github.com/JaroxCraft/sideload-signer/commits/main/"><img src="https://img.shields.io/github/last-commit/JaroxCraft/sideload-signer/main?logo=git&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white&amp;color=3054AA" alt="Last commit on main"></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FJaroxCraft%2Fsideload-signer%2Fmain%2Fpyproject.toml&amp;query=%24.project%5B%27requires-python%27%5D&amp;label=Python&amp;logo=python&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white&amp;color=3054AA" alt="Required Python version"></a>
