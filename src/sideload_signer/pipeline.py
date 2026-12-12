@@ -96,7 +96,7 @@ class Runner:
         settings: Settings,
         store: JobStore,
         library: Library,
-        provisioner: Provisioner,
+        provisioner: Provisioner | None,
         zsign: ZSign,
     ):
         self.settings = settings
@@ -303,6 +303,8 @@ class Runner:
 
         # Prepare --------------------------------------------------------------------------
         store.start_stage(job, "prepare")
+        if self.provisioner is None or not self.settings.cert_p12:
+            raise JobFailed("Configure signing in Settings first.")
         report = prepare(app, options, self.provisioner.team_id)
         job.changes = report.notes
         for note in report.notes:

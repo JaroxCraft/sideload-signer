@@ -6,9 +6,9 @@ to a patched `zsign` for the actual code signing.
 ```
 src/sideload_signer/
 ├── __main__.py          entry point, starts uvicorn with the app factory
-├── config.py            Settings from environment variables (+ *_FILE secrets)
+├── config.py            Persistent settings and environment overrides
 ├── log.py               text / JSON log formatters
-├── services.py          builds every long-lived object once; cached status
+├── services.py          signing configuration, shared worker and cached status
 ├── jobs.py              Job model (stages, log, results) + JSON persistence
 ├── pipeline.py          Runner (worker thread) and the signing pipeline
 ├── library.py           signed builds on disk, install tokens, pruning
