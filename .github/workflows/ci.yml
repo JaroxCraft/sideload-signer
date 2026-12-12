@@ -45,9 +45,10 @@ jobs:
           docker compose up --build --wait --wait-timeout 90
           curl -fsS http://127.0.0.1:8790/login | grep 'local-preview'
           docker compose run --rm web python -m pytest -q -p no:cacheprovider
-          echo '<!-- live-update -->' >> src/sideload_signer/web/templates/login.html
+          sed -i 's/Preview password/live-update/' src/sideload_signer/web/templates/login.html
           curl -fsS http://127.0.0.1:8790/login | grep 'live-update'
           git restore src/sideload_signer/web/templates/login.html
+          curl -fsS http://127.0.0.1:8790/login | grep 'Preview password'
           before=$(curl -fsS http://127.0.0.1:8790/__dev/revision)
           touch src/sideload_signer/web/app.py
           for attempt in {1..30}; do
@@ -59,6 +60,10 @@ jobs:
           exit 1
       - if: always()
         run: docker compose down -v
+      - name: Check opt-in signing tools without credentials
+        run: |
+          docker build --target dev-signing -t signer-dev-check .
+          docker run --rm signer-dev-check zsign -v
       - name: Build image (not pushed)
         uses: docker/build-push-action@v6
         with:
