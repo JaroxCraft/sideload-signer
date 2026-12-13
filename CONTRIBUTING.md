@@ -5,10 +5,15 @@ are just as welcome as pull requests.
 
 ## Docker development
 
-Install Docker Engine with Compose v2 or Docker Desktop using Linux containers. From the checkout:
+Install Docker Engine with Compose v2 or Docker Desktop using Linux containers.
+Run `git submodule update --init` once from the checkout. With GNU Make, run `make dev`
+to start the stack in the background and wait for it to be ready. Use `make setup-code`
+for the first login, `make logs` to follow output and `make stop` to shut it down.
+These targets require no local Python or Bun installation.
+
+You can also run Compose directly and run checks inside the development container:
 
 ```sh
-git submodule update --init
 docker compose -f compose.dev.yaml up --build
 # In another terminal:
 docker compose -f compose.dev.yaml run --rm web python -m pytest -p no:cacheprovider
@@ -89,18 +94,19 @@ Feature branch pushes without an open pull request do not start CI. Opening, reo
 updating a pull request runs one workflow and cancels outdated runs for that PR. Main and
 release tags run the checks in the image publishing workflow before pushing to GHCR.
 
-Every pull request runs:
+With GNU Make, uv and Bun installed, run the same native checks as CI from the repo root:
 
 ```sh
-ruff check src tests
-ruff format --check src tests
-mypy
-bun install --frozen-lockfile
-bun run check   # formatting and types
-bun run build   # pytest serves the built assets
-pytest
-docker build .
+make install  # install locked dependencies
+make check    # lint, check formatting and types, build assets and run pytest
 ```
+
+Run `make help` for the full list of shortcuts. Use `make test` to rebuild the browser
+assets and run pytest, or `make format` to rewrite Python and frontend sources.
+
+Pull requests split the native checks into Python and frontend jobs. The separate
+Docker job tests setup and live reload, then builds the runtime image. To build the
+image locally after initializing the submodule, run `make docker-build`.
 
 ## Conventions
 
