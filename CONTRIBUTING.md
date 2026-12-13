@@ -5,13 +5,18 @@ are just as welcome as pull requests.
 
 ## Docker development
 
-Install GNU Make and either Docker Engine with Compose v2 or Docker Desktop using Linux
-containers. Run these commands from the repository root. Docker provides Python and Bun.
+Install Git, GNU Make and either Docker Engine with Compose v2 or Docker Desktop using Linux
+containers. Docker provides Python and Bun. From the repository root, run the following
+command to initialize the pinned zsign submodule, build the stack and wait for it to be ready.
 
 ```sh
-git submodule update --init  # once per checkout
-make dev                    # build and wait for the stack to be ready
-make setup-code             # first login only
+make dev
+```
+
+For your first login, retrieve the one-time setup code from the running container.
+
+```sh
+make setup-code
 ```
 
 Open http://127.0.0.1:8790 and enter the setup code to create your login. Set `DEV_PORT`
@@ -61,7 +66,7 @@ after checking data compatibility. Publishing an image does not restart a deploy
 Install GNU Make, uv and Bun. From an existing checkout, skip the clone step.
 
 ```sh
-git clone --recurse-submodules https://github.com/JaroxCraft/sideload-signer && cd sideload-signer
+git clone https://github.com/JaroxCraft/sideload-signer && cd sideload-signer
 make install  # install locked Python and frontend dependencies
 make test     # build browser assets and run pytest
 ```
@@ -70,7 +75,8 @@ Dependencies are locked in `uv.lock`. After changing them in `pyproject.toml`, r
 commit both files; CI fails when the lockfile is out of date.
 
 The unit tests need neither zsign nor an Apple account: they build synthetic Mach-O files, profiles
-and IPAs (`tests/builders.py`). For an end-to-end run you need a zsign build of `zsign/upstream` with the
+and IPAs (`tests/builders.py`). For a native end-to-end run, fetch the pinned zsign source
+with `make submodules`. You need a zsign build of `zsign/upstream` with the
 patch from `zsign/` applied, a Distribution certificate and an App Store Connect API key:
 
 ```sh
@@ -111,7 +117,7 @@ to see the common targets.
 
 Pull requests split the native checks into Python and frontend jobs. The separate
 Docker job tests setup and live reload, then builds the runtime image. To build the
-image locally after initializing the submodule, run `make docker-build`.
+image locally, run `make docker-build`. Like `make dev`, it runs `make submodules` automatically.
 
 ## Conventions
 

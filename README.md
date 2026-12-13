@@ -36,12 +36,16 @@
 
 ## Try it locally
 
-Curious what’s inside an IPA? Install GNU Make and Docker Compose v2 with Linux containers,
-then run these commands from the repository root.
+Curious what’s inside an IPA? With Git, GNU Make and Docker Compose v2 using Linux containers,
+run this from the repository root to fetch zsign and start the local stack.
 
 ```sh
-git submodule update --init
 make dev
+```
+
+Once the stack is ready, run this command to display the one-time code for your first login.
+
+```sh
 make setup-code
 ```
 

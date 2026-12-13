@@ -2,10 +2,11 @@ COMPOSE := docker compose -f compose.dev.yaml
 PY_SOURCES := src tests devserver.py
 
 .PHONY: help install dev stop logs setup-code docker-build build test lint format typecheck check
-.PHONY: install-frontend lint-python typecheck-python check-frontend
+.PHONY: submodules install-frontend lint-python typecheck-python check-frontend
 
 help:
 	@echo Docker development
+	@echo   submodules    Initialize and update pinned Git submodules
 	@echo   dev           Build and start the development stack
 	@echo   setup-code    Show the initial login code
 	@echo   logs          Follow development logs
@@ -20,7 +21,10 @@ help:
 	@echo   typecheck     Run mypy and TypeScript
 	@echo   check         Run all native checks and tests
 
-dev:
+submodules:
+	git submodule update --init --recursive
+
+dev: submodules
 	$(COMPOSE) up --build --wait
 
 setup-code:
@@ -32,7 +36,7 @@ logs:
 stop:
 	$(COMPOSE) down
 
-docker-build:
+docker-build: submodules
 	docker build --target runtime -t sideload-signer:local .
 
 install: install-frontend
