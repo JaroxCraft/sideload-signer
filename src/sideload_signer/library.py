@@ -13,23 +13,31 @@ import secrets
 import shutil
 import threading
 import time
-from dataclasses import asdict, dataclass, field
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
 log = logging.getLogger(__name__)
-SCHEMA = 2
+SCHEMA = 2  # format version of the saved details file (meta.json)
+KEEP_ALL_BUILDS = -1
+
+
+def _new_install_token() -> str:
+    return secrets.token_urlsafe(24)
 
 
 @dataclass(slots=True)
 class Build:
+    """One signed app, ready to install: what it is, how it was signed, and its secret install token."""
+
     build_id: str
     bundle_id: str
     name: str
     version: str
-    build: str = ""
+    build: str = ""  # the app's build number (CFBundleVersion)
     created: float = field(default_factory=time.time)
-    token: str = field(default_factory=lambda: secrets.token_urlsafe(24))
+    token: str = field(default_factory=_new_install_token)
     size: int = 0
     job_id: str = ""
     source: str = ""
@@ -55,8 +63,8 @@ class Build:
     def from_dict(cls, data: dict[str, Any]) -> Build:
         if data.get("schema") != SCHEMA:
             data = _migrate_v1(data)
-        known = set(cls.__dataclass_fields__)
-        return cls(**{k: v for k, v in data.items() if k in known})
+        known_fields = {known.name for known in fields(cls)}
+        return cls(**{key: value for key, value in data.items() if key in known_fields})
 
 
 def _migrate_v1(data: dict[str, Any]) -> dict[str, Any]:
@@ -69,7 +77,7 @@ def _migrate_v1(data: dict[str, Any]) -> dict[str, Any]:
         "version": data.get("version", ""),
         "build": data.get("build", ""),
         "created": data.get("created", time.time()),
-        "token": data.get("token", secrets.token_urlsafe(24)),
+        "token": data.get("token", _new_install_token()),
         "size": data.get("size", 0),
         "source": data.get("source", ""),
         "warnings": data.get("warnings", []),
@@ -79,8 +87,10 @@ def _migrate_v1(data: dict[str, Any]) -> dict[str, Any]:
 
 
 class Library:
-    def __init__(self, root: Path, keep_per_app: int = -1):
-        """``keep_per_app`` limits the builds kept per app; -1 keeps all of them."""
+    """The folder of finished, signed apps. Old builds beyond the keep limit are deleted."""
+
+    def __init__(self, root: Path, keep_per_app: int = KEEP_ALL_BUILDS):
+        """``keep_per_app`` limits the builds kept per app; ``KEEP_ALL_BUILDS`` keeps all of them."""
         self.root = root
         self.keep_per_app = keep_per_app
         self._lock = threading.Lock()
@@ -98,6 +108,7 @@ class Library:
         return self.folder(build) / "source.ipa"
 
     def add(self, build: Build, ipa: Path, icon: Path | None, source: Path | None = None) -> Build:
+        """Put a newly signed app into the library, then delete builds beyond the keep limit."""
         folder = self.folder(build)
         folder.mkdir(parents=True, exist_ok=False)
         shutil.move(str(ipa), folder / "app.ipa")
@@ -106,51 +117,54 @@ class Library:
             shutil.copyfile(icon, folder / "icon.png")
             build.has_icon = True
         if source and source.is_file():
-            # Only the newest build of an app keeps its source, to save space.
-            for older in self.all():
-                if older.bundle_id == build.bundle_id and older.has_source:
-                    self.source_path(older).unlink(missing_ok=True)
-                    older.has_source = False
-                    self._write(older)
+            self._forget_older_sources(build.bundle_id)
             shutil.move(str(source), self.source_path(build))
             build.has_source = True
         self._write(build)
         self._prune(build.bundle_id)
         return build
 
+    def _forget_older_sources(self, bundle_id: str) -> None:
+        """Only the newest build of an app keeps its original IPA, to save space."""
+        for older in self.builds_of(bundle_id):
+            if older.has_source:
+                self.source_path(older).unlink(missing_ok=True)
+                older.has_source = False
+                self._write(older)
+
     def _write(self, build: Build) -> None:
+        """Save the build's details; write a temporary file first so a crash never leaves half a file."""
         path = self.folder(build) / "meta.json"
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(build.to_dict(), indent=1, ensure_ascii=False))
-        tmp.replace(path)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(build.to_dict(), indent=1, ensure_ascii=False))
+        temporary.replace(path)
 
     def all(self) -> list[Build]:
-        builds = []
-        for meta in self.root.glob("*/*/meta.json"):
-            try:
-                build = Build.from_dict(json.loads(meta.read_text()))
-            except (ValueError, TypeError) as exc:
-                log.warning("Skipping unreadable build %s: %s", meta.parent, exc)
-                continue
-            if not build.build_id:
-                build.build_id = meta.parent.name
-            builds.append(build)
-        return sorted(builds, key=lambda b: (b.name.lower(), -b.created))
+        """Every build, sorted by app name and then newest first."""
+        builds = _read_builds(self.root.glob("*/*/meta.json"))
+        return sorted(builds, key=lambda build: (build.name.lower(), -build.created))
+
+    def builds_of(self, bundle_id: str) -> list[Build]:
+        """All builds of one app, newest first."""
+        return _newest_first(build for build in self.all() if build.bundle_id == bundle_id)
 
     def latest_per_app(self) -> list[tuple[Build, list[Build]]]:
         """``(newest build, older builds)`` per bundle id, ordered by app name."""
-        groups: dict[str, list[Build]] = {}
+        builds_by_app: dict[str, list[Build]] = {}
         for build in self.all():
-            groups.setdefault(build.bundle_id, []).append(build)
-        out = [
-            (sorted(g, key=lambda b: -b.created)[0], sorted(g, key=lambda b: -b.created)[1:]) for g in groups.values()
-        ]
-        return sorted(out, key=lambda pair: pair[0].name.lower())
+            builds_by_app.setdefault(build.bundle_id, []).append(build)
+        apps = []
+        for builds in builds_by_app.values():
+            newest, *older = _newest_first(builds)
+            apps.append((newest, older))
+        return sorted(apps, key=lambda app: app[0].name.lower())
 
     def get(self, build_id: str) -> Build | None:
-        return next((b for b in self.all() if b.build_id == build_id), None)
+        """The build with this id, or None."""
+        return next((build for build in self.all() if build.build_id == build_id), None)
 
     def by_token(self, token: str) -> Build | None:
+        """The build that this install token belongs to, or None. Compared in constant time."""
         for build in self.all():
             if secrets.compare_digest(build.token, token):
                 return build
@@ -158,32 +172,51 @@ class Library:
 
     def delete(self, build_id: str) -> bool:
         build = self.get(build_id)
-        if build is None:
-            return False
+        return build is not None and self._remove(build)
+
+    def _remove(self, build: Build) -> bool:
+        """Delete the build's folder, and the app's folder once it is empty. Never leaves the library."""
         folder = self.folder(build).resolve()
         if self.root.resolve() not in folder.parents:
             return False
         shutil.rmtree(folder, ignore_errors=True)
-        parent = folder.parent
-        if parent.is_dir() and not any(parent.iterdir()):
-            parent.rmdir()
-        log.info("Deleted build %s", build_id)
+        app_folder = folder.parent
+        if app_folder.is_dir() and not any(app_folder.iterdir()):
+            app_folder.rmdir()
+        log.info("Deleted build %s", build.build_id)
         return True
 
     def _prune(self, bundle_id: str) -> None:
-        if self.keep_per_app < 0:
+        """Delete the oldest builds of an app beyond the keep limit."""
+        if self.keep_per_app < 0:  # KEEP_ALL_BUILDS
             return
         with self._lock:
-            builds = sorted((b for b in self.all() if b.bundle_id == bundle_id), key=lambda b: -b.created)
-            for old in builds[self.keep_per_app :]:
-                self.delete(old.build_id)
+            for old in self.builds_of(bundle_id)[self.keep_per_app :]:
+                self._remove(old)
 
     def disk_usage(self) -> int:
-        return sum(p.stat().st_size for p in self.root.rglob("app.ipa"))
+        return sum(ipa.stat().st_size for ipa in self.root.rglob("app.ipa"))
 
     @staticmethod
     def new_build_id() -> str:
+        """A fresh name for a build: the date and time plus a few random characters."""
         return time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
 
-    def to_dict(self, build: Build) -> dict[str, Any]:
-        return asdict(build)
+
+def _read_builds(meta_files: Iterable[Path]) -> list[Build]:
+    """The builds whose details files are given; unreadable ones are skipped with a warning."""
+    builds = []
+    for meta in meta_files:
+        try:
+            build = Build.from_dict(json.loads(meta.read_text()))
+        except (ValueError, TypeError) as exc:
+            log.warning("Skipping unreadable build %s: %s", meta.parent, exc)
+            continue
+        if not build.build_id:
+            build.build_id = meta.parent.name
+        builds.append(build)
+    return builds
+
+
+def _newest_first(builds: Iterable[Build]) -> list[Build]:
+    return sorted(builds, key=lambda build: -build.created)

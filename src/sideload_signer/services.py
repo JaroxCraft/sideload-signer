@@ -1,4 +1,4 @@
-"""Wiring: build every long-lived service once and hand them to the web layer."""
+"""Wiring: creates every long-lived part of the app once at start-up and hands them to the web layer."""
 
 from __future__ import annotations
 
@@ -20,11 +20,17 @@ from .pipeline import Runner
 from .signing.zsign import ZSign
 
 log = logging.getLogger(__name__)
-STATUS_TTL = 300  # seconds
+STATUS_CACHE_SECONDS = 300  # reuse the status for 5 minutes, so not every page view asks Apple
+SECONDS_PER_DAY = 86400
 
 
 @dataclass
 class Services:
+    """Every long-lived part of the app, created once at startup.
+
+    ``identity`` and ``provisioner`` are None until the signing certificate and Apple key are set up.
+    """
+
     settings: Settings
     identity: SigningIdentity | None
     provisioner: Provisioner | None
@@ -38,6 +44,7 @@ class Services:
 
     @classmethod
     def build(cls, settings: Settings) -> Services:
+        """Read the certificate and Apple key (if set up), connect everything, and clean up after a crash."""
         settings.ensure_dirs()
         try:
             identity, provisioner = signing_services(settings)
@@ -48,22 +55,21 @@ class Services:
         store = JobStore(settings.jobs_dir)
         library = Library(settings.builds_dir, settings.keep_builds)
         runner = Runner(settings, store, library, provisioner, zsign)
-        # Work folders of jobs that no longer exist (crash, restart) are garbage.
-        known = {j.id for j in store.all() if not j.state.finished}
-        for folder in settings.work_dir.iterdir():
-            if folder.name not in known:
-                shutil.rmtree(folder, ignore_errors=True)
+        _remove_leftover_work_folders(settings, store)
         return cls(settings, identity, provisioner, zsign, store, library, runner)
 
     @property
     def ready(self) -> bool:
+        """Whether signing is set up."""
         return self.provisioner is not None
 
     def configure(self, changes: dict[str, str], uploads: dict[str, bytes]) -> None:
-        """Validate a staged configuration before switching the persisted file and live runner."""
+        """Check new settings on a trial copy first; only switch the saved file and the running signer over
+        when they work."""
         with self._status_lock:
             only_password = changes.keys() == {"password_hash"} and not uploads
-            if not only_password and (self.runner.busy_job or any(not job.state.finished for job in self.store.all())):
+            jobs_still_open = self.runner.busy_job or any(not job.state.finished for job in self.store.all())
+            if not only_password and jobs_still_open:
                 raise ConfigError("Finish or cancel pending jobs before changing settings.")
             with self.settings.update(changes, uploads) as candidate:
                 if only_password:
@@ -78,21 +84,23 @@ class Services:
             self._status.clear()
 
     def status(self, refresh: bool = False) -> dict[str, Any]:
-        """Certificate, API and device status, cached because OCSP and API calls are slow."""
+        """Certificate, API and device status, cached because OCSP (Apple's online check of whether a certificate
+        is still valid) and API calls are slow."""
         with self._status_lock:
-            if refresh or not self._status or time.time() - self._status_at > STATUS_TTL:
+            if refresh or not self._status or time.time() - self._status_at > STATUS_CACHE_SECONDS:
                 self._status = self._collect_status()
                 self._status_at = time.time()
             return dict(self._status)
 
     def _collect_status(self) -> dict[str, Any]:
+        """Check the certificate, Apple's API and the free disk space, for the dashboard."""
         if not self.identity or not self.provisioner or not self.settings.cert_p12:
             return {"configured": False}
-        cert = self.zsign.check_certificate(self.settings.cert_p12, self.settings.cert_password)
+        certificate = self.zsign.check_certificate(self.settings.cert_p12, self.settings.cert_password)
         api_ok, api_error, devices = True, "", []
         try:
             devices = list(self.provisioner.device_ids().values())
-        except Exception as exc:
+        except Exception as exc:  # any failure here just means "Apple's API is not reachable"
             api_ok, api_error = False, str(exc)
         disk = shutil.disk_usage(self.settings.data_dir)
         return {
@@ -102,9 +110,9 @@ class Services:
                 "name": self.identity.common_name,
                 "team": self.identity.team_id,
                 "expires": self.identity.expires.isoformat(),
-                "days_left": (self.identity.expires.timestamp() - time.time()) // 86400,
-                "ocsp": cert.ocsp,
-                "revoked_at": cert.revoked_at,
+                "days_left": (self.identity.expires.timestamp() - time.time()) // SECONDS_PER_DAY,
+                "ocsp": certificate.ocsp,
+                "revoked_at": certificate.revoked_at,
             },
             "api": {"ok": api_ok, "error": api_error},
             "devices": devices,
@@ -114,6 +122,10 @@ class Services:
 
 
 def signing_services(settings: Settings) -> tuple[SigningIdentity | None, Provisioner | None]:
+    """The signing identity and the Apple connection, as far as the settings allow.
+
+    Either can be None while setup is incomplete; broken files raise a ConfigError that says what to fix.
+    """
     identity = None
     if settings.cert_p12 and settings.cert_p12.is_file():
         try:
@@ -129,3 +141,11 @@ def signing_services(settings: Settings) -> tuple[SigningIdentity | None, Provis
     if not identity or not settings.asc_key_id or not settings.asc_issuer_id:
         return identity, None
     return identity, Provisioner(client, identity, settings.profiles_dir)
+
+
+def _remove_leftover_work_folders(settings: Settings, store: JobStore) -> None:
+    """Work folders of jobs that are no longer running (after a crash or restart) are garbage."""
+    unfinished_jobs = {job.id for job in store.all() if not job.state.finished}
+    for folder in settings.work_dir.iterdir():
+        if folder.name not in unfinished_jobs:
+            shutil.rmtree(folder, ignore_errors=True)
