@@ -4,7 +4,7 @@
 {% block title %}{{ build.name }} {{ build.version }} · Sideload Signer{% endblock %}
 {% block content %}
 {% set more %}
-  <a class="button" href="/api/builds/{{ build.build_id }}/download"><span class="i i-download" aria-hidden="true"></span>Download IPA</a>
+  <a class="button" data-turbo="false" href="/api/builds/{{ build.build_id }}/download"><span class="i i-download" aria-hidden="true"></span>Download IPA</a>
   {% if build.has_source %}
   <button class="button" data-resign="{{ build.build_id }}"><span class="i i-refresh" aria-hidden="true"></span>Sign again</button>
   <button class="button" data-resign="{{ build.build_id }}" data-review="1">Sign again with other settings</button>

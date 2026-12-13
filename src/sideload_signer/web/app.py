@@ -12,8 +12,6 @@ import re
 import shutil
 import time
 import urllib.parse
-from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -26,13 +24,14 @@ from fastapi.templating import Jinja2Templates
 
 from .. import __version__
 from ..config import MINIMUM_PASSWORD_LENGTH, ConfigError, Settings
-from ..jobs import Job, JobState, LogEntry, StageState
+from ..jobs import Job, JobState, LogEntry
 from ..library import Build
-from ..pipeline import make_upload_callback, pluralize
+from ..pipeline import pluralize
 from ..services import Services
 from ..signing.options import ICON_SUFFIXES, TWEAK_SUFFIXES, OptionsError, SigningOptions
 from .auth import COOKIE, Auth, hash_password
 from .settings import read_settings
+from .uploads import add_upload_routes
 
 log = logging.getLogger(__name__)
 HERE = Path(__file__).parent
@@ -40,18 +39,13 @@ HERE = Path(__file__).parent
 UNSAFE_FILENAME_CHARACTERS = re.compile(r"[^A-Za-z0-9._ ()+-]+")
 LONGEST_FILENAME = 120
 RECENT_JOBS_ON_DASHBOARD = 12
-SECONDS_BETWEEN_UPLOAD_UPDATES = 1
-ZIP_FILE_START = b"PK"
 ONE_MEGABYTE = 1024 * 1024
-BYTES_PER_MEGABYTE = 1e6  # for showing speeds, a megabyte counts as one million bytes
-SHORTEST_UPLOAD_SECONDS = 0.001  # so a very fast upload never divides by zero
 SECONDS_TO_SLOW_DOWN_GUESSING = 1.5  # wait after a wrong password
 
 # HTTP status numbers used below.
 BAD_REQUEST = 400
 NOT_FOUND = 404
 CONFLICT = 409
-FILE_TOO_LARGE = 413
 SERVER_ERROR = 500
 SEE_OTHER = 303  # "go to this other page"
 NOTHING = "–"  # shown where a value is missing
@@ -126,44 +120,6 @@ def _log_line(entry: LogEntry) -> str:
     """One line of the downloadable job log."""
     moment = datetime.fromtimestamp(entry.written_at)
     return f"{moment:%Y-%m-%d %H:%M:%S} {entry.level.upper():7} {entry.stage:9} {entry.message}"
-
-
-@dataclass(slots=True)
-class _UploadSoFar:
-    """What has arrived of an upload so far."""
-
-    started: float  # when the upload began (a clock reading, in seconds)
-    received: int = 0  # bytes received
-    first_bytes: bytes = b""  # the first bytes show whether the file really is a ZIP
-
-
-async def _save_upload(
-    request: Request,
-    target: Path,
-    upload: _UploadSoFar,
-    limit: int,
-    show_progress: Callable[[int, float], None],
-    make_too_large_error: Callable[[], Exception],
-) -> None:
-    """Save the uploaded file piece by piece as it arrives, and report the progress now and then.
-
-    Once the file grows past ``limit`` bytes, ``make_too_large_error`` is called: it fails the job and
-    gives the error to stop with.
-    """
-    last_update = 0.0
-    with target.open("wb") as file:
-        async for chunk in request.stream():  # the file arrives in small pieces
-            if not upload.first_bytes:
-                upload.first_bytes = chunk[:4]  # a ZIP file starts with the letters "PK"
-            upload.received += len(chunk)
-            if upload.received > limit:
-                raise make_too_large_error()
-            # Writing to disk happens in a helper thread so other pages stay quick meanwhile.
-            await asyncio.to_thread(file.write, chunk)
-            now = time.monotonic()
-            if now - last_update > SECONDS_BETWEEN_UPLOAD_UPDATES:
-                last_update = now
-                show_progress(upload.received, now - upload.started)
 
 
 async def _hard_link_or_copy(source: Path, target: Path, config_lock: asyncio.Lock) -> None:
@@ -254,7 +210,7 @@ class Site:
         self.templates.env.globals.update(
             version=__version__,
             # Added to the page files' addresses, so browsers fetch them again after an update.
-            asset_version=_asset_version(HERE / "static"),
+            asset_version="dev" if development else _asset_version(HERE / "static"),
             team_id=self._team_id(),
             state_labels=STATE_LABELS,
             development=development,
@@ -491,68 +447,7 @@ def _add_api(app: FastAPI, site: Site) -> None:
         except OSError as exc:
             raise HTTPException(SERVER_ERROR, "Cannot save settings. Check data folder permissions and space.") from exc
 
-    @app.post("/api/uploads")
-    async def upload(request: Request, filename: str = "upload.ipa", review: int = 1) -> JSONResponse:
-        """Receive an IPA. By default the job stops after reading the app so the user can check the
-        settings first; API clients may pass ``review=0`` to sign straight away."""
-        # Step 1: refuse wrong files and files that announce themselves as too large.
-        inspect_only = site.inspection_only()
-        site.require_signing(request, inspect=inspect_only)
-        name = _safe_filename(filename) or "upload.ipa"
-        if not name.lower().endswith(".ipa"):
-            raise HTTPException(BAD_REQUEST, "Please upload an .ipa file")
-        limit = site.settings.max_upload_bytes
-        too_large = f"The file is larger than the limit of {site.settings.max_upload_mb} MB"
-        declared_size = int(request.headers.get("content-length") or 0)
-        if declared_size > limit:
-            raise HTTPException(FILE_TOO_LARGE, too_large)
-
-        # Step 2: create the job, so its page can already show the upload's progress.
-        job = Job(id=Job.new_id(), filename=name, review_requested=inspect_only or bool(review))
-        work = services.runner.work_dir(job.id)
-        work.mkdir(parents=True)
-        target = work / "upload.ipa"
-        services.store.add(job)
-        services.store.start_stage(job, "upload")
-
-        def abort(status: int, message: str) -> HTTPException:
-            """Fail the job, clean up, and return the error to send back."""
-            shutil.rmtree(work, ignore_errors=True)
-            job.state, job.error, job.ended_at = JobState.FAILED, message, time.time()
-            services.store.finish_stage(job, "upload", message, StageState.FAILED)
-            return HTTPException(status, message)
-
-        # Step 3: save the file piece by piece as it arrives, stopping if it grows past the limit.
-        show_progress = make_upload_callback(services.store, job)
-        upload = _UploadSoFar(started=time.monotonic())
-        try:
-            await _save_upload(
-                request,
-                target,
-                upload,
-                limit,
-                show_progress,
-                make_too_large_error=lambda: abort(FILE_TOO_LARGE, too_large),
-            )
-        except HTTPException:
-            raise
-        except Exception as exc:  # client disconnected mid-upload
-            log.warning(
-                "Upload of %s aborted after %s: %s", name, _human_bytes(upload.received), exc, extra={"job_id": job.id}
-            )
-            raise abort(BAD_REQUEST, "Upload aborted") from exc
-        # Step 4: check that it really is an IPA (a ZIP file), then queue it for signing.
-        received = upload.received
-        seconds = max(time.monotonic() - upload.started, SHORTEST_UPLOAD_SECONDS)
-        if not upload.first_bytes.startswith(ZIP_FILE_START):
-            raise abort(BAD_REQUEST, "This is not an IPA (not a ZIP archive)")
-        show_progress(received, seconds)
-        services.store.finish_stage(
-            job, "upload", f"{_human_bytes(received)} at {received / BYTES_PER_MEGABYTE / seconds:.1f} MB/s"
-        )
-        log.info("Received %s (%s) in %.1f s", name, _human_bytes(received), seconds, extra={"job_id": job.id})
-        services.runner.submit(job, target)
-        return JSONResponse({"job": job.id, "url": f"/jobs/{job.id}"})
+    add_upload_routes(app, site, _safe_filename)
 
     @app.get("/api/jobs/{job_id}")
     def job_json(request: Request, job_id: str, since: int = 0) -> JSONResponse:

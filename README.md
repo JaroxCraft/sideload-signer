@@ -27,7 +27,7 @@
 
 ## Your first install
 
-1. **Pick an IPA.** Drop it into your browser to see the app and its extensions. Take a look around before you sign.
+1. **Pick an IPA.** Drop it into your browser. You can switch pages while it uploads. After a full refresh, choose the same file to resume.
 2. **Make it yours.** Give it a new name or [swap the icon](docs/advanced-options.md). Keep **Notifications** selected for production push, then tap **Sign app**.
 3. **Grab your iPhone.** Scan the QR code, tap **Install**, and confirm. Already on your phone? Just open the install link.
 

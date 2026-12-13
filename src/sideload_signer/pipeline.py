@@ -155,9 +155,9 @@ class Runner:
         if options is not None:
             context.options = options
             job.options = options.to_dict()
-        self._contexts[job.id] = context
         self._show_app_while_waiting(job, upload)
         self.store.add(job)
+        self._contexts[job.id] = context
         self._queue.put(job.id)
 
     def _show_app_while_waiting(self, job: Job, upload: Path) -> None:

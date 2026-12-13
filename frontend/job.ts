@@ -1,7 +1,7 @@
 // Job page: settings review, live progress, result, guided fixes and the technical details.
 "use strict";
 
-(() => {
+document.addEventListener("turbo:load", () => {
   const root = document.getElementById("job");
   if (!root) return;
   const { jobId, team } = root.dataset;
@@ -671,7 +671,7 @@
     byId("review-cancel").addEventListener("click", async () => {
       if (!confirm(`Cancel? ${name} will not be signed.`)) return;
       await Api.post(`/api/jobs/${jobId}/cancel`);
-      location.href = "/";
+      Turbo.visit("/");
     });
   }
 
@@ -826,7 +826,7 @@
   byId("delete-job").addEventListener("click", async () => {
     if (confirm("Delete this job and its log? Signed apps are kept.")) {
       await Api.del(`/api/jobs/${jobId}`);
-      location.href = "/jobs";
+      Turbo.visit("/jobs");
     }
   });
 
@@ -836,6 +836,7 @@
     clearTimeout(nextCheckTimer);
     try {
       const data = await Api.get<Job>(`/api/jobs/${jobId}?since=${logCount}`);
+      if (!root?.isConnected) return;
       appendLog(data.log);
       logCount = data.log_total;
       job = data;
@@ -843,13 +844,14 @@
     } catch (error) {
       console.warn(error);
     }
+    if (!root?.isConnected) return;
     if (isWaitingForReview())
-      nextCheckTimer = setTimeout(
+      nextCheckTimer = window.setTimeout(
         poll,
         SECONDS_BETWEEN_UPDATES_IN_REVIEW * 1000,
       );
     else if (!isFinished())
-      nextCheckTimer = setTimeout(poll, SECONDS_BETWEEN_UPDATES * 1000);
+      nextCheckTimer = window.setTimeout(poll, SECONDS_BETWEEN_UPDATES * 1000);
   }
 
   // The technical details start open on wide screens, where there is room for them beside the rest.
@@ -861,10 +863,18 @@
   logCount = job.log_total;
   poll();
   // Keep the elapsed time ticking between updates.
-  setInterval(() => {
+  const elapsedTimer = setInterval(() => {
     if (!isFinished())
       byId("job-elapsed").textContent = Format.duration(
         Date.now() / 1000 - job.created,
       );
   }, 1000);
-})();
+  document.addEventListener(
+    "turbo:before-render",
+    () => {
+      clearTimeout(nextCheckTimer);
+      clearInterval(elapsedTimer);
+    },
+    { once: true },
+  );
+});

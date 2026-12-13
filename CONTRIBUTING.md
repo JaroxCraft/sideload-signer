@@ -83,7 +83,9 @@ browser assets to `src/sideload_signer/web/static/`, together with Inter from
 `@fontsource-variable/inter` for browsers without Apple's system font. Those files are built, not
 committed: the Docker image builds them in a Bun stage and ships only the output, and the
 development Compose file runs `bun run dev`, which rebuilds them on every change in `frontend/`.
-The development server then reloads the page. Natively, run `bun install` once and `bun run build`
+CSS updates in place and Turbo replaces the page for template edits. Script changes and
+Python restarts defer a full page reload while the tab holds an IPA for upload.
+Natively, run `bun install` once and `bun run build`
 (or `bun run dev`) before starting the app or the tests. Python packages built from a checkout
 include the assets once they are built. Run `bunx prettier --write frontend` to format the
 sources.

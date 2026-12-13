@@ -35,7 +35,16 @@ def test_dev_inspection_then_enable_signing(tmp_path, monkeypatch, caplog):
             return original(self, name, *args, **kwargs)
 
         monkeypatch.setattr(zipfile.ZipFile, "open", track_reads)
-        result = client.post("/api/uploads?filename=demo.ipa&review=0", content=archive)
+        tus = {"Tus-Resumable": "1.0.0"}
+        session = client.post("/api/uploads?filename=demo.ipa", headers={**tus, "Upload-Length": str(len(archive))})
+        upload = session.headers["location"]
+        response = client.patch(
+            upload,
+            content=archive,
+            headers={**tus, "Upload-Offset": "0", "Content-Type": "application/offset+octet-stream"},
+        )
+        assert response.status_code == 204
+        result = client.post(upload + "/finish")
         url = result.json()["url"]
         for _ in range(100):
             job = client.get("/api" + url).json()

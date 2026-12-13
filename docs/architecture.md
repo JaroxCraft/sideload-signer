@@ -30,9 +30,10 @@ src/sideload_signer/
 └── web/
     ├── app.py           routes: pages, JSON API, public install endpoints
     ├── auth.py          single-password session cookie
+    ├── uploads.py       resumable IPA transfers and expiration
     ├── settings.py      bounded credential uploads and form validation
     ├── templates/       Jinja2 pages
-    └── static/          CSS and vanilla JS (no build step)
+    └── static/          CSS and JavaScript built from frontend/
 ```
 
 ## Docker images
@@ -47,8 +48,13 @@ The `dev` stage adds test tools and runs Uvicorn against the mounted source. The
 
 ## Data flow
 
-1. `POST /api/uploads` streams the request body to `DATA_DIR/work/<job>/upload.ipa`, records
-   upload speed, creates a `Job` and hands it to the `Runner`.
+1. **Breaking change.** The former single-request IPA upload and `review=0` option are removed.
+   `POST /api/uploads?filename=example.ipa` creates a [tus 1.0](https://tus.io/protocols/resumable-upload)
+   session with an empty body and `Upload-Length`. The browser sends 8 MiB chunks via `PATCH`
+   to the returned `Location`, uses `HEAD` to resume and `DELETE` to cancel. These requests
+   require the session cookie, `X-Requested-With: sideload-signer` and `Tus-Resumable: 1.0.0`.
+   Once complete, `POST /api/uploads/<id>/finish` moves the IPA to `work/<id>/upload.ipa`
+   and queues one review job. Retrying completion returns the same job.
 2. The `Runner` processes one job at a time. Review reads the icon, bundle plists and executables.
    The original IPA stays in the data folder while the user chooses options. Signing unpacks the
    full IPA into a temporary directory on the worker and removes it after the attempt.
@@ -68,6 +74,7 @@ state plus only the log lines the client has not seen yet.
 | `jobs/<id>.png` | app icon extracted during inspection |
 | `apps/<bundle>/<build>/` | `app.ipa`, `icon.png`, `meta.json` (with the install token); the newest build also keeps `source.ipa`. `KEEP_BUILDS` limits builds per app (default `-1`: keep all) |
 | `profiles/` | the last downloaded profile per App ID |
+| `uploads/<id>/` | Partial IPA and metadata. Sessions expire after 24 hours without writes and are swept hourly. |
 | `work/<job>/` | upload and unpacked app; deleted when the job finishes |
 
 On start, jobs that were running are marked as failed and orphaned work folders are removed. Jobs

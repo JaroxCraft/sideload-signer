@@ -1,5 +1,6 @@
 """Local-only ASGI factory. Not included in the production wheel or runtime image."""
 
+import hashlib
 import os
 import time
 
@@ -20,7 +21,17 @@ def create():
         """Changes whenever a page file changes, so the browser knows to reload."""
         # Polling works across Docker Desktop bind mounts (folders shared from the computer into the
         # container) without filesystem events. The "hash" is just a fingerprint that changes with the files.
-        return str(hash((started, tuple(_page_files_and_change_times()))))
+        files = _page_files_and_change_times()
+
+        def revision_for(extension):
+            changes = [(name, stamp) for name, stamp in files if name.endswith(extension)]
+            return hashlib.sha256(str(changes).encode()).hexdigest()
+
+        return {
+            "css": revision_for(".css"),
+            "scripts": f"{started}-{revision_for('.js')}",
+            "templates": revision_for(".html"),
+        }
 
     services.runner.start()
     return app
