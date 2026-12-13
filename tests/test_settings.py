@@ -1,4 +1,5 @@
 import logging
+import os
 
 from fastapi.testclient import TestClient
 
@@ -24,7 +25,8 @@ def test_setup_and_rotation(tmp_path, caplog):
     setup_file = services.settings.private_dir / "setup-code"
     temporary = setup_file.read_text().strip()
     assert temporary and temporary not in caplog.text
-    assert setup_file.stat().st_mode & 0o077 == 0
+    if os.name == "posix":
+        assert setup_file.stat().st_mode & 0o077 == 0
     assert "Set up your login" in client.get("/").text
     assert temporary not in client.get("/login").text
     assert save(client).status_code == 401
