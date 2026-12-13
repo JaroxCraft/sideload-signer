@@ -43,13 +43,17 @@ run this from the repository root to fetch zsign and start the local stack.
 make dev
 ```
 
-Once the stack is ready, run this command to display the one-time code for your first login.
+When the stack is ready, `make dev` prints the local URL. Use `make url` to print it again
+or `make open` to open it in your default browser. You can also start and open the app
+in one step with `make dev open`.
+
+For your first login, run this command to display the one-time setup code.
 
 ```sh
 make setup-code
 ```
 
-Open [localhost:8790](http://127.0.0.1:8790) and use the one-time setup code
+Open the printed URL (default [localhost:8790](http://127.0.0.1:8790)) and use the setup code
 to create your login. Choose **Apps** to inspect an IPA without an Apple account. Add credentials
 in **Settings** to enable signing in the same container. Use `make stop` to shut down the local stack.
 

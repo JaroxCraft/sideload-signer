@@ -1,13 +1,22 @@
 COMPOSE := docker compose -f compose.dev.yaml
+DEV_URL = http://$(or $(shell $(COMPOSE) port web 8000),$(error Cannot find the development port. Run make dev first))
 PY_SOURCES := src tests devserver.py
 
-.PHONY: help install dev stop logs setup-code docker-build build test lint format typecheck check
+ifeq ($(OS),Windows_NT)
+OPEN := cmd.exe /c start ""
+else
+OPEN = $(if $(filter Darwin,$(shell uname -s)),open,xdg-open)
+endif
+
+.PHONY: help install dev url open stop logs setup-code docker-build build test lint format typecheck check
 .PHONY: submodules install-frontend lint-python typecheck-python check-frontend
 
 help:
 	@echo Docker development
 	@echo   submodules    Initialize and update pinned Git submodules
-	@echo   dev           Build and start the development stack
+	@echo   dev           Start the development stack and print its URL
+	@echo   url           Print the running development URL
+	@echo   open          Open the development URL in your browser
 	@echo   setup-code    Show the initial login code
 	@echo   logs          Follow development logs
 	@echo   stop          Stop the development stack
@@ -26,6 +35,18 @@ submodules:
 
 dev: submodules
 	$(COMPOSE) up --build --wait
+	@$(MAKE) --no-print-directory url
+
+# Wait for startup even when running make -j dev open.
+ifneq ($(filter dev,$(MAKECMDGOALS)),)
+url open: dev
+endif
+
+url:
+	@echo $(DEV_URL)
+
+open:
+	@$(OPEN) "$(DEV_URL)"
 
 setup-code:
 	$(COMPOSE) exec -u app web cat /data/private/setup-code

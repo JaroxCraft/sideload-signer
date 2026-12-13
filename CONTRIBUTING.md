@@ -13,13 +13,17 @@ command to initialize the pinned zsign submodule, build the stack and wait for i
 make dev
 ```
 
+`make dev` prints the URL Docker published for the web service. Use `make url` to print it
+again or `make open` to launch your default browser. To start the stack and open the
+browser in one step, run `make dev open`. On Linux, opening the browser requires `xdg-open`.
+
 For your first login, retrieve the one-time setup code from the running container.
 
 ```sh
 make setup-code
 ```
 
-Open http://127.0.0.1:8790 and enter the setup code to create your login. Set `DEV_PORT`
+Open the printed URL and enter the setup code to create your login. Set `DEV_PORT`
 in `.env` to change the host port. Keep development on localhost. Use `make logs` to
 follow output and `make stop` to shut down the stack.
 
