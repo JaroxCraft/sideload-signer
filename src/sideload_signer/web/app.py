@@ -107,13 +107,20 @@ class _Assets(StaticFiles):
 
 
 def _asset_version(directory: Path) -> str:
-    """A short hash of every static file, so their URLs change whenever one of them does."""
-    digest = hashlib.sha256()
-    for path in sorted(directory.rglob("*")):
-        if path.is_file():
-            digest.update(path.relative_to(directory).as_posix().encode())
-            digest.update(path.read_bytes())
-    return digest.hexdigest()[:12]
+    """A short hash of every static file, so their URLs change whenever one of them does.
+
+    Each file is hashed on its own and listed as one "path NUL digest" line, so no other set of
+    files can produce the same manifest.
+    """
+    manifest = b"".join(
+        path.relative_to(directory).as_posix().encode()
+        + b"\0"
+        + hashlib.sha256(path.read_bytes()).hexdigest().encode()
+        + b"\n"
+        for path in sorted(directory.rglob("*"))
+        if path.is_file()
+    )
+    return hashlib.sha256(manifest).hexdigest()[:12]
 
 
 def create_app(services: Services, *, development: bool = False) -> FastAPI:
