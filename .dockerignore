@@ -15,3 +15,6 @@ secrets
 **/__pycache__
 *.ipa
 zsign/upstream/.git
+
+node_modules
+frontend

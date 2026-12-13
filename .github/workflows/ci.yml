@@ -37,8 +37,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.5"
-      - name: Check JS/CSS formatting
-        run: bunx --bun prettier@3 --check "src/sideload_signer/web/static/*.{js,css}"
+      - name: Check frontend sources and generated assets
+        run: |
+          bun install --frozen-lockfile
+          bun run check
 
   docker:
     runs-on: ubuntu-latest

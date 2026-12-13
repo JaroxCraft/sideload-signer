@@ -70,6 +70,13 @@ DATA_DIR=./data ZSIGN=/path/to/zsign .venv/bin/sideload-signer
 
 Open http://127.0.0.1:8000 and complete setup in Settings.
 
+## Frontend
+
+Edit the TypeScript in `frontend/`. Run `bun install` once, then `bun run build` after edits.
+Commit the generated JS in `src/sideload_signer/web/static/` with the sources.
+The development server reloads when those files change. Docker and Python installs use them
+directly and need no Bun or Node. Run `bunx prettier --write frontend` to format the sources.
+
 ## Checks
 
 Feature branch pushes without an open pull request do not start CI. Opening, reopening or
@@ -83,7 +90,8 @@ ruff check src tests
 ruff format --check src tests
 mypy
 pytest
-bunx --bun prettier@3 --check "src/sideload_signer/web/static/*.{js,css}"
+bun install --frozen-lockfile
+bun run check
 docker build .
 ```
 

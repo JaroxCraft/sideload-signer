@@ -31,7 +31,8 @@ jobs:
           ruff format --check src tests devserver.py
           mypy
           pytest
-          bunx --bun prettier@3 --check "src/sideload_signer/web/static/*.{js,css}"
+          bun install --frozen-lockfile
+          bun run check
 
   release:
     needs: checks

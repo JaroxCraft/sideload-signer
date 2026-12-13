@@ -10,3 +10,4 @@ secrets/
 *.mobileprovision
 *.ipa
 .env
+node_modules/

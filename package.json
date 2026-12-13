@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "tsc && bun frontend/build.mjs",
+    "check": "prettier --check frontend && tsc && bun frontend/build.mjs --check"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1",
+    "prettier": "3.10.1",
+    "typescript": "5.9.3"
+  }
+}
