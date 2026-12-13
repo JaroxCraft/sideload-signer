@@ -1,5 +1,11 @@
-// Shared helpers for every page.
+// Shared helpers for every page:
+// Api talks to the server, Format turns numbers and dates into text, el() makes a page element,
+// icon() makes an icon, and renderFix() shows a guided fix.
 "use strict";
+
+const MS_PER_DAY = 86400000;
+const EXPIRES_SOON_DAYS = 30;
+const SECONDS_TO_SHOW_COPIED = 2;
 
 // iOS does not know extensions like .ipa or .p8. A picker that only names those counts as accepting
 // anything there, so Safari also offers photos and the camera. A file type iOS knows, which is not
@@ -12,31 +18,35 @@ if (document.documentElement.classList.contains("ios")) {
     input.accept += "," + input.dataset.iosAccept;
 }
 
+// Talking to the server. Files (FormData) are sent as they are, everything else as JSON.
 const Api = {
   async request<T = unknown>(
     method: string,
     url: string,
     body?: unknown,
   ): Promise<T> {
-    const isJson = !(body instanceof FormData);
+    const sendsFiles = body instanceof FormData;
+    // The server only accepts changes from pages that send this header (other sites cannot).
     const headers: Record<string, string> = {
       "X-Requested-With": "sideload-signer",
     };
-    if (body !== undefined && isJson)
+    if (body !== undefined && !sendsFiles)
       headers["Content-Type"] = "application/json";
-    const res = await fetch(url, {
+    const response = await fetch(url, {
       method,
       headers,
-      body: isJson ? JSON.stringify(body) : body,
+      body: sendsFiles ? body : JSON.stringify(body),
     });
-    if (res.status === 401) {
+    // 401 means "not logged in": go to the login page and come back here afterwards.
+    if (response.status === 401) {
       location.href = "/login?next=" + encodeURIComponent(location.pathname);
       throw new Error("Not logged in");
     }
-    const data = res.headers.get("content-type")?.includes("json")
-      ? await res.json()
-      : await res.text();
-    if (!res.ok) throw new Error(data?.detail || data || res.statusText);
+    const data = response.headers.get("content-type")?.includes("json")
+      ? await response.json()
+      : await response.text();
+    if (!response.ok)
+      throw new Error(data?.detail || data || response.statusText);
     return data;
   },
   get: <T>(url: string) => Api.request<T>("GET", url),
@@ -44,35 +54,40 @@ const Api = {
   del: (url: string) => Api.request("DELETE", url),
 };
 
+// Numbers, durations and dates as people read them.
 const Format = {
-  bytes(n: number) {
-    if (n == null) return "–";
+  bytes(count: number) {
+    if (count == null) return "–";
     const units = ["B", "KB", "MB", "GB"];
-    let i = 0;
-    while (n >= 1000 && i < units.length - 1) {
-      n /= 1000;
-      i++;
+    let size = count;
+    let unit = 0;
+    while (size >= 1000 && unit < units.length - 1) {
+      size /= 1000;
+      unit++;
     }
-    return (i < 2 ? n.toFixed(0) : n.toFixed(1)) + " " + units[i];
+    const decimals = unit < 2 ? 0 : 1; // "532 KB", but "1.4 MB"
+    return size.toFixed(decimals) + " " + units[unit];
   },
-  duration(s: number) {
-    if (s == null || !isFinite(s)) return "";
-    if (s < 1) return "<1 s";
-    if (s < 60) return Math.round(s) + " s";
-    const m = Math.floor(s / 60),
-      r = Math.round(s % 60);
-    return r ? `${m} min ${r} s` : `${m} min`;
+  duration(seconds: number) {
+    if (seconds == null || !isFinite(seconds)) return "";
+    if (seconds < 1) return "<1 s";
+    if (seconds < 60) return Math.round(seconds) + " s";
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = Math.round(seconds % 60);
+    return remainingSeconds
+      ? `${minutes} min ${remainingSeconds} s`
+      : `${minutes} min`;
   },
-  time(ts: number) {
-    return new Date(ts * 1000).toLocaleTimeString([], {
+  time(timestamp: number) {
+    return new Date(timestamp * 1000).toLocaleTimeString([], {
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
     });
   },
-  date(iso: string | number) {
-    return iso
-      ? new Date(iso).toLocaleDateString("en-GB", {
+  date(moment: string | number) {
+    return moment
+      ? new Date(moment).toLocaleDateString("en-GB", {
           day: "numeric",
           month: "short",
           year: "numeric",
@@ -82,49 +97,65 @@ const Format = {
 };
 
 type Child = Node | string | null;
+// "el" is used by every page script, so keep its name.
+// Make a page element: tag name, attributes, then children. el("p", { class: "muted", text: "Hello" }, ...children).
+// Text children are added as text, never as HTML.
 function el(
   tag: string,
-  attrs: Record<string, string | number | boolean | undefined> = {},
+  attributes: Record<string, string | number | boolean | undefined> = {},
   ...children: (Child | Child[])[]
 ) {
   const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null || v === false) continue;
-    if (k === "class") node.className = String(v);
-    else if (k === "text") node.textContent = String(v);
-    else node.setAttribute(k, v === true ? "" : String(v));
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value == null || value === false) continue;
+    if (name === "class") node.className = String(value);
+    else if (name === "text") node.textContent = String(value);
+    else node.setAttribute(name, value === true ? "" : String(value));
   }
-  for (const c of children.flat())
-    if (c != null)
-      node.append(c instanceof Node ? c : document.createTextNode(c));
+  for (const child of children.flat())
+    if (child != null)
+      node.append(
+        child instanceof Node ? child : document.createTextNode(child),
+      );
   return node;
 }
 
-// A line icon from app.css, e.g. icon("i i-check").
-function icon(cls: string) {
-  return el("span", { class: cls, "aria-hidden": "true" });
+// A line icon from app.css, e.g. icon("i i-check"). Other scripts use this name, so keep it.
+function icon(classes: string) {
+  return el("span", { class: classes, "aria-hidden": "true" });
 }
 
 // The seal with "Valid until …" (amber within 30 days, red once expired), like _macros.html.
 function validity(expires: string) {
-  const days = expires
-    ? (new Date(expires).getTime() - Date.now()) / 86400000
+  const daysLeft = expires
+    ? (new Date(expires).getTime() - Date.now()) / MS_PER_DAY
     : null;
-  const cls =
-    days == null ? "" : days < 0 ? " expired" : days < 30 ? " soon" : "";
+  const expired = daysLeft != null && daysLeft < 0;
   return el(
     "span",
-    { class: "validity" + cls },
+    { class: "validity" + validityClass(daysLeft) },
     icon("i i-seal"),
-    `${days != null && days < 0 ? "Expired" : "Valid until"} ${Format.date(expires)}`,
+    `${expired ? "Expired" : "Valid until"} ${Format.date(expires)}`,
   );
+}
+
+function validityClass(daysLeft: number | null) {
+  if (daysLeft == null) return "";
+  if (daysLeft < 0) return " expired";
+  if (daysLeft < EXPIRES_SOON_DAYS) return " soon";
+  return "";
+}
+
+// The button that was clicked (or that holds what was clicked), if it matches ``selector``.
+function clickedButton(event: Event, selector: string) {
+  return event.target instanceof Element
+    ? event.target.closest<HTMLButtonElement>(selector)
+    : null;
 }
 
 // Delete buttons on build pages.
 document.addEventListener("click", async (event) => {
-  const button =
-    event.target instanceof Element &&
-    event.target.closest<HTMLButtonElement>("[data-delete-build]");
+  const button = clickedButton(event, "[data-delete-build]");
   if (!button) return;
   if (!confirm("Delete this version? Apps already installed keep working."))
     return;
@@ -134,9 +165,7 @@ document.addEventListener("click", async (event) => {
 
 // Copy buttons: copy the text of the element named by data-copy.
 document.addEventListener("click", async (event) => {
-  const button =
-    event.target instanceof Element &&
-    event.target.closest<HTMLButtonElement>("[data-copy]");
+  const button = clickedButton(event, "[data-copy]");
   const source = button && document.getElementById(button.dataset.copy!);
   if (!button || !source) return;
   let copied: boolean;
@@ -149,31 +178,35 @@ document.addEventListener("click", async (event) => {
     copied = document.execCommand("copy");
   }
   const label = button.lastElementChild!;
-  const icon = button.firstElementChild!;
+  const buttonIcon = button.firstElementChild!;
   // If copying failed, the command stays selected for the user to copy.
   label.textContent = copied ? "Copied" : "Selected";
-  if (copied) icon.classList.replace("i-copy", "i-check");
+  if (copied) buttonIcon.classList.replace("i-copy", "i-check");
   button.classList.toggle("copied", copied);
+  // A quick second click restarts the wait before the button reads "Copy" again.
   clearTimeout(Number(button.dataset.timer));
   button.dataset.timer = String(
     setTimeout(() => {
       label.textContent = "Copy";
-      icon.classList.replace("i-check", "i-copy");
+      buttonIcon.classList.replace("i-check", "i-copy");
       button.classList.remove("copied");
-    }, 2000),
+    }, SECONDS_TO_SHOW_COPIED * 1000),
   );
 });
 
 // Text with **bold** markers -> nodes (never HTML, so user data stays inert).
 function richText(text: string) {
-  return text
-    .split(/(\*\*[^*]+\*\*)/)
-    .filter(Boolean)
-    .map((part) =>
-      part.startsWith("**") && part.endsWith("**")
-        ? el("strong", { text: part.slice(2, -2) })
-        : document.createTextNode(part),
-    );
+  return (
+    text
+      // Split at every **bold** piece, keeping the pieces themselves in the result.
+      .split(/(\*\*[^*]+\*\*)/)
+      .filter(Boolean)
+      .map((part) =>
+        part.startsWith("**") && part.endsWith("**")
+          ? el("strong", { text: part.slice(2, -2) })
+          : document.createTextNode(part),
+      )
+  );
 }
 
 // A guided fix (see signing/fixes.py) as a card with numbered steps.
@@ -229,9 +262,7 @@ function renderFix(
 
 // "Sign again" buttons (build page, job result, fixes).
 document.addEventListener("click", async (event) => {
-  const button =
-    event.target instanceof Element &&
-    event.target.closest<HTMLButtonElement>("[data-resign]");
+  const button = clickedButton(event, "[data-resign]");
   if (!button) return;
   button.disabled = true;
   try {
@@ -240,12 +271,13 @@ document.addEventListener("click", async (event) => {
       `/api/builds/${button.dataset.resign}/resign?review=${review}`,
     );
     location.href = data.url;
-  } catch (err) {
+  } catch (error) {
     button.disabled = false;
-    alert(err instanceof Error ? err.message : String(err));
+    alert(error instanceof Error ? error.message : String(error));
   }
 });
 
+// The guided fixes on a build page; the page hands them over as JSON.
 const fixesBox = document.getElementById("build-fixes");
 if (fixesBox) {
   const fixes: Fix[] = JSON.parse(

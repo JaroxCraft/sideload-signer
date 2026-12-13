@@ -3,7 +3,7 @@ import json
 import pytest
 
 from sideload_signer.config import ConfigError, Settings
-from sideload_signer.jobs import Job, JobState, JobStore, StageState
+from sideload_signer.jobs import Job, JobState, JobStore, LogEntry, StageState
 from sideload_signer.library import Build, Library
 
 
@@ -26,6 +26,14 @@ def test_job_ignores_fields_of_other_versions():
     data = Job(id="j1", filename="a.ipa").to_dict()
     data["saved_options"] = {"display_name": "old"}  # removed in 2.2.0
     assert Job.from_dict(data).id == "j1"
+
+
+def test_saved_log_lines_keep_their_time_under_the_key_t():
+    job = Job(id="j1", filename="a.ipa")
+    job.log.append(LogEntry(123.5, "info", "hello", "upload"))
+    data = job.to_dict()
+    assert data["log"] == [{"level": "info", "message": "hello", "stage": "upload", "t": 123.5}]
+    assert Job.from_dict(data).log == job.log
 
 
 def test_running_jobs_are_marked_failed_after_restart(tmp_path):
@@ -121,3 +129,18 @@ def test_secret_from_file(tmp_path):
     del values["APP_PASSWORD"]
     values["APP_PASSWORD_FILE"] = str(tmp_path / "pw")
     assert Settings.from_env(values).app_password == "from-file-secret"
+
+
+def test_saved_jobs_keep_calling_the_end_time_finished(tmp_path):
+    store = JobStore(tmp_path)
+    job = Job(id="j3", filename="a.ipa")
+    store.add(job)
+    store.start_stage(job, "upload")
+    store.finish_stage(job, "upload", "done")
+    job.ended_at = 123.0
+    data = job.to_dict()
+    assert data["finished"] == 123.0 and "ended_at" not in data
+    assert data["stages"][0]["finished"] is not None and "ended_at" not in data["stages"][0]
+    loaded = Job.from_dict(json.loads(json.dumps(data)))
+    assert loaded.ended_at == 123.0
+    assert loaded.stage("upload").ended_at == job.stage("upload").ended_at

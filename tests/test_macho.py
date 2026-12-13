@@ -33,3 +33,22 @@ def test_ignores_entitlement_plists_outside_the_signature():
         b"<string>OLD.com.x</string></dict></plist>"
     )
     assert inspect_macho(data).entitlements["application-identifier"] == "NEW.com.x"
+
+
+def test_described_records_match_the_file_formats():
+    from sideload_signer.ipa import icon, macho
+
+    expected = {
+        macho.SLICE_ENTRY: (">IIIII", 20),
+        macho.LARGE_SLICE_ENTRY: (">IIQQII", 32),
+        macho.COMMAND_START: ("<II", 8),
+        macho.SIGNATURE_PART_ENTRY: (">II", 8),
+        macho.NUMBER_SMALLEST_BYTE_FIRST: ("<I", 4),
+        macho.NUMBER_LARGEST_BYTE_FIRST: (">I", 4),
+        icon.CHUNK_START: (">I4s", 8),
+        icon.PICTURE_SIZE: (">II", 8),
+        icon.PICTURE_HEADER: (">IIBB", 10),
+        icon.NUMBER: (">I", 4),
+    }
+    for layout, (form, size) in expected.items():
+        assert (layout.format, layout.size) == (form, size)

@@ -1,4 +1,6 @@
-from sideload_signer.apple.provisioning import app_id_identifier
+from types import SimpleNamespace
+
+from sideload_signer.apple.provisioning import MANAGED_PROFILE_PREFIX, PROFILE_TYPE, Provisioner, app_id_identifier
 from sideload_signer.pipeline import choose_primary_app_group
 from sideload_signer.signing.verify import verify_signed
 
@@ -92,10 +94,11 @@ def test_verify_flags_app_id_of_other_bundle(tmp_path):
 
 def test_group_mismatch_is_flagged_only_with_redirect(tmp_path):
     path = signed_ipa(tmp_path, ext_groups=["group.b"])
-    assert not verify_signed(path, redirects_app_groups=False).bundles[1].app_group_differs_from
+    assert not verify_signed(path, redirects_app_groups=False).bundles[1].main_app_group_if_different
     report = verify_signed(path, redirects_app_groups=True)
     assert report.ok
-    assert report.bundles[1].app_group_differs_from == "group.a"
+    assert report.bundles[1].main_app_group_if_different == "group.a"
+    assert report.to_dict()["bundles"][1]["app_group_differs_from"] == "group.a"  # saved under the old name
 
 
 def test_verify_accepts_app_id_mode(tmp_path):
@@ -123,3 +126,62 @@ def test_fix_guides_are_specific():
     assert any("group.n" in step for step in fix.steps)
     assert "untick WidgetExtension" in fix.alternative
     assert group_missing("App", "", "com.a.T", "R", "group.a").alternative == ""
+
+
+class FakeAppleAccount:
+    """Answers the profile questions the provisioner asks, and remembers which profiles it was asked about."""
+
+    def __init__(self, profiles, certificates_of, devices_of):
+        self.profiles, self.certificates_of, self.devices_of = profiles, certificates_of, devices_of
+        self.asked_about, self.deleted = [], []
+
+    def certificates(self):
+        return [{"id": "CERT", "attributes": {"serialNumber": "00AB"}}]
+
+    def bundle_id_profiles(self, bundle_id):
+        return self.profiles
+
+    def profile_certificate_ids(self, profile_id):
+        self.asked_about.append((profile_id, "certificates"))
+        return self.certificates_of[profile_id]
+
+    def profile_device_ids(self, profile_id):
+        self.asked_about.append((profile_id, "devices"))
+        return self.devices_of[profile_id]
+
+    def delete_profile(self, profile_id):
+        self.deleted.append(profile_id)
+
+
+def _profile(profile_id, kind=PROFILE_TYPE, state="ACTIVE", expires="2030-01-01"):
+    name = f"{MANAGED_PROFILE_PREFIX} {profile_id}"
+    attributes = {"profileType": kind, "profileState": state, "expirationDate": expires, "name": name}
+    return {"id": profile_id, "attributes": attributes}
+
+
+def test_reuses_a_matching_profile_and_only_asks_apple_about_promising_ones(tmp_path):
+    account = FakeAppleAccount(
+        profiles=[
+            _profile("expired", state="INVALID"),
+            _profile("development", kind="IOS_APP_DEVELOPMENT"),
+            _profile("other-certificate"),
+            _profile("missing-device"),
+            _profile("good"),
+        ],
+        certificates_of={"other-certificate": {"OTHER"}, "missing-device": {"CERT"}, "good": {"CERT"}},
+        devices_of={"missing-device": {"PHONE"}, "good": {"PHONE", "TABLET"}},
+    )
+    provisioner = Provisioner(account, SimpleNamespace(serial_hex="ab", team_id=TEAM), tmp_path)
+    app_id = {"id": "APPID"}
+
+    profile, created = provisioner._find_or_create_profile(app_id, "com.a", {"PHONE", "TABLET"}, say=print)
+
+    assert (profile["id"], created) == ("good", False)
+    assert account.asked_about == [
+        ("other-certificate", "certificates"),
+        ("missing-device", "certificates"),
+        ("missing-device", "devices"),
+        ("good", "certificates"),
+        ("good", "devices"),
+    ]
+    assert account.deleted == ["expired", "development", "other-certificate", "missing-device"]

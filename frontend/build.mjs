@@ -4,6 +4,7 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { transform } from "esbuild";
 
 const watch = process.argv.includes("--watch");
+const SECONDS_BETWEEN_CHECKS = 0.5;
 const output = new URL("../src/sideload_signer/web/static/", import.meta.url);
 const inter = new URL(
   "../node_modules/@fontsource-variable/inter/",
@@ -37,14 +38,19 @@ async function build() {
 await build();
 if (watch) {
   // Polls instead of using file events, which Docker Desktop bind mounts do not deliver reliably.
-  const stamp = async () =>
-    (await Promise.all(entries.map((e) => stat(new URL(e, import.meta.url)))))
-      .map((s) => s.mtimeMs)
+  // The times the source files last changed, as one piece of text that changes with any of them.
+  const changeTimes = async () =>
+    (
+      await Promise.all(
+        entries.map((entry) => stat(new URL(entry, import.meta.url))),
+      )
+    )
+      .map((file) => file.mtimeMs)
       .join();
-  let last = await stamp();
+  let last = await changeTimes();
   console.log("Built the frontend. Watching frontend/ for changes.");
   setInterval(async () => {
-    const now = await stamp();
+    const now = await changeTimes();
     if (now === last) return;
     last = now;
     try {
@@ -53,5 +59,5 @@ if (watch) {
     } catch (error) {
       console.error(error.message);
     }
-  }, 500);
+  }, SECONDS_BETWEEN_CHECKS * 1000);
 }

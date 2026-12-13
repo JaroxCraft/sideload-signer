@@ -12,6 +12,7 @@ import sys
 import time
 from typing import Any
 
+# The fields every log record has by itself; anything else on a record was added by us through ``extra``.
 _STANDARD_ATTRS = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
 
 
@@ -37,6 +38,7 @@ class TextFormatter(logging.Formatter):
     """``2026-12-11 19:00:00 INFO  sideload_signer.jobs [job=ab12] message``."""
 
     def __init__(self) -> None:
+        # Layout of one line: date and time, level, which part of the program wrote it, [job=...], the message.
         super().__init__("%(asctime)s %(levelname)-5s %(name)s %(job)s%(message)s", "%Y-%m-%d %H:%M:%S")
 
     def format(self, record: logging.LogRecord) -> str:
@@ -46,11 +48,12 @@ class TextFormatter(logging.Formatter):
 
 
 def setup_logging(level: str = "INFO", fmt: str = "text") -> None:
+    """Send every log line to standard output, as text or as JSON."""
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter() if fmt == "json" else TextFormatter())
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level)
-    # Keep third-party noise at bay; our own package follows LOG_LEVEL.
+    # Keep third-party noise at bay (web server access lines, upload parsing); our own package follows LOG_LEVEL.
     for noisy in ("uvicorn.access", "multipart", "python_multipart"):
         logging.getLogger(noisy).setLevel(max(logging.WARNING, root.level))

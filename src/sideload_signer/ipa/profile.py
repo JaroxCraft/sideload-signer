@@ -12,21 +12,22 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-_START = b"<?xml"
-_END = b"</plist>"
+PLIST_START = b"<?xml"
+PLIST_END = b"</plist>"
 
 
 class ProfileError(ValueError):
-    pass
+    """The data is not a readable provisioning profile."""
 
 
 def profile_plist(data: bytes) -> dict:
-    start = data.find(_START)
-    end = data.find(_END, start)
+    """The settings inside a provisioning profile file, which wraps them in Apple's signature."""
+    start = data.find(PLIST_START)
+    end = data.find(PLIST_END, start)
     if start < 0 or end < 0:
         raise ProfileError("not a provisioning profile (no embedded property list)")
     try:
-        value = plistlib.loads(data[start : end + len(_END)])
+        value = plistlib.loads(data[start : end + len(PLIST_END)])
     except Exception as exc:
         raise ProfileError(f"unreadable provisioning profile: {exc}") from exc
     if not isinstance(value, dict):
@@ -36,6 +37,8 @@ def profile_plist(data: bytes) -> dict:
 
 @dataclass(frozen=True, slots=True)
 class ProfileInfo:
+    """What we need to know about a provisioning profile: its App ID, team, expiry, devices and entitlements."""
+
     name: str
     uuid: str
     application_identifier: str
@@ -54,17 +57,18 @@ class ProfileInfo:
 
     @classmethod
     def from_bytes(cls, data: bytes) -> ProfileInfo:
+        """Read the details of a provisioning profile file."""
         plist = profile_plist(data)
-        ents = plist.get("Entitlements") or {}
-        team = (plist.get("TeamIdentifier") or [""])[0]
+        entitlements = plist.get("Entitlements") or {}
+        team_id = (plist.get("TeamIdentifier") or [""])[0]
         return cls(
             name=str(plist.get("Name", "")),
             uuid=str(plist.get("UUID", "")),
-            application_identifier=str(ents.get("application-identifier", "")),
-            team_id=str(team),
+            application_identifier=str(entitlements.get("application-identifier", "")),
+            team_id=str(team_id),
             expires=plist.get("ExpirationDate") or datetime.min,
             devices=tuple(plist.get("ProvisionedDevices") or ()),
-            entitlements=ents,
+            entitlements=entitlements,
         )
 
     @classmethod

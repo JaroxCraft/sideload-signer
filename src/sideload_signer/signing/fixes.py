@@ -16,6 +16,8 @@ PORTAL_APP_ID = "https://developer.apple.com/account/resources/identifiers/bundl
 
 @dataclass(slots=True)
 class Fix:
+    """A numbered guide shown to the user for something only they can change in Apple's developer portal."""
+
     key: str  # stable identifier, used to avoid duplicates
     title: str
     problem: str
@@ -30,10 +32,12 @@ class Fix:
 
 
 def extension_name(relpath: str) -> str:
+    """``PlugIns/Widget.appex`` → ``Widget``."""
     return PurePosixPath(relpath).stem or relpath
 
 
 def _app_group_steps(app_id: str, group: str, already_enabled: bool) -> list[str]:
+    """The clicks needed in Apple's developer portal to give an App ID the right app group."""
     open_step = f"Open the App ID **{app_id}** in the Apple developer portal with the button below (log in if asked)."
     if already_enabled:
         capability = (
@@ -57,6 +61,7 @@ def _app_group_steps(app_id: str, group: str, already_enabled: bool) -> list[str
 
 
 def group_not_shared(app_name: str, relpath: str, app_id: str, resource: str, ext_group: str, app_group: str) -> Fix:
+    """Instructions for when an extension cannot see the app's shared data."""
     name = extension_name(relpath)
     return Fix(
         key=f"group-shared:{relpath}",
@@ -79,6 +84,7 @@ def group_not_shared(app_name: str, relpath: str, app_id: str, resource: str, ex
 
 
 def group_missing(app_name: str, relpath: str, app_id: str, resource: str, group: str) -> Fix:
+    """Instructions for when a part of the app needs an app group that its App ID lacks."""
     name = extension_name(relpath) if relpath else app_name
     who = f"The extension {name}" if relpath else app_name
     return Fix(

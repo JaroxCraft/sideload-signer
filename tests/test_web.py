@@ -55,7 +55,7 @@ class FakeServices:
         }
 
 
-def make_client(tmp_path):
+def make_client(tmp_path, max_upload_mb=4096):
     settings = Settings(
         public_url="https://s.example",
         data_dir=tmp_path,
@@ -66,6 +66,7 @@ def make_client(tmp_path):
         asc_key_file=tmp_path / "k",
         app_password="correct-horse",
         cookie_secure=False,
+        max_upload_mb=max_upload_mb,
     )
     settings.ensure_dirs()
     services = FakeServices(
@@ -199,3 +200,19 @@ def test_login_only_redirects_to_known_pages(tmp_path):
     ]:
         response = client.post("/login", data={"password": "correct-horse", "next": path}, follow_redirects=False)
         assert response.headers["location"] == "/"
+
+
+def test_upload_stops_once_the_file_grows_past_the_limit(tmp_path):
+    client, services = make_client(tmp_path, max_upload_mb=1)
+    login(client)
+
+    def chunks():  # sent without announcing the size, so only the running count can catch it
+        yield b"PK" + b"\0" * 600_000
+        yield b"\0" * 600_000
+
+    r = client.post("/api/uploads?filename=a.ipa", content=chunks(), headers=HEADERS)
+    assert r.status_code == 413
+    assert "larger than the limit of 1 MB" in r.json()["detail"]
+    job = services.store.all()[0]
+    assert job.state == "failed" and job.stages[0].state == "failed"
+    assert services.runner.submitted == []
