@@ -1656,6 +1656,18 @@ main.center {
 .login button {
   height: 40px;
 }
+.login form label + input {
+  margin-top: -4px;
+}
+@media (min-width: 721px) {
+  main.login {
+    max-width: 600px;
+  }
+  .login form.card {
+    gap: 16px;
+    padding: 32px;
+  }
+}
 
 /* A shell command with a copy button inside the same box */
 .command {
