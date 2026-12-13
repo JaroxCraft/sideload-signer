@@ -21,6 +21,13 @@ jobs:
           activate-environment: true
           enable-cache: true
       - run: uv sync --locked
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - name: Build the browser assets
+        run: |
+          bun install --frozen-lockfile
+          bun run build
       - name: Lint
         run: |
           ruff check src tests devserver.py
@@ -37,7 +44,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.5"
-      - name: Check frontend sources and generated assets
+      - name: Check frontend formatting and types
         run: |
           bun install --frozen-lockfile
           bun run check

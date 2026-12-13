@@ -27,12 +27,13 @@ jobs:
       - name: Test before publishing
         run: |
           uv sync --locked
+          bun install --frozen-lockfile
+          bun run check
+          bun run build
           ruff check src tests devserver.py
           ruff format --check src tests devserver.py
           mypy
           pytest
-          bun install --frozen-lockfile
-          bun run check
 
   release:
     needs: checks

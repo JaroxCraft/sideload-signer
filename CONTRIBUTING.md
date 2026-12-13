@@ -54,6 +54,7 @@ after checking data compatibility. Publishing an image does not restart a deploy
 ```sh
 git clone --recurse-submodules https://github.com/JaroxCraft/sideload-signer && cd sideload-signer
 uv sync   # creates .venv from uv.lock, dev tools included
+bun install && bun run build   # the browser assets, see Frontend
 .venv/bin/pytest
 ```
 
@@ -72,12 +73,15 @@ Open http://127.0.0.1:8000 and complete setup in Settings.
 
 ## Frontend
 
-Edit the TypeScript and CSS in `frontend/`. Run `bun install` once, then `bun run build` after
-edits. Commit the generated JS, CSS and font files in `src/sideload_signer/web/static/` with
-the sources. The build copies Inter from `@fontsource-variable/inter` for browsers without
-Apple's system font.
-The development server reloads when those files change. Docker and Python installs use them
-directly and need no Bun or Node. Run `bunx prettier --write frontend` to format the sources.
+Edit the TypeScript and CSS in `frontend/`. `bun run build` type-checks them and writes the
+browser assets to `src/sideload_signer/web/static/`, together with Inter from
+`@fontsource-variable/inter` for browsers without Apple's system font. Those files are built, not
+committed: the Docker image builds them in a Bun stage and ships only the output, and the
+development Compose file runs `bun run dev`, which rebuilds them on every change in `frontend/`.
+The development server then reloads the page. Natively, run `bun install` once and `bun run build`
+(or `bun run dev`) before starting the app or the tests. Python packages built from a checkout
+include the assets once they are built. Run `bunx prettier --write frontend` to format the
+sources.
 
 ## Checks
 
@@ -91,9 +95,10 @@ Every pull request runs:
 ruff check src tests
 ruff format --check src tests
 mypy
-pytest
 bun install --frozen-lockfile
-bun run check
+bun run check   # formatting and types
+bun run build   # pytest serves the built assets
+pytest
 docker build .
 ```
 

@@ -22,6 +22,23 @@ make -C build/linux -j"$(nproc)" ${ZSIGN_VERSION:+VERSION="${ZSIGN_VERSION#v}"}
 ./bin/zsign -v
 SH
 
+# Browser assets from the TypeScript and CSS in frontend/. Only the built files are shipped.
+# compose.dev.yaml runs this stage to rebuild them while you edit.
+FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS frontend
+WORKDIR /build
+COPY package.json bun.lock bunfig.toml tsconfig.json ./
+RUN bun install --frozen-lockfile
+COPY frontend/ ./frontend/
+CMD ["bun", "run", "dev"]
+
+FROM frontend AS frontend-build
+RUN bun run build
+
+# The package source with the built assets, for the wheel below. Not part of the image.
+FROM scratch AS package
+COPY src/ /src/
+COPY --from=frontend-build /build/src/sideload_signer/web/static/ /src/sideload_signer/web/static/
+
 # Shared runtime
 FROM python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e AS base
 WORKDIR /workspace
@@ -59,7 +76,7 @@ CMD ["uvicorn", "devserver:create", "--factory", "--host", "0.0.0.0", "--reload"
 # Production
 FROM base AS runtime
 RUN --mount=from=uv,source=/uv,target=/bin/uv \
-    --mount=type=bind,source=src,target=/workspace/src \
+    --mount=from=package,source=/src,target=/workspace/src \
     uv sync --locked --no-dev --no-editable
 WORKDIR /data
 CMD ["sideload-signer"]
