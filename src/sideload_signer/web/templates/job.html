@@ -3,9 +3,11 @@
 {% block main_class %}job{% endblock %}
 {% block title %}{{ job.app.name or job.filename }} · Sideload Signer{% endblock %}
 {% block content %}
-{# The same visibility job.js gives the sections, so nothing moves when it takes over. #}
-{% set finished = job.state in ["done", "failed", "cancelled"] %}
-{% set reading = job.review_requested and not finished and job.state != "review" %}
+{# The same visibility job.js gives the sections, so nothing moves when it takes over. Taken from
+   the snapshot embedded below, not the live job, which the worker may change meanwhile. #}
+{% set state = initial.state %}
+{% set finished = state in ["done", "failed", "cancelled"] %}
+{% set reading = initial.review_requested and not finished and state != "review" %}
 <div id="job" data-job-id="{{ job.id }}" data-team="{{ team_id }}">
   <div class="job-content">
   <section class="job-head" id="job-head">
@@ -14,7 +16,7 @@
       <h1 id="job-title" class="ellipsis">{{ job.app.name or job.filename }}</h1>
       <div class="sub num ellipsis" id="job-subtitle">{{ job.filename }}</div>
     </div>
-    <span class="state {{ job.state }}" id="job-state">{{ state_labels.get(job.state, job.state) }}</span>
+    <span class="state {{ state }}" id="job-state">{{ state_labels.get(state, state) }}</span>
   </section>
 
   <!-- Shown while the app is read, before the settings can be shown. -->
@@ -25,7 +27,7 @@
   </section>
 
   <!-- The settings, shown after every upload before anything is signed. -->
-  <section class="card review" id="review" {% if job.state != "review" %}hidden{% endif %}>
+  <section class="card review" id="review" {% if state != "review" %}hidden{% endif %}>
     <h2>Check the settings</h2>
     {% if not inspection_only %}<p class="lead">Nothing has been changed yet. Check the settings and tap <strong>Sign app</strong>.
       Not sure? Leave everything as it is: the recommended settings work for almost every app.</p>{% endif %}
@@ -102,16 +104,17 @@
 
       <p class="error-text" id="options-error" hidden></p>
       <div class="review-actions">
-        <button class="button primary big" id="sign-button" {% if inspection_only %}disabled{% endif %}>Sign app</button>
+        {# Enabled by job.js once the form is ready, never in inspection-only mode. #}
+        <button class="button primary big" id="sign-button" disabled {% if inspection_only %}data-inspection-only{% endif %}>Sign app</button>
         <button type="button" class="button big" id="review-cancel">Cancel</button>
       </div>
     </form>
   </section>
 
   <section class="card receipt" id="result" hidden></section>
-  <section class="card" id="progress-card" {% if job.state == "review" or reading %}hidden{% endif %}>
+  <section class="card" id="progress-card" {% if state == "review" or reading %}hidden{% endif %}>
     <div class="progress-head"><span id="job-stage-label">&nbsp;</span><span class="num" id="job-elapsed"></span></div>
-    <div class="bar" {% if finished %}hidden{% endif %}><span id="job-bar" style="--p: {{ job.progress }}"></span></div>
+    <div class="bar" {% if finished %}hidden{% endif %}><span id="job-bar" style="--p: {{ initial.progress }}"></span></div>
     <ol class="stages" id="stages"></ol>
     <div class="row gap end">
       <button class="button danger" id="cancel" hidden>Cancel</button>

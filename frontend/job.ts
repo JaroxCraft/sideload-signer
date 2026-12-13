@@ -153,6 +153,10 @@
   function renderFixes() {
     const resign =
       job.state === "done" && job.build?.has_source ? job.build.build_id : null;
+    // Rebuild only when the fixes change, so a pending "Sign again" stays disabled.
+    const key = JSON.stringify([job.fixes, resign]);
+    if ($("fixes").dataset.key === key) return;
+    $("fixes").dataset.key = key;
     $("fixes").replaceChildren(
       ...(job.fixes || []).map((f) => renderFix(f, { resignBuild: resign })),
     );
@@ -165,7 +169,9 @@
     box.hidden = !(job.state === "done" && build);
     // The receipt repeats icon, name and state, so it replaces the page head once it is there.
     $("job-head").hidden = !box.hidden;
-    if (box.hidden || !build) return;
+    // A signed build does not change. Keeping its receipt keeps a pending "Sign again" disabled.
+    if (box.hidden || !build || box.dataset.build === build.build_id) return;
+    box.dataset.build = build.build_id;
     const iconNode = build.icon_url
       ? el("img", { class: "icon big", src: build.icon_url, alt: "" })
       : el("div", {
@@ -569,11 +575,18 @@
       submit(collect(form));
     });
     $("reset-defaults").addEventListener("click", () => resetForm(form));
+    enableSign();
     $("review-cancel").addEventListener("click", async () => {
       if (!confirm(`Cancel? ${name} will not be signed.`)) return;
       await Api.post(`/api/jobs/${jobId}/cancel`);
       location.href = "/";
     });
+  }
+
+  // The page renders Sign app disabled until the form works; inspection-only mode keeps it so.
+  function enableSign() {
+    const button = $<HTMLButtonElement>("sign-button");
+    button.disabled = "inspectionOnly" in button.dataset;
   }
 
   function resetForm(form: HTMLFormElement) {
@@ -699,7 +712,7 @@
     } catch (err) {
       showError(err instanceof Error ? err.message : String(err));
     } finally {
-      $<HTMLButtonElement>("sign-button").disabled = false;
+      enableSign();
     }
   }
 
