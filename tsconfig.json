@@ -2,7 +2,8 @@
   "compilerOptions": {
     "strict": true,
     "target": "ES2021",
-    "moduleDetection": "legacy",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
     "noEmit": true
   },
   "include": ["frontend"]
