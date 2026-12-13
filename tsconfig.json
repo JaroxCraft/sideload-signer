@@ -1,9 +1,5 @@
 {
   "compilerOptions": {
-    "strict": true,
-    "target": "ES2021",
-    "module": "none",
     "noEmit": true
-  },
-  "include": ["frontend"]
+  }
 }
