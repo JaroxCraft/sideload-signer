@@ -36,17 +36,18 @@
 
 ## Try it locally
 
-Curious what’s inside an IPA? Run this from the repository root with Docker Compose v2 and Linux containers.
+Curious what’s inside an IPA? Install GNU Make and Docker Compose v2 with Linux containers,
+then run these commands from the repository root.
 
 ```sh
 git submodule update --init
-docker compose -f compose.dev.yaml up --build -d --wait
-docker compose -f compose.dev.yaml exec -u app web cat /data/private/setup-code
+make dev
+make setup-code
 ```
 
 Open [localhost:8790](http://127.0.0.1:8790) and use the one-time setup code
 to create your login. Choose **Apps** to inspect an IPA without an Apple account. Add credentials
-in **Settings** to enable signing in the same container.
+in **Settings** to enable signing in the same container. Use `make stop` to shut down the local stack.
 
 ## Quick start
 
