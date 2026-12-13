@@ -1,10 +1,5 @@
 {
   "compilerOptions": {
-    "strict": true,
-    "target": "ES2021",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
     "noEmit": true
-  },
-  "include": ["frontend"]
+  }
 }

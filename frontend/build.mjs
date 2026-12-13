@@ -19,7 +19,6 @@ async function build() {
     const source = await readFile(new URL(entry, import.meta.url), "utf8");
     const { code } = await transform(source, {
       loader: entry.endsWith(".ts") ? "ts" : "css",
-      target: "es2021",
       minify: true,
     });
     await writeFile(new URL(entry.replace(/\.ts$/, ".js"), output), code);
