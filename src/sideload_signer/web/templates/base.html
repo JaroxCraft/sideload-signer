@@ -23,7 +23,7 @@
   {% endblock %}
   <main class="{% block main_class %}{% endblock %}">
     {% if inspection_only and (request.url.path == "/" or request.url.path.startswith("/jobs/")) %}
-    <p class="note">IPA inspection only. Finish or cancel pending jobs, then <a href="/settings">configure signing in Settings</a>.</p>
+    <p class="mode-bar"><span class="i i-eye" aria-hidden="true"></span><span><strong>IPA inspection only</strong> · Finish or cancel pending jobs, then <a href="/settings">configure signing in Settings</a>.</span></p>
     {% endif %}
     {% block content %}{% endblock %}
   </main>
