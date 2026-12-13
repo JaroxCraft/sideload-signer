@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import logging
 import re
+import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -241,7 +242,17 @@ class Provisioner:
         else:
             say(f"Creating Ad Hoc profile for {identifier}")
             name = f"{MANAGED_PROFILE_PREFIX} {identifier}"[:LONGEST_PROFILE_NAME]
-            profile = self.client.create_profile(name, PROFILE_TYPE, app_id["id"], certificate_id, sorted(device_ids))
+            args = (PROFILE_TYPE, app_id["id"], certificate_id, sorted(device_ids))
+            try:
+                profile = self.client.create_profile(name, *args)
+            except AppStoreConnectError as exc:
+                if "multiple profiles found with the name" not in exc.detail.lower():
+                    raise
+                # Keep the existing profiles until Apple accepts the replacement.
+                suffix = f" {secrets.token_hex(6)}"
+                unique_name = name[: LONGEST_PROFILE_NAME - len(suffix)] + suffix
+                say(f"Apple found duplicate profile names. Retrying with {unique_name}")
+                profile = self.client.create_profile(unique_name, *args)
             created_profile = True
         self._delete_stale_managed(profiles, keep=profile["id"])
         return profile, created_profile

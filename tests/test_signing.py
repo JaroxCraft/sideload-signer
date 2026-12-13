@@ -1,6 +1,16 @@
 from types import SimpleNamespace
+from unittest.mock import Mock
 
-from sideload_signer.apple.provisioning import MANAGED_PROFILE_PREFIX, PROFILE_TYPE, Provisioner, app_id_identifier
+import pytest
+
+from sideload_signer.apple.api import AppStoreConnectError
+from sideload_signer.apple.provisioning import (
+    LONGEST_PROFILE_NAME,
+    MANAGED_PROFILE_PREFIX,
+    PROFILE_TYPE,
+    Provisioner,
+    app_id_identifier,
+)
 from sideload_signer.pipeline import choose_primary_app_group
 from sideload_signer.signing.verify import verify_signed
 
@@ -185,3 +195,42 @@ def test_reuses_a_matching_profile_and_only_asks_apple_about_promising_ones(tmp_
         ("good", "devices"),
     ]
     assert account.deleted == ["expired", "development", "other-certificate", "missing-device"]
+
+
+def test_duplicate_profile_names_retry_with_unique_name_before_cleanup(tmp_path):
+    identifier = "com.spotify.client.TEAM.widgetnowplaying" + "x" * 100
+    name = f"{MANAGED_PROFILE_PREFIX} {identifier}"[:LONGEST_PROFILE_NAME]
+    old = [_profile(key, state="INVALID") for key in ("one", "two")]
+    for stale in old:
+        stale["attributes"]["name"] = name
+    manual = _profile("manual", state="INVALID")
+    manual["attributes"]["name"] = "My own profile"
+    account = FakeAppleAccount([*old, manual], {}, {})
+    duplicate = AppStoreConnectError(409, f"Multiple profiles found with the name '{name}'.")
+    account.create_profile = Mock(side_effect=[duplicate, _profile("new")])
+    provisioner = Provisioner(account, SimpleNamespace(serial_hex="ab", team_id=TEAM), tmp_path)
+
+    profile, created = provisioner._find_or_create_profile({"id": "APPID"}, identifier, {"PHONE"}, say=print)
+
+    first, retry = account.create_profile.call_args_list
+    assert first.args == (name, PROFILE_TYPE, "APPID", "CERT", ["PHONE"])
+    assert retry.args[1:] == first.args[1:]
+    assert retry.args[0].startswith(f"{MANAGED_PROFILE_PREFIX} com.spotify.client.")
+    assert retry.args[0] != name
+    assert len(retry.args[0]) <= LONGEST_PROFILE_NAME
+    assert (profile["id"], created) == ("new", True)
+    assert account.deleted == ["one", "two"]
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_failed_profile_creation_preserves_existing_profiles(tmp_path, duplicate):
+    account = FakeAppleAccount([_profile("old", state="INVALID")], {}, {})
+    error = AppStoreConnectError(409, "Invalid certificate")
+    conflict = AppStoreConnectError(409, "Multiple profiles found with the name 'sideload-signer com.a'.")
+    account.create_profile = Mock(side_effect=[conflict, error] if duplicate else [error])
+    provisioner = Provisioner(account, SimpleNamespace(serial_hex="ab", team_id=TEAM), tmp_path)
+
+    with pytest.raises(AppStoreConnectError, match="Invalid certificate"):
+        provisioner._find_or_create_profile({"id": "APPID"}, "com.a", {"PHONE"}, say=print)
+    assert account.create_profile.call_count == (2 if duplicate else 1)
+    assert account.deleted == []
