@@ -1,0 +1,3 @@
+# Check out LF everywhere: the Dockerfile's heredoc scripts and Prettier both need it on Windows.
+* text=auto eol=lf
+*.woff2 binary
