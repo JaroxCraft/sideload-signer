@@ -127,6 +127,38 @@ document.addEventListener("click", async (event) => {
   location.href = "/";
 });
 
+// Copy buttons: copy the text of the element named by data-copy.
+document.addEventListener("click", async (event) => {
+  const button =
+    event.target instanceof Element &&
+    event.target.closest<HTMLButtonElement>("[data-copy]");
+  const source = button && document.getElementById(button.dataset.copy!);
+  if (!button || !source) return;
+  let copied: boolean;
+  try {
+    await navigator.clipboard.writeText(source.textContent!.trim());
+    copied = true;
+  } catch {
+    // The Clipboard API needs HTTPS or localhost. Otherwise select the text and copy that.
+    getSelection()?.selectAllChildren(source);
+    copied = document.execCommand("copy");
+  }
+  const label = button.lastElementChild!;
+  const icon = button.firstElementChild!;
+  // If copying failed, the command stays selected for the user to copy.
+  label.textContent = copied ? "Copied" : "Selected";
+  if (copied) icon.classList.replace("i-copy", "i-check");
+  button.classList.toggle("copied", copied);
+  clearTimeout(Number(button.dataset.timer));
+  button.dataset.timer = String(
+    setTimeout(() => {
+      label.textContent = "Copy";
+      icon.classList.replace("i-check", "i-copy");
+      button.classList.remove("copied");
+    }, 2000),
+  );
+});
+
 // Text with **bold** markers -> nodes (never HTML, so user data stays inert).
 function richText(text: string) {
   return text

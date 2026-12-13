@@ -14,7 +14,9 @@ def test_dev_inspection_then_enable_signing(tmp_path, monkeypatch, caplog):
     monkeypatch.setenv("DEV_PORT", "8791")
     with TestClient(create()) as client:
         client.headers["X-Requested-With"] = "sideload-signer"
-        assert "compose.dev.yaml exec -u app web cat /data/private/setup-code" in client.get("/login").text
+        login = client.get("/login").text
+        assert "compose.dev.yaml exec -u app web cat /data/private/setup-code" in login
+        assert 'data-copy="setup-command"' in login
         temporary = (tmp_path / "private" / "setup-code").read_text().strip()
         assert temporary not in caplog.text
         caplog.clear()
