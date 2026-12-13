@@ -3,6 +3,9 @@
 {% block main_class %}job{% endblock %}
 {% block title %}{{ job.app.name or job.filename }} · Sideload Signer{% endblock %}
 {% block content %}
+{# The same visibility job.js gives the sections, so nothing moves when it takes over. #}
+{% set finished = job.state in ["done", "failed", "cancelled"] %}
+{% set reading = job.review_requested and not finished and job.state != "review" %}
 <div id="job" data-job-id="{{ job.id }}" data-team="{{ team_id }}">
   <div class="job-content">
   <section class="job-head" id="job-head">
@@ -15,14 +18,14 @@
   </section>
 
   <!-- Shown while the app is read, before the settings can be shown. -->
-  <section class="card waiting" id="reading" hidden>
+  <section class="card waiting" id="reading" {% if not reading %}hidden{% endif %}>
     <div class="spinner" aria-hidden="true"></div>
     <div><h2>Looking at the app</h2>
       <p>This takes a few seconds. Then you can check the settings</p></div>
   </section>
 
   <!-- The settings, shown after every upload before anything is signed. -->
-  <section class="card review" id="review" hidden>
+  <section class="card review" id="review" {% if job.state != "review" %}hidden{% endif %}>
     <h2>Check the settings</h2>
     {% if not inspection_only %}<p class="lead">Nothing has been changed yet. Check the settings and tap <strong>Sign app</strong>.
       Not sure? Leave everything as it is: the recommended settings work for almost every app.</p>{% endif %}
@@ -106,9 +109,9 @@
   </section>
 
   <section class="card receipt" id="result" hidden></section>
-  <section class="card" id="progress-card">
+  <section class="card" id="progress-card" {% if job.state == "review" or reading %}hidden{% endif %}>
     <div class="progress-head"><span id="job-stage-label">&nbsp;</span><span class="num" id="job-elapsed"></span></div>
-    <div class="bar"><span id="job-bar" style="--p: {{ job.progress }}"></span></div>
+    <div class="bar" {% if finished %}hidden{% endif %}><span id="job-bar" style="--p: {{ job.progress }}"></span></div>
     <ol class="stages" id="stages"></ol>
     <div class="row gap end">
       <button class="button danger" id="cancel" hidden>Cancel</button>
@@ -154,6 +157,6 @@
     </section>
   </details>
 </div>
-<script id="initial" type="application/json">{{ job.to_dict()|tojson }}</script>
+<script id="initial" type="application/json">{{ initial|tojson }}</script>
 {% endblock %}
-{% block scripts %}<script src="/static/job.js?v={{ version }}"></script>{% endblock %}
+{% block scripts %}<script src="/static/job.js?v={{ asset_version }}" defer blocking="render"></script>{% endblock %}

@@ -63,4 +63,4 @@
   </div>
 </form>
 {% endblock %}
-{% block scripts %}<script src="/static/settings.js?v={{ version }}"></script>{% endblock %}
+{% block scripts %}<script src="/static/settings.js?v={{ asset_version }}" defer blocking="render"></script>{% endblock %}

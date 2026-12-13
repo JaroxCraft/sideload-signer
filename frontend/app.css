@@ -8,12 +8,13 @@
  */
 
 /* Inter stands in for SF Pro, which only Apple devices have and which may not be redistributed.
- * Browsers fetch it only where the Apple font is missing. Licence: inter-license.txt. */
+ * Browsers fetch it only where the Apple font is missing. "optional" never swaps fonts after the
+ * first paint, so text never moves; the file is cached for the next page. Licence: inter-license.txt. */
 @font-face {
   font-family: InterVariable;
   font-style: normal;
   font-weight: 100 900;
-  font-display: fallback;
+  font-display: optional;
   src: url("inter.woff2") format("woff2");
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
@@ -86,6 +87,7 @@
 }
 html {
   -webkit-text-size-adjust: 100%;
+  scrollbar-gutter: stable;
 }
 body {
   margin: 0;
@@ -975,6 +977,7 @@ label {
   flex-direction: column;
   justify-content: center;
   min-width: 0;
+  min-height: clamp(13.5rem, 25vh, 18.75rem);
   padding: 0;
 }
 .dropzone {
@@ -982,7 +985,6 @@ label {
   align-items: center;
   gap: 24px;
   flex: 1;
-  min-height: clamp(216px, 25vh, 300px);
   padding: 32px;
   border: 1px dashed color-mix(in srgb, var(--accent) 65%, transparent);
   border-radius: inherit;
@@ -1017,6 +1019,7 @@ label {
 .upload-progress .row {
   flex-wrap: wrap;
   gap: 8px;
+  min-height: 1lh;
 }
 .upload-progress .bar {
   margin: 12px 0 8px;
@@ -1696,6 +1699,19 @@ main.login:has(.command) {
 }
 .button.copied {
   color: var(--ok);
+}
+.copy-label {
+  display: inline-grid;
+}
+.copy-label::before,
+.copy-label::after {
+  content: "Copied";
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.copy-label::after {
+  content: "Selected";
 }
 /* In a narrow box the button shows only its icon, which still turns into a check. */
 .command {

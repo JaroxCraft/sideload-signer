@@ -6,7 +6,7 @@
 
 {# Copies the text of the element with the given id (see common.ts). #}
 {% macro copy_button(target) -%}
-<button type="button" class="button copy" data-copy="{{ target }}"><span class="i i-copy" aria-hidden="true"></span><span aria-live="polite">Copy</span></button>
+<button type="button" class="button copy" data-copy="{{ target }}"><span class="i i-copy" aria-hidden="true"></span><span class="copy-label" aria-live="polite">Copy</span></button>
 {%- endmacro %}
 
 {# The seal: signed and valid until the date. Amber within 30 days, red once expired. #}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import io
 import logging
 import os
@@ -87,12 +88,41 @@ STATE_LABELS = {
 }
 
 
+class _Assets(StaticFiles):
+    """Static files. A URL with ?v= names one version of the file, so browsers keep it for a year.
+    Files without it (the font, the favicon) are kept for a week."""
+
+    def __init__(self, directory: Path, *, immutable: bool) -> None:
+        super().__init__(directory=directory)
+        self.immutable = immutable
+
+    async def get_response(self, path: str, scope: Any) -> Response:
+        response = await super().get_response(path, scope)
+        if self.immutable and response.status_code == 200:
+            versioned = b"v=" in scope.get("query_string", b"")
+            response.headers["Cache-Control"] = (
+                "public, max-age=31536000, immutable" if versioned else "public, max-age=604800"
+            )
+        return response
+
+
+def _asset_version(directory: Path) -> str:
+    """A short hash of every static file, so their URLs change whenever one of them does."""
+    digest = hashlib.sha256()
+    for path in sorted(directory.rglob("*")):
+        if path.is_file():
+            digest.update(path.relative_to(directory).as_posix().encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:12]
+
+
 def create_app(services: Services, *, development: bool = False) -> FastAPI:
     auth = Auth(services.settings)
     config_lock = asyncio.Lock()
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals.update(
         version=__version__,
+        asset_version=_asset_version(HERE / "static"),
         team_id=services.provisioner.team_id if services.provisioner else "",
         state_labels=STATE_LABELS,
         development=development,
@@ -100,7 +130,7 @@ def create_app(services: Services, *, development: bool = False) -> FastAPI:
     templates.env.filters.update(bytes=_human_bytes, ago=_ago, date=_date, days_left=_days_left)
 
     app = FastAPI(title="Sideload Signer", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
-    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    app.mount("/static", _Assets(HERE / "static", immutable=not development), name="static")
 
     async def save_settings(changes: dict[str, str], uploads: dict[str, bytes]) -> None:
         nonlocal auth
@@ -139,6 +169,14 @@ def create_app(services: Services, *, development: bool = False) -> FastAPI:
         if not auth.is_logged_in(request):
             return RedirectResponse(f"/login?next={urllib.parse.quote(request.url.path)}", status_code=303)
         return None
+
+    def job_data(job: Job, since: int = 0) -> dict[str, Any]:
+        """The job as the job page shows it, with its queue position and signed app."""
+        data = job.to_dict(log_since=max(since, 0))
+        data["queue_position"] = services.runner.queue_position(job.id)
+        if job.build_id and (build := services.library.get(job.build_id)):
+            data["build"] = build_view(build)
+        return data
 
     def get_job(job_id: str) -> Job:
         job = services.store.get(job_id)
@@ -221,8 +259,7 @@ def create_app(services: Services, *, development: bool = False) -> FastAPI:
         if redirect := page_guard(request):
             return redirect
         job = get_job(job_id)
-        build = services.library.get(job.build_id) if job.build_id else None
-        return render(request, "job.html", job=job, build=build_view(build) if build else None)
+        return render(request, "job.html", job=job, initial=job_data(job))
 
     @app.get("/jobs", response_class=HTMLResponse)
     def jobs_page(request: Request) -> Response:
@@ -341,12 +378,7 @@ def create_app(services: Services, *, development: bool = False) -> FastAPI:
     @app.get("/api/jobs/{job_id}")
     def job_json(request: Request, job_id: str, since: int = 0) -> JSONResponse:
         auth.require(request)
-        job = get_job(job_id)
-        data = job.to_dict(log_since=max(since, 0))
-        data["queue_position"] = services.runner.queue_position(job.id)
-        if job.build_id and (build := services.library.get(job.build_id)):
-            data["build"] = build_view(build)
-        return JSONResponse(data)
+        return JSONResponse(job_data(get_job(job_id), since))
 
     @app.get("/api/jobs/{job_id}/icon.png")
     def job_icon(request: Request, job_id: str) -> FileResponse:

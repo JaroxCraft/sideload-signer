@@ -1,12 +1,6 @@
 // Shared helpers for every page.
 "use strict";
 
-// iPhones and iPads (iPadOS reports itself as a Mac with touch).
-const isIOS =
-  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-if (isIOS) document.documentElement.classList.add("ios");
-
 const Api = {
   async request<T = unknown>(
     method: string,

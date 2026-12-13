@@ -121,4 +121,4 @@
 </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/upload.js?v={{ version }}"></script>{% endblock %}
+{% block scripts %}<script src="/static/upload.js?v={{ asset_version }}" defer blocking="render"></script>{% endblock %}

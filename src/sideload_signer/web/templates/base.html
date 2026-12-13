@@ -5,8 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>{% block title %}Sideload Signer{% endblock %}</title>
-  <link rel="stylesheet" href="/static/app.css?v={{ version }}">
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <script>
+    // iPhones and iPads (iPadOS reports itself as a Mac with touch). Set before the first paint.
+    if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
+      document.documentElement.classList.add("ios");
+    // Without Apple's system font the page uses Inter. Fetch it now, so even the first page gets it
+    // in time (app.css only uses a font that is there before the first paint).
+    else if (!/Mac/.test(navigator.platform)) {
+      const font = document.createElement("link");
+      Object.assign(font, {rel: "preload", as: "font", type: "font/woff2", crossOrigin: "", href: "/static/inter.woff2"});
+      document.head.append(font);
+    }
+  </script>
+  <!-- Deferred, and the page is not painted before they ran, so nothing moves once they fill it in. -->
+  <script src="/static/common.js?v={{ asset_version }}" defer blocking="render"></script>
+  {% block scripts %}{% endblock %}
 </head>
 <body>
   {% block header %}
@@ -36,8 +51,6 @@
     </nav>
   </footer>
   {% endblock %}
-  <script src="/static/common.js?v={{ version }}"></script>
-  {% block scripts %}{% endblock %}
   {% if development %}
   <script>
     let revision;
