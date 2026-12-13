@@ -2,6 +2,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from sideload_signer.config import Settings
@@ -115,6 +116,9 @@ def test_static_files_are_cached_by_content(tmp_path):
     page = client.get("/login").text
     url = page.split('href="/static/app.css')[1].split('"')[0]
     assert url.startswith("?v=") and len(url) == 15
+    assert f'href="/static/app.css{url}" data-turbo-track="dynamic"' in page
+    for script in ("common", "job", "settings", "upload"):
+        assert f'src="/static/{script}.js{url}" data-turbo-track="reload"' in page
     assert client.get("/static/app.css" + url).headers["cache-control"] == "public, max-age=31536000, immutable"
     assert client.get("/static/inter.woff2").headers["cache-control"] == "public, max-age=604800"
 
@@ -152,6 +156,31 @@ def test_dashboard_and_upload(tmp_path):
     job = client.get(f"/api/jobs/{job_id}").json()
     assert job["stages"][0]["state"] == "done" and job["upload"]["bytes"] == 2002
     assert job["review_requested"]  # every upload stops at the settings screen by default
+
+
+@pytest.mark.parametrize("failure", ["save", "finish_stage", "submit"])
+def test_finish_retries_after_failed_handoff(tmp_path, monkeypatch, failure):
+    client, services = make_client(tmp_path)
+    login(client)
+    url = create_upload(client, 6)
+    assert append(client, url, 0, b"PK1234").is_success
+
+    def fail(*args, **kwargs):
+        raise OSError("Disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(services.runner if failure == "submit" else services.store, failure, fail)
+        assert client.post(url + "/finish", headers=HEADERS).status_code == 500
+
+    assert services.store.all() == []
+    assert not JobStore(services.settings.jobs_dir).all()
+    assert services.runner.submitted == []
+    assert client.head(url, headers=TUS).headers["Upload-Offset"] == "6"
+    result = client.post(url + "/finish", headers=HEADERS)
+    assert result.is_success
+    assert client.post(url + "/finish", headers=HEADERS).json() == result.json()
+    assert len(services.runner.submitted) == 1
+    assert services.runner.submitted[0][1].read_bytes() == b"PK1234"
 
 
 def test_upload_rejects_non_zip(tmp_path):

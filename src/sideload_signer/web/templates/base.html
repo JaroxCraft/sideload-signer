@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>{% block title %}Sideload Signer{% endblock %}</title>
-  <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}" data-turbo-track="dynamic">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <script>
     // iPhones and iPads (iPadOS reports itself as a Mac with touch). Set before the first paint.
@@ -20,11 +20,10 @@
     }
   </script>
   <!-- Deferred, and the page is not painted before they ran, so nothing moves once they fill it in. -->
-  <script src="/static/common.js?v={{ asset_version }}" defer blocking="render"></script>
   <meta name="turbo-cache-control" content="no-cache">
   <meta name="turbo-prefetch" content="false">
-  {% for script in ["job", "settings", "upload"] %}
-  <script src="/static/{{ script }}.js?v={{ asset_version }}" defer blocking="render"></script>
+  {% for script in ["common", "job", "settings", "upload"] %}
+  <script src="/static/{{ script }}.js?v={{ asset_version }}" data-turbo-track="reload" defer blocking="render"></script>
   {% endfor %}
   {% if development %}<script src="/static/development.js" defer></script>{% endif %}
 </head>

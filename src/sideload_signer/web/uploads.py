@@ -171,8 +171,9 @@ def add_upload_routes(app: FastAPI, site: Site, safe_filename: Callable[[str], s
     async def finish(request: Request, upload_id: str) -> dict[str, str]:
         site.require_signing(request, inspect=site.inspection_only())
         result = {"job": upload_id, "url": f"/jobs/{upload_id}"}
-        # A lost response must not enqueue a second job.
-        if services.store.get(upload_id):
+        # A completed handoff consumes the session file. A job alone can be
+        # visible before the runner has queued it.
+        if services.store.get(upload_id) and not (root / upload_id / "file").exists():
             return result
         folder = session(upload_id)
         meta = json.loads((folder / "meta.json").read_text())
@@ -191,11 +192,20 @@ def add_upload_routes(app: FastAPI, site: Site, safe_filename: Callable[[str], s
         work.mkdir(parents=True, exist_ok=True)
         target = work / "upload.ipa"
         source.replace(target)
-        services.store.add(job)
-        services.store.start_stage(job, "upload")
-        make_upload_callback(services.store, job)(size, max(time.time() - meta["started"], 0.001))
-        services.store.finish_stage(job, "upload", f"{size:,} bytes")
-        services.runner.submit(job, target)
+        try:
+            services.store.add(job)
+            services.store.start_stage(job, "upload")
+            make_upload_callback(services.store, job)(size, max(time.time() - meta["started"], 0.001))
+            services.store.finish_stage(job, "upload", f"{size:,} bytes")
+            services.runner.submit(job, target)
+        except Exception as exc:
+            # submit queues the job as its last operation. Until it returns,
+            # roll back both the file move and any partially saved job.
+            try:
+                target.replace(source)
+            finally:
+                services.store.delete(job.id)
+            raise HTTPException(500, "Could not queue the upload. Retry to finish.") from exc
         shutil.rmtree(folder, ignore_errors=True)
         return result
 
