@@ -100,6 +100,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 main {
+  container: page / inline-size;
   flex: 1;
   width: 100%;
   min-width: 0;
@@ -621,9 +622,28 @@ select:focus-visible {
   border-color: transparent;
 }
 input[type="file"] {
-  height: auto;
-  padding: 8px;
+  height: 40px;
+  padding: 3px 12px 3px 3px;
   font-size: 14px;
+  line-height: 32px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+input[type="file"]::file-selector-button {
+  height: 32px;
+  margin: 0 12px 0 0;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: calc(var(--r-control) - 3px);
+  background: var(--raised);
+  color: var(--text);
+  font: 600 14px/1 var(--sans);
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease);
+}
+input[type="file"]:hover::file-selector-button {
+  background: var(--sunken);
+  border-color: var(--muted);
 }
 input::placeholder {
   color: var(--muted);
@@ -852,6 +872,31 @@ label {
 .app-grid .card {
   margin: 0;
 }
+/* Status cards: one column, then two (a last odd card spans both), then all three in a row.
+ * Cards in a row are always the same height, and every card's values start at the same offset. */
+.status-grid {
+  align-items: stretch;
+}
+.status-grid .facts {
+  grid-template-columns: 11rem minmax(0, 1fr);
+  row-gap: 14px;
+}
+@container page (min-width: 40rem) {
+  .status-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .status-grid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@container page (min-width: 90rem) {
+  .status-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .status-grid > :last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
 .app-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
 }
@@ -906,10 +951,6 @@ label {
   .library .list-row:hover {
     background: var(--raised);
   }
-  .status-grid {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
-  }
-  .status-grid .facts,
   .build-summary .facts,
   .tech .facts {
     grid-template-columns: minmax(100px, 36%) minmax(0, 1fr);
@@ -1597,12 +1638,33 @@ td:first-child {
 
 /* Settings --------------------------------------------------------------------------------- */
 
-.settings form,
-.settings .note {
-  max-width: 680px;
+main.settings > * {
+  width: 100%;
+  max-width: 64rem;
+  margin-inline: auto;
 }
 .settings .note {
-  margin: 0 0 16px;
+  margin-bottom: 16px;
+}
+.settings form {
+  container-type: inline-size;
+}
+.settings .sections {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.settings .sections > .card {
+  gap: 16px;
+  margin: 0;
+}
+.settings .sections label {
+  margin-bottom: 0;
+}
+@container (min-width: 44rem) {
+  .settings .sections {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 .settings input {
   margin-top: 6px;
@@ -1611,6 +1673,16 @@ td:first-child {
   width: auto;
   height: auto;
   margin: 0 4px 0 0;
+}
+.settings label.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text);
+}
+.settings label.remove {
+  color: var(--bad);
 }
 
 /* Install page and login ------------------------------------------------------------------- */
