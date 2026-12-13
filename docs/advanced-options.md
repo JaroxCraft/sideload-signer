@@ -7,8 +7,7 @@ After every upload the app is read and its settings are shown; nothing is signed
 - **What should work?** *Notifications* (recommended, keeps the original bundle IDs) or *Lock screen
   player and Handoff* (uses the App ID as bundle ID)
 
-Everything else is under **Advanced settings** and optional. API clients can skip the review with
-`POST /api/uploads?review=0`.
+Everything else is under **Advanced settings** and optional.
 
 | Option | Effect | Notes |
 |---|---|---|

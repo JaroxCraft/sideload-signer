@@ -21,7 +21,12 @@
   </script>
   <!-- Deferred, and the page is not painted before they ran, so nothing moves once they fill it in. -->
   <script src="/static/common.js?v={{ asset_version }}" defer blocking="render"></script>
-  {% block scripts %}{% endblock %}
+  <meta name="turbo-cache-control" content="no-cache">
+  <meta name="turbo-prefetch" content="false">
+  {% for script in ["job", "settings", "upload"] %}
+  <script src="/static/{{ script }}.js?v={{ asset_version }}" defer blocking="render"></script>
+  {% endfor %}
+  {% if development %}<script src="/static/development.js" defer></script>{% endif %}
 </head>
 <body>
   {% block header %}
@@ -40,6 +45,23 @@
     {% if inspection_only and (request.url.path == "/" or request.url.path.startswith("/jobs/")) %}
     <p class="mode-bar"><span class="i i-eye" aria-hidden="true"></span><span><strong>IPA inspection only</strong> · Finish or cancel pending jobs, then <a href="/settings">configure signing in Settings</a>.</span></p>
     {% endif %}
+    {% if request.url.path != "/login" and not request.url.path.startswith("/i/") %}
+    <section class="card upload-progress" id="upload-progress" aria-label="IPA upload" hidden>
+      <div class="row between">
+        <strong class="ellipsis" id="upload-name"></strong>
+        <div class="row gap">
+          <button class="link" id="upload-pause">Pause</button>
+          <button class="link" id="upload-cancel">Cancel</button>
+          <a class="button primary small" id="upload-review" hidden>Review app</a>
+        </div>
+      </div>
+      <div class="bar"><span id="upload-bar"></span></div>
+      <div class="row between small text-2 num">
+        <span id="upload-bytes"></span><span id="upload-speed"></span><span id="upload-eta" role="status"></span>
+      </div>
+      <input id="upload-resume" type="file" accept=".ipa" data-ios-accept="application/octet-stream" hidden>
+    </section>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
   {% block footer %}
@@ -51,22 +73,5 @@
     </nav>
   </footer>
   {% endblock %}
-  {% if development %}
-  <script>
-    let revision;
-    async function watchSource() {
-      try {
-        const response = await fetch("/__dev/revision", {cache: "no-store"});
-        if (response.ok) {
-          const current = await response.json();
-          if (revision && current !== revision) return location.reload();
-          revision = current;
-        }
-      } catch { /* The Python worker is restarting. */ }
-      setTimeout(watchSource, 900);
-    }
-    watchSource();
-  </script>
-  {% endif %}
 </body>
 </html>

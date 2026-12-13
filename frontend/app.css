@@ -1083,7 +1083,19 @@ label {
   border-style: solid;
 }
 .upload-progress {
-  padding: 24px;
+  padding: 16px 20px;
+  min-width: 0;
+}
+.uploader .upload-progress {
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+}
+.upload-progress strong {
+  max-width: 100%;
+}
+.uploader:has(.upload-progress:not([hidden])) .dropzone {
+  display: none;
 }
 .upload-progress .row {
   flex-wrap: wrap;

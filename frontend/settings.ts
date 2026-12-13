@@ -1,7 +1,7 @@
 // Settings: upload credentials and options, confirming before credentials are removed.
 "use strict";
 
-(() => {
+document.addEventListener("turbo:load", () => {
   const form = document.querySelector<HTMLFormElement>("#settings");
   if (!form) return;
   const saveButton = form.querySelector("button")!;
@@ -23,10 +23,10 @@
     errorBox.textContent = "";
     try {
       await Api.post("/api/settings", data);
-      location.replace("/settings?saved=1");
+      Turbo.visit("/settings?saved=1", { action: "replace" });
     } catch (error) {
       errorBox.textContent = (error as Error).message;
       saveButton.disabled = false;
     }
   });
-})();
+});

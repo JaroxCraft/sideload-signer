@@ -7,17 +7,6 @@ const MS_PER_DAY = 86400000;
 const EXPIRES_SOON_DAYS = 30;
 const SECONDS_TO_SHOW_COPIED = 2;
 
-// iOS does not know extensions like .ipa or .p8. A picker that only names those counts as accepting
-// anything there, so Safari also offers photos and the camera. A file type iOS knows, which is not
-// an image, makes it open Files directly. Other systems keep the plain extensions: Windows would
-// show programs for application/octet-stream.
-if (document.documentElement.classList.contains("ios")) {
-  for (const input of document.querySelectorAll<HTMLInputElement>(
-    "input[data-ios-accept]",
-  ))
-    input.accept += "," + input.dataset.iosAccept;
-}
-
 // Talking to the server. Files (FormData) are sent as they are, everything else as JSON.
 const Api = {
   async request<T = unknown>(
@@ -160,7 +149,7 @@ document.addEventListener("click", async (event) => {
   if (!confirm("Delete this version? Apps already installed keep working."))
     return;
   await Api.del("/api/builds/" + button.dataset.deleteBuild);
-  location.href = "/";
+  Turbo.visit("/");
 });
 
 // Copy buttons: copy the text of the element named by data-copy.
@@ -270,22 +259,35 @@ document.addEventListener("click", async (event) => {
     const data = await Api.post<{ url: string }>(
       `/api/builds/${button.dataset.resign}/resign?review=${review}`,
     );
-    location.href = data.url;
+    Turbo.visit(data.url);
   } catch (error) {
     button.disabled = false;
     alert(error instanceof Error ? error.message : String(error));
   }
 });
 
-// The guided fixes on a build page; the page hands them over as JSON.
-const fixesBox = document.getElementById("build-fixes");
-if (fixesBox) {
-  const fixes: Fix[] = JSON.parse(
-    document.getElementById("fixes-data")!.textContent!,
-  );
-  fixesBox.replaceChildren(
-    ...fixes.map((fix) =>
-      renderFix(fix, { resignBuild: fixesBox.dataset.build }),
-    ),
-  );
-}
+document.addEventListener("turbo:load", () => {
+  // iOS does not know extensions like .ipa or .p8. A picker that only names those counts as accepting
+  // anything there, so Safari also offers photos and the camera. A file type iOS knows, which is not
+  // an image, makes it open Files directly. Other systems keep the plain extensions: Windows would
+  // show programs for application/octet-stream.
+  if (document.documentElement.classList.contains("ios")) {
+    for (const input of document.querySelectorAll<HTMLInputElement>(
+      "input[data-ios-accept]",
+    ))
+      input.accept += "," + input.dataset.iosAccept;
+  }
+
+  // The guided fixes on a build page; the page hands them over as JSON.
+  const fixesBox = document.getElementById("build-fixes");
+  if (fixesBox) {
+    const fixes: Fix[] = JSON.parse(
+      document.getElementById("fixes-data")!.textContent!,
+    );
+    fixesBox.replaceChildren(
+      ...fixes.map((fix) =>
+        renderFix(fix, { resignBuild: fixesBox.dataset.build }),
+      ),
+    );
+  }
+});

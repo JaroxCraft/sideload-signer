@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -9,6 +10,21 @@ from sideload_signer.library import Build, Library
 from sideload_signer.web.app import create_app
 
 HEADERS = {"X-Requested-With": "sideload-signer"}
+TUS = {**HEADERS, "Tus-Resumable": "1.0.0"}
+
+
+def create_upload(client, size):
+    response = client.post("/api/uploads?filename=a.ipa", headers={**TUS, "Upload-Length": str(size)})
+    assert response.status_code == 201
+    return response.headers["location"]
+
+
+def append(client, url, offset, data):
+    return client.patch(
+        url,
+        content=data,
+        headers={**TUS, "Content-Type": "application/offset+octet-stream", "Upload-Offset": str(offset)},
+    )
 
 
 @dataclass
@@ -124,7 +140,12 @@ def test_dashboard_and_upload(tmp_path):
     assert f'href="{repo}/blob/main/CHANGELOG.md"' in dashboard
     # Writes need the custom header (CSRF protection).
     assert client.post("/api/uploads?filename=a.ipa", content=b"PK..").status_code == 403
-    r = client.post("/api/uploads?filename=a.ipa", content=b"PK" + b"\0" * 2000, headers=HEADERS)
+    assert client.post("/api/uploads", content=b"PK..", headers=HEADERS).status_code == 412
+    url = create_upload(client, 2002)
+    assert append(client, url, 0, b"PK" + bytes(2000)).status_code == 204
+    r = client.post(url + "/finish", headers=HEADERS)
+    assert client.post(url + "/finish", headers=HEADERS).json() == r.json()
+    assert len(services.runner.submitted) == 1
     assert r.status_code == 200
     job_id = r.json()["job"]
     assert services.runner.submitted[0][0] == job_id
@@ -136,7 +157,9 @@ def test_dashboard_and_upload(tmp_path):
 def test_upload_rejects_non_zip(tmp_path):
     client, _ = make_client(tmp_path)
     login(client)
-    r = client.post("/api/uploads?filename=a.ipa", content=b"hello" * 500, headers=HEADERS)
+    url = create_upload(client, 5)
+    assert append(client, url, 0, b"hello").status_code == 204
+    r = client.post(url + "/finish", headers=HEADERS)
     assert r.status_code == 400
 
 
@@ -210,9 +233,65 @@ def test_upload_stops_once_the_file_grows_past_the_limit(tmp_path):
         yield b"PK" + b"\0" * 600_000
         yield b"\0" * 600_000
 
-    r = client.post("/api/uploads?filename=a.ipa", content=chunks(), headers=HEADERS)
+    url = create_upload(client, services.settings.max_upload_bytes)
+    r = append(client, url, 0, chunks())
     assert r.status_code == 413
     assert "larger than the limit of 1 MB" in r.json()["detail"]
-    job = services.store.all()[0]
-    assert job.state == "failed" and job.stages[0].state == "failed"
+    assert services.store.all() == []
     assert services.runner.submitted == []
+
+
+def test_upload_survives_restart_and_checks_offset(tmp_path):
+    client, _ = make_client(tmp_path)
+    login(client)
+    url = create_upload(client, 6)
+    assert append(client, url, 0, b"P").headers["Upload-Offset"] == "1"
+    client, services = make_client(tmp_path)
+    assert client.head(url, headers=TUS).status_code == 401
+    login(client)
+    assert client.head(url, headers=TUS).headers["Upload-Offset"] == "1"
+    assert append(client, url, 0, b"PK").status_code == 409
+    assert client.post(url + "/finish", headers=HEADERS).status_code == 409
+    assert append(client, url, 1, b"K12345").status_code == 413
+    assert append(client, url, 1, b"K1234").status_code == 204
+    assert client.post(url + "/finish", headers=HEADERS).is_success
+    assert services.runner.submitted[0][1].read_bytes() == b"PK1234"
+
+
+def test_upload_cancel_and_expiry(tmp_path):
+    client, services = make_client(tmp_path)
+    login(client)
+    url = create_upload(client, 12)
+    assert client.delete(url).status_code == 403
+    assert client.delete(url, headers=TUS).status_code == 204
+    assert client.head(url, headers=TUS).status_code == 404
+    url = create_upload(client, 12)
+    data = tmp_path / "uploads" / url.split("/")[-1] / "file"
+    os.utime(data, (1, 1))
+    assert client.head(url, headers=TUS).status_code == 410
+    assert not data.exists()
+    assert not services.store.all()
+
+
+def test_upload_rejects_invalid_headers(tmp_path):
+    client, _ = make_client(tmp_path, max_upload_mb=1)
+    login(client)
+    assert client.post("/api/uploads", headers=TUS).status_code == 400
+    assert client.post("/api/uploads", headers={**TUS, "Upload-Length": "2000000"}).status_code == 413
+    url = create_upload(client, 12)
+    assert client.patch(url, headers=TUS, content=b"PK").status_code == 415
+    assert append(client, url, -1, b"PK").status_code == 400
+    assert client.head(url, headers=TUS).headers["Upload-Offset"] == "0"
+
+
+def test_abandoned_uploads_are_swept_on_startup(tmp_path):
+    client, services = make_client(tmp_path)
+    login(client)
+    old = create_upload(client, 12)
+    recent = create_upload(client, 12)
+    data = tmp_path / "uploads" / old.split("/")[-1] / "file"
+    os.utime(data, (1, 1))
+    with TestClient(create_app(services)) as restarted:
+        login(restarted)
+        assert not data.exists()
+        assert restarted.head(recent, headers=TUS).is_success
