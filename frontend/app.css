@@ -334,9 +334,22 @@ table,
   height: 44px;
   color: var(--text-2);
 }
+/* Phones and tablets: the page is never taller than the screen unless its content is, and the
+ * header stays at the top like a navigation bar. svh is the height with Safari's toolbar shown,
+ * where 100vh would be taller than what is visible. */
 @media (max-width: 959px) {
   html {
-    scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom));
+    scroll-padding-block: 64px calc(72px + env(safe-area-inset-bottom));
+  }
+  body {
+    min-height: 100svh;
+  }
+  .sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    padding-top: calc(6px + env(safe-area-inset-top));
+    border-bottom: 1px solid var(--line);
   }
   .sidebar ~ .footer {
     margin-bottom: calc(60px + env(safe-area-inset-bottom));
