@@ -15,26 +15,22 @@
 {% set cert = status.certificate %}
 <div class="page-head">
   <h1>Apps</h1>
-  {% if status.configured is not false %}
-  <a class="status-line" href="/status" title="{{ cert.name }}">
-    {% if cert.ocsp == 'valid' %}<span>Certificate · {{ validity(cert.expires) }}</span>
-    {% else %}<span class="bad">Certificate {{ cert.ocsp }}</span>{% endif %}
-    {% if status.api.ok %}<span>Apple account connected</span>{% else %}<span class="bad" title="{{ status.api.error }}">Apple account not reachable</span>{% endif %}
-    <span class="num">{{ status.devices|length }} device{{ '' if status.devices|length == 1 else 's' }}</span>
-    <span class="num">{{ status.storage.free_bytes|bytes }} free</span>
-  </a>
-  {% endif %}
 </div>
 
+<div class="workspace">
+<div class="signing">
 {% if status.configured is false and not inspection_only %}
-<p class="note"><a href="/settings">Configure signing in Settings</a> to upload or sign apps.</p>
+<section class="card empty">
+  <h2>Signing is not set up</h2>
+  <p><a href="/settings">Configure signing in Settings</a> to upload or sign apps.</p>
+</section>
 {% else %}
 <section class="card uploader" id="upload">
   <div class="dropzone" id="dropzone">
     <span class="i i-upload" aria-hidden="true"></span>
     <div class="grow">
       <h2><span class="desktop-only">Drop an IPA here</span><span class="ios-only">Sign an app</span></h2>
-      <p>Review settings before signing · Up to {{ max_upload|bytes }}</p>
+      <p>Review settings before signing. Up to {{ max_upload|bytes }}.</p>
     </div>
     <button class="button primary big" type="button" id="choose">Choose IPA</button>
     <input type="file" id="file" accept=".ipa" hidden>
@@ -50,6 +46,18 @@
 </section>
 
 {% endif %}
+  {% if status.configured is not false %}
+  <a class="card status-line" href="/status" title="{{ cert.name }}">
+    <h2>Signing status <span class="i i-chevron" aria-hidden="true"></span></h2>
+    {% if cert.ocsp == 'valid' %}<span>{{ validity(cert.expires) }}</span>
+    {% else %}<span class="bad">Certificate {{ cert.ocsp }}</span>{% endif %}
+    {% if status.api.ok %}<span class="state ok">Apple account connected</span>{% else %}<span class="bad" title="{{ status.api.error }}">Apple account not reachable</span>{% endif %}
+    <span class="num">{{ status.devices|length }} device{{ '' if status.devices|length == 1 else 's' }}</span>
+    <span class="num">{{ status.storage.free_bytes|bytes }} free</span>
+  </a>
+  {% endif %}
+</div>
+<div class="library">
 {% set active = jobs|selectattr("state", "in", ["queued", "running", "review"])|list %}
 {% if active %}
 <section class="section">
@@ -72,11 +80,11 @@
 <section class="section">
   <div class="section-head"><h2>Signed apps</h2><span class="muted small num">{{ apps|length }}</span></div>
   {% if not apps %}
-  <div class="card empty">No apps signed yet. Choose an IPA above to sign the first one</div>
+  <div class="card empty"><h3>No signed apps yet</h3><p>Choose an IPA to review its settings and sign your first app.</p></div>
   {% else %}
-  <div class="card list-card">
+  <div class="app-grid">
     {% for build, older in apps %}
-    <article class="app-row">
+    <article class="card app-row">
       <a class="app-main" href="/builds/{{ build.build_id }}">
         {{ app_icon(build.icon_url, build.name) }}
         <div class="grow">
@@ -86,16 +94,16 @@
       </a>
       <div class="app-facts">
         {% if build.profile_expires %}{{ validity(build.profile_expires) }}{% endif %}
-        <span class="num">Signed {{ build.created|ago }} · {{ build.size|bytes }}</span>
+        <span class="num">Signed {{ build.created|ago }} · <span class="file-size">{{ build.size|bytes }}</span></span>
         {% if build.warnings %}<a class="warn-text" href="/builds/{{ build.build_id }}">{{ build.warnings|length }} warning{{ '' if build.warnings|length == 1 else 's' }}</a>{% endif %}
       </div>
       <div class="actions">
         <a class="button primary ios-only" href="{{ build.install_url }}">Install</a>
-        <a class="button desktop-only" href="/builds/{{ build.build_id }}"><span class="i i-phone" aria-hidden="true"></span>Install on iPhone</a>
+        <a class="button desktop-only" aria-label="Install {{ build.name }} on iPhone" title="Install on iPhone" href="/builds/{{ build.build_id }}"><span class="i i-phone" aria-hidden="true"></span>Install</a>
       </div>
       {% if older %}
-      <div class="history">
-        <h3>Earlier versions</h3>
+      <details class="history">
+        <summary>Earlier versions ({{ older|length }})</summary>
         {% for previous in older[:3] %}{{ previous_build(previous) }}{% endfor %}
         {% if older|length > 3 %}
         <details>
@@ -103,12 +111,14 @@
           {% for previous in older[3:] %}{{ previous_build(previous) }}{% endfor %}
         </details>
         {% endif %}
-      </div>
+      </details>
       {% endif %}
     </article>
     {% endfor %}
   </div>
   {% endif %}
 </section>
+</div>
+</div>
 {% endblock %}
 {% block scripts %}<script src="/static/upload.js?v={{ version }}"></script>{% endblock %}

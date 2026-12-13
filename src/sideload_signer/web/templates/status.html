@@ -3,7 +3,11 @@
 {% block title %}Status · Sideload Signer{% endblock %}
 {% block content %}
 {% if status.configured is false %}
-<p class="note"><a href="/settings">Configure signing in Settings</a> to check your certificate and Apple account.</p>
+<div class="page-head"><h1>Status</h1></div>
+<section class="card empty">
+  <h2>Signing is not set up</h2>
+  <p><a href="/settings">Configure signing in Settings</a> to check your certificate and Apple account.</p>
+</section>
 {% else %}
 {% set cert = status.certificate %}
 <div class="page-head">
@@ -14,6 +18,7 @@
   <a class="button" href="/status?refresh=1"><span class="i i-refresh" aria-hidden="true"></span>Check again</a>
 </div>
 
+<div class="status-grid">
 <section class="card">
   <h2>Signing certificate</h2>
   <dl class="facts">
@@ -48,5 +53,6 @@
     <dt>Versions kept per app</dt><dd>{{ 'All' if settings.keep_builds < 0 else settings.keep_builds }}</dd>
   </dl>
 </section>
+</div>
 {% endif %}
 {% endblock %}

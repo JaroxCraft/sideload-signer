@@ -10,13 +10,13 @@
 </head>
 <body>
   {% block header %}
-  <header class="topbar">
+  <header class="sidebar">
     <a class="brand" aria-label="Sideload Signer" href="/"><span class="i i-seal" aria-hidden="true"></span><span>Sideload Signer</span></a>
     <nav aria-label="Main">
-      <a href="/" {% if request.url.path == "/" or request.url.path.startswith("/builds/") %}aria-current="page"{% endif %}>Apps</a>
-      <a href="/jobs" {% if request.url.path.startswith("/jobs") %}aria-current="page"{% endif %}>Jobs</a>
-      <a href="/status" {% if request.url.path == "/status" %}aria-current="page"{% endif %}>Status</a>
-      <a href="/settings" {% if request.url.path == "/settings" %}aria-current="page"{% endif %}>Settings</a>
+      <a href="/" {% if request.url.path == "/" or request.url.path.startswith("/builds/") %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>Apps</a>
+      <a href="/jobs" {% if request.url.path.startswith("/jobs") %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></svg>Jobs</a>
+      <a href="/status" {% if request.url.path == "/status" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Status</a>
+      <a href="/settings" {% if request.url.path == "/settings" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/></svg>Settings</a>
     </nav>
     <form method="post" action="/logout"><button class="link">Log out</button></form>
   </header>

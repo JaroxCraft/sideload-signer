@@ -4,6 +4,7 @@
 {% block title %}{{ job.app.name or job.filename }} · Sideload Signer{% endblock %}
 {% block content %}
 <div id="job" data-job-id="{{ job.id }}" data-team="{{ team_id }}">
+  <div class="job-content">
   <section class="job-head" id="job-head">
     {% if job.has_icon %}<img class="icon medium" id="job-icon" src="/api/jobs/{{ job.id }}/icon.png" alt="">{% else %}<div class="icon medium placeholder" id="job-icon">{{ (job.app.name or job.filename)[:1] }}</div>{% endif %}
     <div class="grow">
@@ -119,6 +120,7 @@
   <section id="fixes"></section>
   <section class="card notice" id="warnings" hidden></section>
 
+  </div>
   <details class="tech card" id="tech">
     <summary><span class="i i-chevron" aria-hidden="true"></span><span>Technical details</span> <span class="muted small">app parts, certificates, log</span></summary>
 

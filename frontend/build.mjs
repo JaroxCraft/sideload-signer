@@ -4,7 +4,13 @@ import { transform } from "esbuild";
 const check = process.argv.includes("--check");
 
 // Each entry stays a classic script so pages can share common.js without a bundle.
-for (const entry of ["common.ts", "job.ts", "settings.ts", "upload.ts"]) {
+for (const entry of [
+  "app.css",
+  "common.ts",
+  "job.ts",
+  "settings.ts",
+  "upload.ts",
+]) {
   const source = await readFile(new URL(entry, import.meta.url), "utf8");
   const { code } = await transform(source, {
     loader: entry.endsWith(".ts") ? "ts" : "css",
