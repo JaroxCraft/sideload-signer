@@ -26,7 +26,7 @@
       <dt>Expires</dt><dd>{{ identity.expires.isoformat()|date }}</dd>
     </dl>
     {% endif %}
-    {{ field("CERT_P12", "Replace certificate (.p12)" if identity else "Distribution certificate and private key (.p12)", type="file", attrs='accept=".p12,.pfx"') }}
+    {{ field("CERT_P12", "Replace certificate (.p12)" if identity else "Distribution certificate and private key (.p12)", type="file", attrs='accept=".p12,.pfx" data-ios-accept="application/x-pkcs12"') }}
     {{ field("CERT_P12_PASSWORD", "Certificate password", type="password", attrs='autocomplete="off" placeholder="Leave blank to keep unchanged"') }}
     {% if "CERT_P12_PASSWORD" not in locked and settings.cert_password %}
     <label class="check"><input type="checkbox" name="clear_password"> Use an empty certificate password</label>
@@ -38,7 +38,7 @@
   <section class="card stack">
     <h2>App Store Connect</h2>
     {% set has_key = settings.asc_key_file and settings.asc_key_file.is_file() %}
-    {{ field("ASC_KEY_FILE", "Replace team key (.p8)" if has_key else "Team private key (.p8)", type="file", attrs='accept=".p8"') }}
+    {{ field("ASC_KEY_FILE", "Replace team key (.p8)" if has_key else "Team private key (.p8)", type="file", attrs='accept=".p8" data-ios-accept="application/octet-stream"') }}
     {% if has_key and "ASC_KEY_FILE" not in locked %}
     <label class="check remove"><input type="checkbox" name="remove_ASC_KEY_FILE"><span class="i i-trash" aria-hidden="true"></span>Remove saved key</label>
     {% endif %}

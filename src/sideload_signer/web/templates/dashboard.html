@@ -33,7 +33,7 @@
       <p>Review settings before signing. Up to {{ max_upload|bytes }}.</p>
     </div>
     <button class="button primary big" type="button" id="choose">Choose IPA</button>
-    <input type="file" id="file" accept=".ipa" hidden>
+    <input type="file" id="file" accept=".ipa" data-ios-accept="application/octet-stream" hidden>
   </div>
   <div class="upload-progress" id="upload-progress" hidden>
     <div class="row between"><span class="name ellipsis" id="upload-name"></span><button class="link" id="upload-cancel">Cancel</button></div>

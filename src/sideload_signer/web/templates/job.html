@@ -77,7 +77,7 @@
 
         <fieldset>
           <legend>Tweaks</legend>
-          <label>Add tweaks (.dylib or .deb files) <input type="file" accept=".dylib,.deb" multiple data-attach="inject"></label>
+          <label>Add tweaks (.dylib or .deb files) <input type="file" accept=".dylib,.deb" data-ios-accept="application/octet-stream" multiple data-attach="inject"></label>
           <ul id="attached" class="small"></ul>
           <label class="switch"><input type="checkbox" name="inject_into_extensions"><span class="toggle"></span> Also add the tweaks to the parts of the app</label>
           <div id="dylibs" class="checks"></div>

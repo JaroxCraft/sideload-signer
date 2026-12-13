@@ -1,6 +1,17 @@
 // Shared helpers for every page.
 "use strict";
 
+// iOS does not know extensions like .ipa or .p8. A picker that only names those counts as accepting
+// anything there, so Safari also offers photos and the camera. A file type iOS knows, which is not
+// an image, makes it open Files directly. Other systems keep the plain extensions: Windows would
+// show programs for application/octet-stream.
+if (document.documentElement.classList.contains("ios")) {
+  for (const input of document.querySelectorAll<HTMLInputElement>(
+    "input[data-ios-accept]",
+  ))
+    input.accept += "," + input.dataset.iosAccept;
+}
+
 const Api = {
   async request<T = unknown>(
     method: string,
