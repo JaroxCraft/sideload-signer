@@ -8,7 +8,7 @@
 {% set state = initial.state %}
 {% set finished = state in ["done", "failed", "cancelled"] %}
 {% set reading = initial.review_requested and not finished and state != "review" %}
-<div id="job" data-job-id="{{ job.id }}" data-team="{{ team_id }}">
+<div id="job" data-job-id="{{ job.id }}" data-team="{{ team_id }}" data-state-labels="{{ state_labels|tojson|forceescape }}">
   <div class="job-content">
   <section class="job-head" id="job-head">
     {% if job.has_icon %}<img class="icon medium" id="job-icon" src="/api/jobs/{{ job.id }}/icon.png" alt="">{% else %}<div class="icon medium placeholder" id="job-icon">{{ (job.app.name or job.filename)[:1] }}</div>{% endif %}

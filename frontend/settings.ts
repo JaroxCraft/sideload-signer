@@ -4,26 +4,29 @@
 (() => {
   const form = document.querySelector<HTMLFormElement>("#settings");
   if (!form) return;
-  const button = form.querySelector("button")!;
-  const error = form.querySelector<HTMLElement>('[role="alert"]')!;
+  const saveButton = form.querySelector("button")!;
+  const errorBox = form.querySelector<HTMLElement>('[role="alert"]')!;
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const data = new FormData(form);
+    // Removing the certificate or the Apple key stops all signing, so ask first.
+    const removesCredentials =
+      data.has("remove_CERT_P12") || data.has("remove_ASC_KEY_FILE");
     if (
-      (data.has("remove_CERT_P12") || data.has("remove_ASC_KEY_FILE")) &&
+      removesCredentials &&
       !confirm("Remove the selected credentials? Signing will be disabled.")
     )
       return;
 
-    button.disabled = true;
-    error.textContent = "";
+    saveButton.disabled = true;
+    errorBox.textContent = "";
     try {
       await Api.post("/api/settings", data);
       location.replace("/settings?saved=1");
-    } catch (err) {
-      error.textContent = (err as Error).message;
-      button.disabled = false;
+    } catch (error) {
+      errorBox.textContent = (error as Error).message;
+      saveButton.disabled = false;
     }
   });
 })();
