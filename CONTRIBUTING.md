@@ -5,25 +5,36 @@ are just as welcome as pull requests.
 
 ## Docker development
 
-Install Docker Engine with Compose v2 or Docker Desktop using Linux containers.
-Run `git submodule update --init` once from the checkout. With GNU Make, run `make dev`
-to start the stack in the background and wait for it to be ready. Use `make setup-code`
-for the first login, `make logs` to follow output and `make stop` to shut it down.
-These targets require no local Python or Bun installation.
-
-You can also run Compose directly and run checks inside the development container:
+Install Git, GNU Make and either Docker Engine with Compose v2 or Docker Desktop using Linux
+containers. Docker provides Python and Bun. From the repository root, run the following
+command to initialize the pinned zsign submodule, build the stack and wait for it to be ready.
 
 ```sh
-docker compose -f compose.dev.yaml up --build
-# In another terminal:
+make dev
+```
+
+`make dev` prints the URL Docker published for the web service. Use `make url` to print it
+again or `make open` to launch your default browser. To start the stack and open the
+browser in one step, run `make dev open`. On Linux, opening the browser requires `xdg-open`.
+
+For your first login, retrieve the one-time setup code from the running container.
+
+```sh
+make setup-code
+```
+
+Open the printed URL and enter the setup code to create your login. Set `DEV_PORT`
+in `.env` to change the host port. Keep development on localhost. Use `make logs` to
+follow output and `make stop` to shut down the stack.
+
+To run checks inside Docker without installing local tools, use Compose directly after
+`make dev`. The [Make targets for checks](#checks) run on the host.
+
+```sh
 docker compose -f compose.dev.yaml run --rm web python -m pytest -p no:cacheprovider
 docker compose -f compose.dev.yaml run --rm web ruff check --no-cache src tests devserver.py
 docker compose -f compose.dev.yaml run --rm web mypy --cache-dir=/tmp/mypy
-docker compose -f compose.dev.yaml down
 ```
-
-Open http://127.0.0.1:8790 and use `docker compose -f compose.dev.yaml exec -u app web cat /data/private/setup-code` to set your
-login. Set `DEV_PORT` in `.env` to change the host port. Keep development on localhost.
 
 The development image includes zsign. Before you add credentials, **Apps** lets you inspect
 IPAs. Finish or cancel pending jobs before saving credentials in **Settings**. Signing can
@@ -31,8 +42,8 @@ change Apple resources. OTA installation requires a reachable, trusted HTTPS dep
 
 Source files are mounted read-only. Saving templates, JS or CSS refreshes the browser.
 Saving Python under `src` restarts the worker and refreshes the browser. This can discard
-unsaved form values and interrupt jobs. Rebuild after dependency or Dockerfile changes.
-Restart for changes to `devserver.py`. Development data persists in `./data-dev/` after `down`.
+unsaved form values and interrupt jobs. Run `make stop` followed by `make dev` after changes
+to dependencies, the Dockerfile or `devserver.py`. Development data persists in `./data-dev/`.
 
 ## Publishing and rollback
 
@@ -56,18 +67,20 @@ after checking data compatibility. Publishing an image does not restart a deploy
 
 ## Native setup (optional)
 
+Install GNU Make, uv and Bun. From an existing checkout, skip the clone step.
+
 ```sh
-git clone --recurse-submodules https://github.com/JaroxCraft/sideload-signer && cd sideload-signer
-uv sync   # creates .venv from uv.lock, dev tools included
-bun install && bun run build   # the browser assets, see Frontend
-.venv/bin/pytest
+git clone https://github.com/JaroxCraft/sideload-signer && cd sideload-signer
+make install  # install locked Python and frontend dependencies
+make test     # build browser assets and run pytest
 ```
 
 Dependencies are locked in `uv.lock`. After changing them in `pyproject.toml`, run `uv lock` and
 commit both files; CI fails when the lockfile is out of date.
 
 The unit tests need neither zsign nor an Apple account: they build synthetic Mach-O files, profiles
-and IPAs (`tests/builders.py`). For an end-to-end run you need a zsign build of `zsign/upstream` with the
+and IPAs (`tests/builders.py`). For a native end-to-end run, fetch the pinned zsign source
+with `make submodules`. You need a zsign build of `zsign/upstream` with the
 patch from `zsign/` applied, a Distribution certificate and an App Store Connect API key:
 
 ```sh
@@ -78,17 +91,16 @@ Open http://127.0.0.1:8000 and complete setup in Settings.
 
 ## Frontend
 
-Edit the TypeScript and CSS in `frontend/`. `bun run build` type-checks them and writes the
+Edit the TypeScript and CSS in `frontend/`. Run `make build` to check types and write the
 browser assets to `src/sideload_signer/web/static/`, together with Inter from
 `@fontsource-variable/inter` for browsers without Apple's system font. Those files are built, not
 committed: the Docker image builds them in a Bun stage and ships only the output, and the
 development Compose file runs `bun run dev`, which rebuilds them on every change in `frontend/`.
 CSS updates in place and Turbo replaces the page for template edits. Script changes and
 Python restarts defer a full page reload while the tab holds an IPA for upload.
-Natively, run `bun install` once and `bun run build`
-(or `bun run dev`) before starting the app or the tests. Python packages built from a checkout
-include the assets once they are built. Run `bunx prettier --write frontend` to format the
-sources.
+For native development, run `make install` once, then `make build` before starting the app.
+Use `bun run dev` to watch for changes. Python packages built from a checkout include the
+generated assets. Run `make format` to format both frontend and Python sources.
 
 ## Checks
 
@@ -103,12 +115,13 @@ make install  # install locked dependencies
 make check    # lint, check formatting and types, build assets and run pytest
 ```
 
-Run `make help` for the full list of shortcuts. Use `make test` to rebuild the browser
-assets and run pytest, or `make format` to rewrite Python and frontend sources.
+For individual checks, use `make lint` for linting and formatting checks, `make typecheck`
+for mypy and TypeScript, or `make test` to rebuild assets and run pytest. Run `make help`
+to see the common targets.
 
 Pull requests split the native checks into Python and frontend jobs. The separate
 Docker job tests setup and live reload, then builds the runtime image. To build the
-image locally after initializing the submodule, run `make docker-build`.
+image locally, run `make docker-build`. Like `make dev`, it runs `make submodules` automatically.
 
 ## Conventions
 
