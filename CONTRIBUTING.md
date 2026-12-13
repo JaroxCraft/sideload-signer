@@ -73,7 +73,9 @@ Open http://127.0.0.1:8000 and complete setup in Settings.
 ## Frontend
 
 Edit the TypeScript and CSS in `frontend/`. Run `bun install` once, then `bun run build` after
-edits. Commit the generated JS and CSS in `src/sideload_signer/web/static/` with the sources.
+edits. Commit the generated JS, CSS and font files in `src/sideload_signer/web/static/` with
+the sources. The build copies Inter from `@fontsource-variable/inter` for browsers without
+Apple's system font.
 The development server reloads when those files change. Docker and Python installs use them
 directly and need no Bun or Node. Run `bunx prettier --write frontend` to format the sources.
 

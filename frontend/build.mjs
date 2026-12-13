@@ -2,6 +2,10 @@ import { readFile, writeFile } from "node:fs/promises";
 import { transform } from "esbuild";
 
 const check = process.argv.includes("--check");
+const inter = new URL(
+  "../node_modules/@fontsource-variable/inter/",
+  import.meta.url,
+);
 
 // Each entry stays a classic script so pages can share common.js without a bundle.
 for (const entry of [
@@ -19,6 +23,16 @@ for (const entry of [
   });
   await emit(entry.replace(/\.ts$/, ".js"), code);
 }
+
+// Inter (Latin, weight axis) for browsers without Apple's system font, shipped with its licence.
+await emit(
+  "inter.woff2",
+  await readFile(new URL("files/inter-latin-wght-normal.woff2", inter)),
+);
+await emit(
+  "inter-license.txt",
+  await readFile(new URL("LICENSE", inter), "utf8"),
+);
 
 async function emit(name, content) {
   const output = new URL(
