@@ -93,6 +93,15 @@ def test_pages_require_login(tmp_path):
     assert client.get("/api/status").status_code == 401
 
 
+def test_static_files_are_cached_by_content(tmp_path):
+    client, _ = make_client(tmp_path)
+    page = client.get("/login").text
+    url = page.split('href="/static/app.css')[1].split('"')[0]
+    assert url.startswith("?v=") and len(url) == 15
+    assert client.get("/static/app.css" + url).headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert client.get("/static/inter.woff2").headers["cache-control"] == "public, max-age=604800"
+
+
 def test_wrong_password_is_rejected(tmp_path):
     client, _ = make_client(tmp_path)
     r = client.post(

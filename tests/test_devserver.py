@@ -14,7 +14,9 @@ def test_dev_inspection_then_enable_signing(tmp_path, monkeypatch, caplog):
     monkeypatch.setenv("DEV_PORT", "8791")
     with TestClient(create()) as client:
         client.headers["X-Requested-With"] = "sideload-signer"
-        assert "compose.dev.yaml exec -u app web cat /data/private/setup-code" in client.get("/login").text
+        login = client.get("/login").text
+        assert "compose.dev.yaml exec -u app web cat /data/private/setup-code" in login
+        assert 'data-copy="setup-command"' in login
         temporary = (tmp_path / "private" / "setup-code").read_text().strip()
         assert temporary not in caplog.text
         caplog.clear()
@@ -43,7 +45,7 @@ def test_dev_inspection_then_enable_signing(tmp_path, monkeypatch, caplog):
         assert job["state"] == "review" and job["app"]["name"] == "Demo"
         assert len(job["app"]["bundles"]) == 2
         assert asset not in opened
-        assert 'id="sign-button" disabled' in client.get(url).text
+        assert "data-inspection-only" in client.get(url).text
         assert client.post("/api" + url + "/options", json={}).status_code == 409
         assert client.post("/api" + url + "/cancel").is_success
         response = client.post(
@@ -53,5 +55,5 @@ def test_dev_inspection_then_enable_signing(tmp_path, monkeypatch, caplog):
         )
         assert response.is_success
         assert "Check status" in client.get("/settings").text
-        assert 'id="sign-button" disabled' not in client.get(url).text
+        assert "data-inspection-only" not in client.get(url).text
         assert client.post("/api/jobs/unknown/options", json={}).status_code == 404

@@ -4,8 +4,9 @@
 (() => {
   const root = document.getElementById("job");
   if (!root) return;
-  const jobId = root.dataset.jobId;
-  const $ = (id) => document.getElementById(id);
+  const { jobId, team } = root.dataset;
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
+    document.getElementById(id) as T;
   const DONE_STATES = ["done", "failed", "cancelled"];
 
   // Plain-language job states (same wording as STATE_LABELS in web/app.py).
@@ -17,14 +18,14 @@
     failed: "Didn't work",
     cancelled: "Cancelled",
   };
-  const KIND = {
+  const KIND: Record<string, string> = {
     app: "App",
     extension: "Extension",
     watch_app: "Watch app",
     app_clip: "App Clip",
   };
   // What an extension does, in words anyone understands (keyed by extension point).
-  const EXTENSION_PURPOSE = {
+  const EXTENSION_PURPOSE: Record<string, string> = {
     "com.apple.usernotifications.service": "Pictures and text in notifications",
     "com.apple.usernotifications.content-extension":
       "Bigger notification preview when you press and hold",
@@ -49,17 +50,17 @@
       "Downloads in the background",
   };
 
-  let job = JSON.parse($("initial").textContent);
+  let job: Job = JSON.parse($("initial").textContent!);
   let logCount = 0;
   let optionsBuilt = false;
-  const attachments = { inject: [], icon: "" };
+  const attachments = { inject: [] as string[], icon: "" };
 
   const appName = () => job.app?.name || "the app";
 
   // --- rendering ------------------------------------------------------------------------
 
   function render() {
-    const app = job.app || {};
+    const app = job.app;
     $("job-title").textContent = app.name || job.filename;
     $("job-subtitle").textContent = app.version
       ? `Version ${app.version}${app.build && app.build !== app.version ? " (" + app.build + ")" : ""}`
@@ -89,8 +90,8 @@
     $("progress-card").hidden = job.state === "review" || reading;
     if (job.state === "review" && !optionsBuilt) buildOptions();
 
-    $("job-bar").style.setProperty("--p", job.progress);
-    $("job-bar").parentElement.hidden = DONE_STATES.includes(job.state);
+    $("job-bar").style.setProperty("--p", String(job.progress));
+    $("job-bar").parentElement!.hidden = DONE_STATES.includes(job.state);
     const running = job.stages.find((s) => s.state === "running");
     $("job-stage-label").textContent = running
       ? `${running.label}${running.detail ? " – " + running.detail : ""}`
@@ -121,7 +122,12 @@
         }
         if (s.state === "running" && s.progress != null)
           detail += ` (${Math.round(s.progress * 100)}%)`;
-        const mark = { done: "i i-check", failed: "i i-x" }[s.state];
+        const mark =
+          s.state === "done"
+            ? "i i-check"
+            : s.state === "failed"
+              ? "i i-x"
+              : null;
         return el(
           "li",
           { class: "stage " + s.state },
@@ -147,6 +153,10 @@
   function renderFixes() {
     const resign =
       job.state === "done" && job.build?.has_source ? job.build.build_id : null;
+    // Rebuild only when the fixes change, so a pending "Sign again" stays disabled.
+    const key = JSON.stringify([job.fixes, resign]);
+    if ($("fixes").dataset.key === key) return;
+    $("fixes").dataset.key = key;
     $("fixes").replaceChildren(
       ...(job.fixes || []).map((f) => renderFix(f, { resignBuild: resign })),
     );
@@ -159,7 +169,9 @@
     box.hidden = !(job.state === "done" && build);
     // The receipt repeats icon, name and state, so it replaces the page head once it is there.
     $("job-head").hidden = !box.hidden;
-    if (box.hidden) return;
+    // A signed build does not change. Keeping its receipt keeps a pending "Sign again" disabled.
+    if (box.hidden || !build || box.dataset.build === build.build_id) return;
+    box.dataset.build = build.build_id;
     const iconNode = build.icon_url
       ? el("img", { class: "icon big", src: build.icon_url, alt: "" })
       : el("div", {
@@ -227,9 +239,7 @@
         { class: "stamp" },
         validity(build.profile_expires),
         el("span", { text: `Signed ${Format.date(build.created * 1000)}` }),
-        root.dataset.team
-          ? el("span", { text: `Team ${root.dataset.team}` })
-          : null,
+        team ? el("span", { text: `Team ${team}` }) : null,
       ),
     );
   }
@@ -270,7 +280,7 @@
     err.replaceChildren(...parts);
   }
 
-  function linkify(text) {
+  function linkify(text: string) {
     return text.split(/(https:\/\/\S+)/).map((p) =>
       p.startsWith("https://")
         ? el("a", {
@@ -324,7 +334,7 @@
         el("dd", { text: v }),
       ]),
     );
-    $("bundles").tBodies[0].replaceChildren(
+    $<HTMLTableElement>("bundles").tBodies[0].replaceChildren(
       ...app.bundles.map((b) =>
         el(
           "tr",
@@ -362,7 +372,7 @@
     const rows = job.provisioning || [];
     $("provisioning").hidden = !rows.length;
     $("provisioning")
-      .querySelector("tbody")
+      .querySelector("tbody")!
       .replaceChildren(
         ...rows.map((p) =>
           el(
@@ -399,7 +409,7 @@
     const rows = job.verify?.bundles || [];
     $("verification").hidden = !rows.length;
     $("verification")
-      .querySelector("tbody")
+      .querySelector("tbody")!
       .replaceChildren(
         ...rows.map((c) =>
           el(
@@ -424,9 +434,9 @@
       );
   }
 
-  function appendLog(entries) {
+  function appendLog(entries: Job["log"]) {
     const box = $("log");
-    const follow = $("log-follow").checked;
+    const follow = $<HTMLInputElement>("log-follow").checked;
     for (const e of entries) {
       box.append(
         el(
@@ -440,16 +450,19 @@
     if (follow && entries.length) box.scrollTop = box.scrollHeight;
   }
   $("log-debug").addEventListener("change", (e) =>
-    $("log").classList.toggle("hide-debug", !e.target.checked),
+    $("log").classList.toggle(
+      "hide-debug",
+      !(e.target as HTMLInputElement).checked,
+    ),
   );
   $("log").classList.add("hide-debug");
 
   // --- settings form --------------------------------------------------------------------
 
-  function extensionLabel(bundle) {
+  function extensionLabel(bundle: AppBundle) {
     const file = bundle.relpath
       .split("/")
-      .pop()
+      .pop()!
       .replace(/\.appex$/, "");
     // Widget extensions also host Live Activities and Control Center buttons; the name tells.
     if (/LiveActivit/i.test(file)) return "Live Activities on the Lock Screen";
@@ -460,12 +473,12 @@
 
   function buildOptions() {
     optionsBuilt = true;
-    const form = $("options-form");
+    const form = $<HTMLFormElement>("options-form");
     const name = appName();
 
     form.display_name.value = job.app?.name || "";
-    form.querySelectorAll("[data-app-text]").forEach((node) => {
-      node.textContent = node.dataset.appText.replaceAll("{app}", name);
+    form.querySelectorAll<HTMLElement>("[data-app-text]").forEach((node) => {
+      node.textContent = node.dataset.appText!.replaceAll("{app}", name);
     });
     form.version.placeholder = job.app?.version || "unchanged";
     form.minimum_os.placeholder = job.app?.minimum_os || "unchanged";
@@ -494,7 +507,7 @@
                   class: "meta",
                   text: b.relpath
                     .split("/")
-                    .pop()
+                    .pop()!
                     .replace(/\.appex$/, ""),
                 }),
               ),
@@ -536,24 +549,23 @@
     // "Sign again with other settings" starts from the settings of that build.
     if (job.source_build) applyOptions(form, job.options);
 
-    form.querySelectorAll("[data-attach]").forEach((input) =>
+    form.querySelectorAll<HTMLInputElement>("[data-attach]").forEach((input) =>
       input.addEventListener("change", async () => {
-        for (const file of input.files) {
+        for (const file of input.files ?? []) {
           const body = new FormData();
           body.append("file", file);
           try {
-            const res = await Api.request(
+            const res = await Api.request<{ name: string }>(
               "POST",
               `/api/jobs/${jobId}/attachments`,
               body,
-              false,
             );
             if (input.dataset.attach === "icon") attachments.icon = res.name;
             else if (!attachments.inject.includes(res.name))
               attachments.inject.push(res.name);
             showAttached();
           } catch (err) {
-            showError(err.message);
+            showError(err instanceof Error ? err.message : String(err));
           }
         }
       }),
@@ -563,6 +575,7 @@
       submit(collect(form));
     });
     $("reset-defaults").addEventListener("click", () => resetForm(form));
+    enableSign();
     $("review-cancel").addEventListener("click", async () => {
       if (!confirm(`Cancel? ${name} will not be signed.`)) return;
       await Api.post(`/api/jobs/${jobId}/cancel`);
@@ -570,9 +583,17 @@
     });
   }
 
-  function resetForm(form) {
+  // The page renders Sign app disabled until the form works; inspection-only mode keeps it so.
+  function enableSign() {
+    const button = $<HTMLButtonElement>("sign-button");
+    button.disabled = "inspectionOnly" in button.dataset;
+  }
+
+  function resetForm(form: HTMLFormElement) {
     form.display_name.value = job.app?.name || "";
-    form.querySelector("[name=bundle_id_mode][value=original]").checked = true;
+    form.querySelector<HTMLInputElement>(
+      "[name=bundle_id_mode][value=original]",
+    )!.checked = true;
     for (const name of ["version", "minimum_os", "bundle_id"])
       form[name].value = "";
     for (const name of ["remove_watch_apps", "remove_app_clips"])
@@ -584,7 +605,7 @@
     ])
       form[name].checked = false;
     form
-      .querySelectorAll("[data-ext], [data-dylib]")
+      .querySelectorAll<HTMLInputElement>("[data-ext], [data-dylib]")
       .forEach((c) => (c.checked = true));
     form.zip_level.value = "";
     attachments.inject = [];
@@ -602,7 +623,7 @@
   }
 
   // Pre-fill the form with the settings of the build that is signed again.
-  function applyOptions(form, saved) {
+  function applyOptions(form: HTMLFormElement, saved: Partial<Options>) {
     if (!saved || !Object.keys(saved).length) return;
     $("preset-note").hidden = false;
     $("preset-note").textContent =
@@ -610,25 +631,25 @@
     if (saved.display_name) form.display_name.value = saved.display_name;
     if (saved.minimum_os) form.minimum_os.value = saved.minimum_os;
     if (saved.bundle_id) form.bundle_id.value = saved.bundle_id;
-    form.querySelector(
+    form.querySelector<HTMLInputElement>(
       `[name=bundle_id_mode][value=${saved.bundle_id_mode === "app_id" ? "app_id" : "original"}]`,
-    ).checked = true;
+    )!.checked = true;
     for (const key of [
       "remove_watch_apps",
       "remove_app_clips",
       "inject_into_extensions",
       "enable_file_sharing",
       "remove_device_restrictions",
-    ])
+    ] as const)
       if (key in saved) form[key].checked = !!saved[key];
     const removed = new Set(saved.remove_extensions || []);
-    form.querySelectorAll("[data-ext]").forEach((c) => {
-      c.checked = !saved.remove_all_extensions && !removed.has(c.dataset.ext);
+    form.querySelectorAll<HTMLInputElement>("[data-ext]").forEach((c) => {
+      c.checked = !saved.remove_all_extensions && !removed.has(c.dataset.ext!);
     });
     const dropped = new Set(saved.remove_dylibs || []);
     form
-      .querySelectorAll("[data-dylib]")
-      .forEach((c) => (c.checked = !dropped.has(c.dataset.dylib)));
+      .querySelectorAll<HTMLInputElement>("[data-dylib]")
+      .forEach((c) => (c.checked = !dropped.has(c.dataset.dylib!)));
     if (saved.zip_level != null) form.zip_level.value = String(saved.zip_level);
     // Open the advanced section when one of these settings lives there.
     const advanced =
@@ -638,30 +659,34 @@
       dropped.size ||
       saved.enable_file_sharing ||
       saved.remove_device_restrictions;
-    if (advanced) $("advanced").open = true;
+    if (advanced) $<HTMLDetailsElement>("advanced").open = true;
   }
 
-  function collect(form) {
-    const value = (name) => form[name].value.trim();
+  function collect(form: HTMLFormElement) {
+    const value = (name: string): string => form[name].value.trim();
     const customId = value("bundle_id");
     const name = value("display_name");
-    const opts = {
+    const opts: Options = {
       display_name: name && name !== job.app?.name ? name : "",
       // An own bundle ID always means "original" mode with that ID.
       bundle_id_mode: customId ? "original" : form.bundle_id_mode.value,
       bundle_id: customId,
       version: value("version"),
       minimum_os: value("minimum_os"),
-      remove_extensions: [...form.querySelectorAll("[data-ext]")]
+      remove_extensions: [
+        ...form.querySelectorAll<HTMLInputElement>("[data-ext]"),
+      ]
         .filter((c) => !c.checked)
-        .map((c) => c.dataset.ext),
+        .map((c) => c.dataset.ext!),
       remove_watch_apps: form.remove_watch_apps.checked,
       remove_app_clips: form.remove_app_clips.checked,
       inject: attachments.inject,
       inject_into_extensions: form.inject_into_extensions.checked,
-      remove_dylibs: [...form.querySelectorAll("[data-dylib]")]
+      remove_dylibs: [
+        ...form.querySelectorAll<HTMLInputElement>("[data-dylib]"),
+      ]
         .filter((c) => !c.checked)
-        .map((c) => c.dataset.dylib),
+        .map((c) => c.dataset.dylib!),
       enable_file_sharing: form.enable_file_sharing.checked,
       remove_device_restrictions: form.remove_device_restrictions.checked,
       icon: attachments.icon,
@@ -671,22 +696,27 @@
     return opts;
   }
 
-  async function submit(options) {
+  async function submit(options: Options) {
     $("options-error").hidden = true;
-    $("sign-button").disabled = true;
+    $<HTMLButtonElement>("sign-button").disabled = true;
     try {
       await Api.post(`/api/jobs/${jobId}/options`, options);
       $("review").hidden = true;
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({
+        top: 0,
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
       poll();
     } catch (err) {
-      showError(err.message);
+      showError(err instanceof Error ? err.message : String(err));
     } finally {
-      $("sign-button").disabled = false;
+      enableSign();
     }
   }
 
-  function showError(message) {
+  function showError(message: string) {
     const box = $("options-error");
     box.textContent = message;
     box.hidden = false;
@@ -707,11 +737,11 @@
     }
   });
 
-  let timer = null;
+  let timer: number | undefined;
   async function poll() {
     clearTimeout(timer);
     try {
-      const data = await Api.get(`/api/jobs/${jobId}?since=${logCount}`);
+      const data = await Api.get<Job>(`/api/jobs/${jobId}?since=${logCount}`);
       appendLog(data.log);
       logCount = data.log_total;
       job = data;
@@ -724,6 +754,9 @@
     else if (job.state === "review") timer = setTimeout(poll, 5000);
   }
 
+  $<HTMLDetailsElement>("tech").open = matchMedia(
+    "(min-width: 1220px)",
+  ).matches;
   render();
   appendLog(job.log);
   logCount = job.log_total;

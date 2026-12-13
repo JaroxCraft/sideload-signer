@@ -10,3 +10,7 @@ secrets/
 *.mobileprovision
 *.ipa
 .env
+node_modules/
+# Built from frontend/ (bun run build). Docker and CI build them; they are not committed.
+/src/sideload_signer/web/static/*
+!/src/sideload_signer/web/static/favicon.svg

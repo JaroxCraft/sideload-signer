@@ -38,6 +38,10 @@ sideload-signer = "sideload_signer.__main__:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/sideload_signer"]
 
+[tool.hatch.build]
+# The browser assets are built (bun run build) and ignored by git, but belong in the package.
+artifacts = ["src/sideload_signer/web/static/*"]
+
 [tool.ruff]
 line-length = 120
 target-version = "py312"

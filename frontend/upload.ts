@@ -2,18 +2,18 @@
 "use strict";
 
 (() => {
-  const zone = document.getElementById("dropzone");
-  const input = document.getElementById("file");
+  const zone = document.getElementById("dropzone")!;
+  const input = document.querySelector<HTMLInputElement>("#file")!;
   if (!zone || !input) return;
-  const box = document.getElementById("upload-progress");
-  const errorBox = document.getElementById("upload-error");
-  const bar = document.getElementById("upload-bar");
-  const label = document.getElementById("upload-name");
-  const bytesEl = document.getElementById("upload-bytes");
-  const speedEl = document.getElementById("upload-speed");
-  const etaEl = document.getElementById("upload-eta");
-  const cancel = document.getElementById("upload-cancel");
-  let xhr = null;
+  const box = document.getElementById("upload-progress")!;
+  const errorBox = document.getElementById("upload-error")!;
+  const bar = document.getElementById("upload-bar")!;
+  const label = document.getElementById("upload-name")!;
+  const bytesEl = document.getElementById("upload-bytes")!;
+  const speedEl = document.getElementById("upload-speed")!;
+  const etaEl = document.getElementById("upload-eta")!;
+  const cancel = document.getElementById("upload-cancel")!;
+  let xhr: XMLHttpRequest | null = null;
 
   // Re-signing can produce several builds with identical version numbers on the same day.
   const signedAt = new Intl.DateTimeFormat("en-GB", {
@@ -24,7 +24,7 @@
     minute: "2-digit",
     second: "2-digit",
   });
-  document.querySelectorAll("[data-signed]").forEach((stamp) => {
+  document.querySelectorAll<HTMLElement>("[data-signed]").forEach((stamp) => {
     stamp.textContent = signedAt.format(Number(stamp.dataset.signed) * 1000);
   });
 
@@ -37,20 +37,21 @@
     zone.classList.add("drag");
   });
   zone.addEventListener("dragleave", (event) => {
-    if (!zone.contains(event.relatedTarget)) zone.classList.remove("drag");
+    if (!zone.contains(event.relatedTarget as Node | null))
+      zone.classList.remove("drag");
   });
   zone.addEventListener("drop", (e) => {
     e.preventDefault();
     zone.classList.remove("drag");
-    if (e.dataTransfer.files.length) start(e.dataTransfer.files[0]);
+    if (e.dataTransfer?.files.length) start(e.dataTransfer.files[0]);
   });
   input.addEventListener(
     "change",
-    () => input.files.length && start(input.files[0]),
+    () => input.files?.length && start(input.files[0]),
   );
   cancel.addEventListener("click", () => xhr && xhr.abort());
 
-  function start(file) {
+  function start(file: File) {
     if (xhr) return;
     errorBox.hidden = true;
     if (!file.name.toLowerCase().endsWith(".ipa"))
@@ -64,7 +65,8 @@
       lastLoaded = 0,
       lastTime = performance.now();
     const startTime = lastTime;
-    xhr = new XMLHttpRequest();
+    const request = new XMLHttpRequest();
+    xhr = request;
     const url = `/api/uploads?filename=${encodeURIComponent(file.name)}&review=1`;
     xhr.open("POST", url);
     xhr.setRequestHeader("X-Requested-With", "sideload-signer");
@@ -80,7 +82,7 @@
         lastTime = now;
       }
       const pct = (e.loaded / e.total) * 100;
-      bar.style.setProperty("--p", e.loaded / e.total);
+      bar.style.setProperty("--p", String(e.loaded / e.total));
       bytesEl.textContent = `${Format.bytes(e.loaded)} of ${Format.bytes(e.total)} (${pct.toFixed(0)}%)`;
       speedEl.textContent = speed ? Format.bytes(speed) + "/s" : "";
       etaEl.textContent =
@@ -91,17 +93,17 @@
     xhr.onload = () => {
       const avg = file.size / ((performance.now() - startTime) / 1000);
       speedEl.textContent = "average " + Format.bytes(avg) + "/s";
-      if (xhr.status === 200) {
-        const data = JSON.parse(xhr.responseText);
+      if (request.status === 200) {
+        const data = JSON.parse(request.responseText);
         location.href = data.url;
       } else {
-        let msg = xhr.responseText;
+        let msg = request.responseText;
         try {
           msg = JSON.parse(msg).detail;
         } catch (_) {
           /* plain text */
         }
-        fail(msg || `Upload failed (${xhr.status})`);
+        fail(msg || `Upload failed (${request.status})`);
       }
     };
     xhr.onerror = () => fail("The connection was interrupted.");
@@ -109,7 +111,7 @@
     xhr.send(file);
   }
 
-  function fail(message) {
+  function fail(message: string) {
     xhr = null;
     box.hidden = true;
     zone.hidden = false;

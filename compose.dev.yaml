@@ -1,9 +1,27 @@
 name: sideload-signer-dev
 services:
+  # Rebuilds the browser assets in src/sideload_signer/web/static whenever frontend/ changes.
+  frontend:
+    build:
+      context: .
+      target: frontend
+    volumes:
+      - ./frontend:/build/frontend:ro
+      - ./src/sideload_signer/web/static:/build/src/sideload_signer/web/static
+    healthcheck:
+      test: ["CMD", "test", "-s", "/build/src/sideload_signer/web/static/common.js"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+    security_opt: ["no-new-privileges:true"]
+
   web:
     build:
       context: .
       target: dev
+    depends_on:
+      frontend:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${DEV_PORT:-8790}:8000"
     environment:

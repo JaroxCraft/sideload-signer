@@ -1,21 +1,33 @@
 // Shared helpers for every page.
 "use strict";
 
-// iPhones and iPads (iPadOS reports itself as a Mac with touch).
-const isIOS =
-  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-if (isIOS) document.documentElement.classList.add("ios");
+// iOS does not know extensions like .ipa or .p8. A picker that only names those counts as accepting
+// anything there, so Safari also offers photos and the camera. A file type iOS knows, which is not
+// an image, makes it open Files directly. Other systems keep the plain extensions: Windows would
+// show programs for application/octet-stream.
+if (document.documentElement.classList.contains("ios")) {
+  for (const input of document.querySelectorAll<HTMLInputElement>(
+    "input[data-ios-accept]",
+  ))
+    input.accept += "," + input.dataset.iosAccept;
+}
 
 const Api = {
-  async request(method, url, body, isJson = true) {
-    const headers = { "X-Requested-With": "sideload-signer" };
+  async request<T = unknown>(
+    method: string,
+    url: string,
+    body?: unknown,
+  ): Promise<T> {
+    const isJson = !(body instanceof FormData);
+    const headers: Record<string, string> = {
+      "X-Requested-With": "sideload-signer",
+    };
     if (body !== undefined && isJson)
       headers["Content-Type"] = "application/json";
     const res = await fetch(url, {
       method,
       headers,
-      body: isJson && body !== undefined ? JSON.stringify(body) : body,
+      body: isJson ? JSON.stringify(body) : body,
     });
     if (res.status === 401) {
       location.href = "/login?next=" + encodeURIComponent(location.pathname);
@@ -27,13 +39,13 @@ const Api = {
     if (!res.ok) throw new Error(data?.detail || data || res.statusText);
     return data;
   },
-  get: (url) => Api.request("GET", url),
-  post: (url, body) => Api.request("POST", url, body),
-  del: (url) => Api.request("DELETE", url),
+  get: <T>(url: string) => Api.request<T>("GET", url),
+  post: <T>(url: string, body?: unknown) => Api.request<T>("POST", url, body),
+  del: (url: string) => Api.request("DELETE", url),
 };
 
 const Format = {
-  bytes(n) {
+  bytes(n: number) {
     if (n == null) return "–";
     const units = ["B", "KB", "MB", "GB"];
     let i = 0;
@@ -43,7 +55,7 @@ const Format = {
     }
     return (i < 2 ? n.toFixed(0) : n.toFixed(1)) + " " + units[i];
   },
-  duration(s) {
+  duration(s: number) {
     if (s == null || !isFinite(s)) return "";
     if (s < 1) return "<1 s";
     if (s < 60) return Math.round(s) + " s";
@@ -51,14 +63,14 @@ const Format = {
       r = Math.round(s % 60);
     return r ? `${m} min ${r} s` : `${m} min`;
   },
-  time(ts) {
+  time(ts: number) {
     return new Date(ts * 1000).toLocaleTimeString([], {
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
     });
   },
-  date(iso) {
+  date(iso: string | number) {
     return iso
       ? new Date(iso).toLocaleDateString("en-GB", {
           day: "numeric",
@@ -69,14 +81,18 @@ const Format = {
   },
 };
 
-function el(tag, attrs = {}, ...children) {
+type Child = Node | string | null;
+function el(
+  tag: string,
+  attrs: Record<string, string | number | boolean | undefined> = {},
+  ...children: (Child | Child[])[]
+) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (v == null || v === false) continue;
-    if (k === "class") node.className = v;
-    else if (k === "text") node.textContent = v;
-    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
-    else node.setAttribute(k, v === true ? "" : v);
+    if (k === "class") node.className = String(v);
+    else if (k === "text") node.textContent = String(v);
+    else node.setAttribute(k, v === true ? "" : String(v));
   }
   for (const c of children.flat())
     if (c != null)
@@ -85,13 +101,15 @@ function el(tag, attrs = {}, ...children) {
 }
 
 // A line icon from app.css, e.g. icon("i i-check").
-function icon(cls) {
+function icon(cls: string) {
   return el("span", { class: cls, "aria-hidden": "true" });
 }
 
 // The seal with "Valid until …" (amber within 30 days, red once expired), like _macros.html.
-function validity(expires) {
-  const days = expires ? (new Date(expires) - Date.now()) / 86400000 : null;
+function validity(expires: string) {
+  const days = expires
+    ? (new Date(expires).getTime() - Date.now()) / 86400000
+    : null;
   const cls =
     days == null ? "" : days < 0 ? " expired" : days < 30 ? " soon" : "";
   return el(
@@ -104,7 +122,9 @@ function validity(expires) {
 
 // Delete buttons on build pages.
 document.addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-delete-build]");
+  const button =
+    event.target instanceof Element &&
+    event.target.closest<HTMLButtonElement>("[data-delete-build]");
   if (!button) return;
   if (!confirm("Delete this version? Apps already installed keep working."))
     return;
@@ -112,8 +132,40 @@ document.addEventListener("click", async (event) => {
   location.href = "/";
 });
 
+// Copy buttons: copy the text of the element named by data-copy.
+document.addEventListener("click", async (event) => {
+  const button =
+    event.target instanceof Element &&
+    event.target.closest<HTMLButtonElement>("[data-copy]");
+  const source = button && document.getElementById(button.dataset.copy!);
+  if (!button || !source) return;
+  let copied: boolean;
+  try {
+    await navigator.clipboard.writeText(source.textContent!.trim());
+    copied = true;
+  } catch {
+    // The Clipboard API needs HTTPS or localhost. Otherwise select the text and copy that.
+    getSelection()?.selectAllChildren(source);
+    copied = document.execCommand("copy");
+  }
+  const label = button.lastElementChild!;
+  const icon = button.firstElementChild!;
+  // If copying failed, the command stays selected for the user to copy.
+  label.textContent = copied ? "Copied" : "Selected";
+  if (copied) icon.classList.replace("i-copy", "i-check");
+  button.classList.toggle("copied", copied);
+  clearTimeout(Number(button.dataset.timer));
+  button.dataset.timer = String(
+    setTimeout(() => {
+      label.textContent = "Copy";
+      icon.classList.replace("i-check", "i-copy");
+      button.classList.remove("copied");
+    }, 2000),
+  );
+});
+
 // Text with **bold** markers -> nodes (never HTML, so user data stays inert).
-function richText(text) {
+function richText(text: string) {
   return text
     .split(/(\*\*[^*]+\*\*)/)
     .filter(Boolean)
@@ -125,7 +177,18 @@ function richText(text) {
 }
 
 // A guided fix (see signing/fixes.py) as a card with numbered steps.
-function renderFix(fix, { resignBuild } = {}) {
+interface Fix {
+  title: string;
+  problem: string;
+  steps: string[];
+  link?: string;
+  link_label?: string;
+  alternative?: string;
+}
+function renderFix(
+  fix: Fix,
+  { resignBuild }: { resignBuild?: string | null } = {},
+) {
   const actions = el(
     "div",
     { class: "row gap wrap" },
@@ -166,17 +229,31 @@ function renderFix(fix, { resignBuild } = {}) {
 
 // "Sign again" buttons (build page, job result, fixes).
 document.addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-resign]");
+  const button =
+    event.target instanceof Element &&
+    event.target.closest<HTMLButtonElement>("[data-resign]");
   if (!button) return;
   button.disabled = true;
   try {
     const review = button.dataset.review === "1" ? 1 : 0;
-    const data = await Api.post(
+    const data = await Api.post<{ url: string }>(
       `/api/builds/${button.dataset.resign}/resign?review=${review}`,
     );
     location.href = data.url;
   } catch (err) {
     button.disabled = false;
-    alert(err.message);
+    alert(err instanceof Error ? err.message : String(err));
   }
 });
+
+const fixesBox = document.getElementById("build-fixes");
+if (fixesBox) {
+  const fixes: Fix[] = JSON.parse(
+    document.getElementById("fixes-data")!.textContent!,
+  );
+  fixesBox.replaceChildren(
+    ...fixes.map((fix) =>
+      renderFix(fix, { resignBuild: fixesBox.dataset.build }),
+    ),
+  );
+}

@@ -1,0 +1,3 @@
+# Run package binaries (tsc, prettier) on Bun instead of Node.
+[run]
+bun = true

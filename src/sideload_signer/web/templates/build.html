@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import receipt, validity %}
-{% block main_class %}job{% endblock %}
+{% block main_class %}build{% endblock %}
 {% block title %}{{ build.name }} {{ build.version }} · Sideload Signer{% endblock %}
 {% block content %}
 {% set more %}
@@ -10,10 +10,13 @@
   <button class="button" data-resign="{{ build.build_id }}" data-review="1">Sign again with other settings</button>
   {% endif %}
 {% endset %}
+<div class="build-summary">
+<div>
 {{ receipt(build, build.name, more, show_bundle_id=true) }}
 <p class="small muted">Installing replaces an app with the same bundle ID and keeps its data</p>
 
-<div id="build-fixes" class="section"></div>
+<script id="fixes-data" type="application/json">{{ build.fixes|tojson }}</script>
+<div id="build-fixes" {% if build.has_source %}data-build="{{ build.build_id }}"{% endif %}></div>
 {% if build.warnings %}
 <section class="card notice">
   <h2><span class="i lg i-alert" aria-hidden="true"></span>Good to know</h2>
@@ -21,6 +24,7 @@
 </section>
 {% endif %}
 
+</div>
 <section class="card">
   <h2>Details</h2>
   <dl class="facts">
@@ -39,6 +43,7 @@
   {% endif %}
 </section>
 
+</div>
 {% if build.provisioning %}
 <section class="card">
   <h2>Provisioning</h2>
@@ -75,14 +80,4 @@
   {% if build.job_id %}<a class="button" href="/jobs/{{ build.job_id }}">Job log</a>{% endif %}
   <button class="button danger" data-delete-build="{{ build.build_id }}"><span class="i i-trash" aria-hidden="true"></span>Delete this version</button>
 </div>
-{% endblock %}
-{% block scripts %}
-<script id="fixes-data" type="application/json">{{ build.fixes|tojson }}</script>
-<script>
-  (() => {
-    const fixes = JSON.parse(document.getElementById("fixes-data").textContent);
-    const resign = {{ build.build_id|tojson if build.has_source else 'null' }};
-    document.getElementById("build-fixes").replaceChildren(...fixes.map((f) => renderFix(f, { resignBuild: resign })));
-  })();
-</script>
 {% endblock %}

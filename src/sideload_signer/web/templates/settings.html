@@ -16,6 +16,7 @@
 {% if saved %}<p class="note" role="status">Settings saved. {% if ready %}<a href="/">Go to apps</a>{% endif %}</p>{% endif %}
 {% if not ready %}<p class="note">To enable signing, add a certificate, an App Store Connect key and both IDs. You can save your progress at any time.</p>{% endif %}
 <form id="settings" method="post" enctype="multipart/form-data" action="/api/settings">
+  <div class="sections">
   <section class="card stack">
     <h2>Signing certificate</h2>
     {% if identity %}
@@ -25,21 +26,21 @@
       <dt>Expires</dt><dd>{{ identity.expires.isoformat()|date }}</dd>
     </dl>
     {% endif %}
-    {{ field("CERT_P12", "Replace certificate (.p12)" if identity else "Distribution certificate and private key (.p12)", type="file", attrs='accept=".p12,.pfx"') }}
+    {{ field("CERT_P12", "Replace certificate (.p12)" if identity else "Distribution certificate and private key (.p12)", type="file", attrs='accept=".p12,.pfx" data-ios-accept="application/x-pkcs12"') }}
     {{ field("CERT_P12_PASSWORD", "Certificate password", type="password", attrs='autocomplete="off" placeholder="Leave blank to keep unchanged"') }}
     {% if "CERT_P12_PASSWORD" not in locked and settings.cert_password %}
-    <label><input type="checkbox" name="clear_password"> Use an empty certificate password</label>
+    <label class="check"><input type="checkbox" name="clear_password"> Use an empty certificate password</label>
     {% endif %}
     {% if settings.cert_p12 and "CERT_P12" not in locked %}
-    <label><input type="checkbox" name="remove_CERT_P12"> Remove certificate and saved password</label>
+    <label class="check remove"><input type="checkbox" name="remove_CERT_P12"><span class="i i-trash" aria-hidden="true"></span>Remove certificate and saved password</label>
     {% endif %}
   </section>
   <section class="card stack">
     <h2>App Store Connect</h2>
     {% set has_key = settings.asc_key_file and settings.asc_key_file.is_file() %}
-    {{ field("ASC_KEY_FILE", "Replace team key (.p8)" if has_key else "Team private key (.p8)", type="file", attrs='accept=".p8"') }}
+    {{ field("ASC_KEY_FILE", "Replace team key (.p8)" if has_key else "Team private key (.p8)", type="file", attrs='accept=".p8" data-ios-accept="application/octet-stream"') }}
     {% if has_key and "ASC_KEY_FILE" not in locked %}
-    <label><input type="checkbox" name="remove_ASC_KEY_FILE"> Remove saved key</label>
+    <label class="check remove"><input type="checkbox" name="remove_ASC_KEY_FILE"><span class="i i-trash" aria-hidden="true"></span>Remove saved key</label>
     {% endif %}
     {{ field("ASC_KEY_ID", "Key ID", settings.asc_key_id) }}
     {{ field("ASC_ISSUER_ID", "Issuer ID", settings.asc_issuer_id) }}
@@ -57,10 +58,11 @@
     {{ field("APP_PASSWORD", "New login password", type="password", attrs='autocomplete="new-password" minlength="8" placeholder="Leave blank to keep unchanged"') }}
     {{ field("SESSION_DAYS", "Login lifetime (days)", settings.session_days, "number", 'min="1" max="3650" required') }}
   </section>
+  </div>
   <div class="row gap wrap">
     <button class="primary">Save settings</button>
     <p class="error-text small" role="alert"></p>
   </div>
 </form>
 {% endblock %}
-{% block scripts %}<script src="/static/settings.js?v={{ version }}"></script>{% endblock %}
+{% block scripts %}<script src="/static/settings.js?v={{ asset_version }}" defer blocking="render"></script>{% endblock %}

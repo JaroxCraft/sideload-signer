@@ -54,6 +54,7 @@ after checking data compatibility. Publishing an image does not restart a deploy
 ```sh
 git clone --recurse-submodules https://github.com/JaroxCraft/sideload-signer && cd sideload-signer
 uv sync   # creates .venv from uv.lock, dev tools included
+bun install && bun run build   # the browser assets, see Frontend
 .venv/bin/pytest
 ```
 
@@ -70,6 +71,18 @@ DATA_DIR=./data ZSIGN=/path/to/zsign .venv/bin/sideload-signer
 
 Open http://127.0.0.1:8000 and complete setup in Settings.
 
+## Frontend
+
+Edit the TypeScript and CSS in `frontend/`. `bun run build` type-checks them and writes the
+browser assets to `src/sideload_signer/web/static/`, together with Inter from
+`@fontsource-variable/inter` for browsers without Apple's system font. Those files are built, not
+committed: the Docker image builds them in a Bun stage and ships only the output, and the
+development Compose file runs `bun run dev`, which rebuilds them on every change in `frontend/`.
+The development server then reloads the page. Natively, run `bun install` once and `bun run build`
+(or `bun run dev`) before starting the app or the tests. Python packages built from a checkout
+include the assets once they are built. Run `bunx prettier --write frontend` to format the
+sources.
+
 ## Checks
 
 Feature branch pushes without an open pull request do not start CI. Opening, reopening or
@@ -82,8 +95,10 @@ Every pull request runs:
 ruff check src tests
 ruff format --check src tests
 mypy
+bun install --frozen-lockfile
+bun run check   # formatting and types
+bun run build   # pytest serves the built assets
 pytest
-bunx --bun prettier@3 --check "src/sideload_signer/web/static/*.{js,css}"
 docker build .
 ```
 
