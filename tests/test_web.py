@@ -302,10 +302,23 @@ def test_upload_cancel_and_expiry(tmp_path):
     assert not services.store.all()
 
 
+def test_upload_creation_accepts_only_empty_chunked_requests(tmp_path):
+    client, _ = make_client(tmp_path)
+    login(client)
+    headers = {**TUS, "Upload-Length": "12"}
+    response = client.post("/api/uploads", headers=headers, content=iter(()))
+    assert response.request.headers["Transfer-Encoding"] == "chunked"
+    assert response.status_code == 201, response.text
+    assert append(client, response.headers["Location"], 0, b"PK").status_code == 204
+    assert client.post("/api/uploads", headers=headers, content=iter([b"PK"])).status_code == 400
+    assert client.post("/api/uploads", headers=headers, content=b"PK").status_code == 400
+
+
 def test_upload_rejects_invalid_headers(tmp_path):
     client, _ = make_client(tmp_path, max_upload_mb=1)
     login(client)
     assert client.post("/api/uploads", headers=TUS).status_code == 400
+    assert client.post("/api/uploads", headers={**TUS, "Upload-Length": "0"}).status_code == 400
     assert client.post("/api/uploads", headers={**TUS, "Upload-Length": "2000000"}).status_code == 413
     url = create_upload(client, 12)
     assert client.patch(url, headers=TUS, content=b"PK").status_code == 415
