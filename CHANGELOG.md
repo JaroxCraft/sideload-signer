@@ -4,6 +4,30 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org).
 
+## [3.0.0](https://github.com/JaroxCraft/sideload-signer/compare/v2.3.1...v3.0.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **uploads:** POST /api/uploads now creates a tus session. Send IPA bytes with PATCH and POST to the session's /finish endpoint to create a review job. The raw-body upload and review=0 shortcut are removed.
+
+### Features
+
+* manage signing credentials in the web UI and speed up IPA review ([#17](https://github.com/JaroxCraft/sideload-signer/issues/17)) ([7e4c4db](https://github.com/JaroxCraft/sideload-signer/commit/7e4c4dbd30351d8bedc5e95cb8c6b97cee9d2499))
+* **uploads:** resume IPA transfers across navigation and dev reloads ([#26](https://github.com/JaroxCraft/sideload-signer/issues/26)) ([d4abc02](https://github.com/JaroxCraft/sideload-signer/commit/d4abc02c263a6909c837574b3bdd884fa87aff11))
+* **web:** redesign the layout and move frontend to TypeScript ([#20](https://github.com/JaroxCraft/sideload-signer/issues/20)) ([8e8d60b](https://github.com/JaroxCraft/sideload-signer/commit/8e8d60bc901b6787deb193d88191acc4802689c4))
+
+
+### Bug Fixes
+
+* retry ad hoc profile creation when names collide ([#22](https://github.com/JaroxCraft/sideload-signer/issues/22)) ([16cacd4](https://github.com/JaroxCraft/sideload-signer/commit/16cacd4870f500f4245d9ae5d329746bf2db8565))
+* **uploads:** accept empty chunked requests when creating tus sessions ([#28](https://github.com/JaroxCraft/sideload-signer/issues/28)) ([45c9e4c](https://github.com/JaroxCraft/sideload-signer/commit/45c9e4c69ed986ab01e801afe549c127e4c590bb))
+
+
+### Documentation
+
+* use make targets in local setup docs ([#27](https://github.com/JaroxCraft/sideload-signer/issues/27)) ([6d87cf5](https://github.com/JaroxCraft/sideload-signer/commit/6d87cf554a7c608d4ffd7fc4751bb6567b6912af))
+
 ## [2.3.1](https://github.com/JaroxCraft/sideload-signer/compare/v2.3.0...v2.3.1) (2026-12-12)
 
 
