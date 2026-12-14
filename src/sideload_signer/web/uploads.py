@@ -111,8 +111,16 @@ def add_upload_routes(app: FastAPI, site: Site, safe_filename: Callable[[str], s
             raise HTTPException(400, "Please upload an .ipa file.", headers=HEADERS)
         length = _number(request, "Upload-Length")
         check_size(length)
-        if length < 2 or request.headers.get("content-length", "0") != "0" or "transfer-encoding" in request.headers:
-            raise HTTPException(400, "Create an empty session for a non-empty IPA.", headers=HEADERS)
+        if length < 2:
+            raise HTTPException(400, "The IPA must be at least two bytes long.", headers=HEADERS)
+        # A proxy can forward an empty POST with chunked framing. Reject actual
+        # data on the first chunk without buffering the entire request.
+        try:
+            async for chunk in request.stream():
+                if chunk:
+                    raise HTTPException(400, "Create the upload session without a request body.", headers=HEADERS)
+        except ClientDisconnect:
+            return Response(status_code=499, headers=HEADERS)
         root.mkdir(exist_ok=True, parents=True)
         folder = root / Job.new_id()
         folder.mkdir()
