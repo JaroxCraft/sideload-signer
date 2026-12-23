@@ -186,7 +186,7 @@ pub fn apps(site: &Site) -> Html {
             (setting(named("MAX_UPLOAD_MB", "Largest upload"), html! {
                 p { "Bigger files are refused. Raise it if an app does not fit." }
                 p class="effect" { "Applies to the next upload." }
-            }, control.choice("MAX_UPLOAD_MB", "Largest upload", settings.max_upload_mb as i64, 4096, &[1000, 2000, 4096, 8000, 16000], |value| bytes(value as u64 * 1_000_000))))
+            }, control.choice("MAX_UPLOAD_MB", "Largest upload", settings.max_upload_mb as i64, 4000, &[1000, 2000, 4000, 8000, 16000], |value| bytes(value as u64 * 1_000_000))))
         }))
     }
 }
