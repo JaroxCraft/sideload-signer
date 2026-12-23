@@ -30,7 +30,7 @@ Everything the service stores is in the `data` folder. Stop the service so the f
 
 ```sh
 docker compose stop
-sudo sh -c 'umask 077; tar -czf new-backup.tar.gz compose.yaml data && mv new-backup.tar.gz sideload-signer-backup.tar.gz'
+sudo sh -c 'umask 077; rm -f new-backup.tar.gz; tar -czf new-backup.tar.gz compose.yaml data && mv new-backup.tar.gz sideload-signer-backup.tar.gz'
 docker compose start
 ```
 
