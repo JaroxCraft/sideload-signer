@@ -119,22 +119,37 @@
   width: 44px;
 }
 
+.add-tile .add {
+  align-content: start;
+  /* The dashed border is 1px thicker than the app card border. */
+  padding: 19px;
+}
+
+.add-tile .add .line {
+  padding: 16px;
+}
+
 .add b {
   font-size: 17px;
 }
 
 .halves {
-  align-items: start;
+  border-top: 1px solid var(--line);
   display: grid;
-  gap: 24px;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 40px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: 16px;
+}
+
+.halves > section {
+  min-width: 0;
 }
 
 .halves header {
   align-items: center;
   display: flex;
   justify-content: space-between;
-  margin: -8px 0 4px;
+  margin-bottom: 8px;
 }
 
 .halves header a {
@@ -895,7 +910,13 @@
 
 @media (max-width: 1000px) {
   .halves {
+    gap: 24px;
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .halves > section + section {
+    border-top: 1px solid var(--line);
+    padding-top: 16px;
   }
 }
 

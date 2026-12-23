@@ -86,7 +86,8 @@
   width: 40px;
 }
 
-.icon.big {
+.icon.big,
+.add-tile .add .line {
   height: 72px;
   width: 72px;
 }

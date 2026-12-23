@@ -79,11 +79,11 @@ pub fn home(site: &Arc<Site>) -> Html {
             } }
         }
         div class="halves" {
-            section class="card" {
+            section {
                 header { h2 { "Recent activity" } a href="/jobs" { "Show all" (icon!("chevron-right")) } }
                 (entries(site, RECENT))
             }
-            section class="card" {
+            section {
                 header { h2 { "Signing" } a href="/status" { "Details" (icon!("chevron-right")) } }
                 (summary(site))
             }

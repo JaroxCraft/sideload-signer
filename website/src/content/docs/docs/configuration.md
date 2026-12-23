@@ -25,7 +25,7 @@ Run `docker compose up -d` after each change.
 | --- | --- | --- |
 | `PUBLIC_URL` | `http://localhost:8000` | HTTPS address your iPhone uses |
 | `KEEP_BUILDS` | `-1` | Versions kept per app. `-1` keeps all |
-| `MAX_UPLOAD_MB` | `4096` | Largest allowed IPA in MB |
+| `MAX_UPLOAD_MB` | `4000` | Largest allowed IPA in MB |
 | `ZIP_LEVEL` | `6` | Default compression, from `0` (none) to `9` (smallest). From `7` on, signing takes much longer |
 | `DATA_DIR` | `/data` | Where everything is stored |
 
