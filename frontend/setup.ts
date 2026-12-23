@@ -26,6 +26,15 @@ export async function submitStep(form: HTMLFormElement) {
   }
 }
 
+/** A field for a file names the one that was chosen. */
+export function showChosen(input: HTMLInputElement) {
+  const label = input.parentElement!.querySelector<HTMLElement>("[data-empty]");
+  if (!label) return; // attached files get a list of their own
+  const chosen = input.files?.[0];
+  label.textContent = chosen?.name ?? label.dataset.empty!;
+  input.parentElement!.classList.toggle("chosen", !!chosen);
+}
+
 /** Apple names the file AuthKey_<Key ID>.p8. */
 export function readKeyId(input: HTMLInputElement) {
   const id = /^AuthKey_(\w+)\.p8$/.exec(input.files?.[0]?.name ?? "")?.[1];

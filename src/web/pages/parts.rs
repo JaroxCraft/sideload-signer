@@ -24,6 +24,13 @@ pub fn app_icon(url: Option<&str>, name: &str, size: &str) -> Html {
     }
 }
 
+/// A place to drop a file on or to choose it. `what` says which one, such as "the .p8 file". The script puts
+/// the name of the chosen file there.
+pub fn file_field(what: &str, input: Html) -> Html {
+    let text = format!("Drop {what} here, or choose it");
+    html! { div class="file" { (icon!("upload")) span data-empty=(text) { (text) } (input) } }
+}
+
 pub fn build_icon(build: &Build, size: &str) -> Html {
     let url = build.has_icon.then(|| format!("/i/{}/icon.png", build.token));
     app_icon(url.as_deref(), &build.name, size)

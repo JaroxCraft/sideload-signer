@@ -4,7 +4,7 @@
 use maud::{Html, html};
 
 use super::format::{bytes, date, days, urgency};
-use super::parts::icon;
+use super::parts::{file_field, icon};
 use crate::jobs::JobState;
 use crate::web::Site;
 
@@ -84,10 +84,13 @@ impl Control<'_> {
     fn input(&self, name: &str, title: &str, kind: &str, value: &str, extra: &[(&str, &str)]) -> Html {
         let find = |name: &str| extra.iter().find(|(key, _)| *key == name).map(|(_, value)| *value);
         let secret = matches!(kind, "password" | "file");
-        html! {
+        let input = html! {
             input id=(name) name=(name) data-name=(title) type=(kind) value=[(!secret).then_some(value)] accept=[find("accept")] data-ios-accept=[find("ios")]
                 min=[find("min")] minlength=[find("minlength")] placeholder=[find("placeholder")] autocomplete=(find("autocomplete").unwrap_or("off"))
                 required[matches!(kind, "number" | "url")] disabled[self.locked(name)];
+        };
+        html! {
+            @if kind == "file" { (file_field(&format!("the {} file", find("accept").and_then(|list| list.split(',').next()).unwrap_or_default()), input)) } @else { (input) }
             (self.lock_note(name))
         }
     }
@@ -111,9 +114,9 @@ impl Control<'_> {
 }
 
 /// Fields for a new file stay closed while there is a working one, so nothing is replaced by accident.
-fn replace(exists: bool, title: &str, fields: Html) -> Html {
+fn replace(exists: bool, title: &str, file: &str, fields: Html) -> Html {
     html! {
-        @if exists { details class="replace" { summary { (title) } div class="fields" { (fields) } } }
+        @if exists { details class="replace" { summary data-drop={ "Drop the " (file) " file here" } { (title) } div class="fields" { (fields) } } }
         @else { div class="fields" { (fields) } }
     }
 }
@@ -141,8 +144,8 @@ pub fn signing(site: &Site) -> Html {
                     div class="current" { b { "No certificate" } p { "This service can make one in your Apple account, or you add your own." } }
                     div class="actions" { button type="button" class="button" data-post="/api/setup/certificate" data-go="/settings" { "Create a certificate" } }
                 }
-                (replace(active.identity.is_some(), "Replace the certificate", html! {
-                    div class="field" { (named("CERT_P12", "Distribution certificate (.p12)"))
+                (replace(active.identity.is_some(), "Replace the certificate", ".p12", html! {
+                    div class="field wide" { (named("CERT_P12", "Distribution certificate (.p12)"))
                         (control.input("CERT_P12", "Certificate", "file", "", &[("accept", ".p12,.pfx"), ("ios", "application/x-pkcs12")])) }
                     div class="field" { (named("CERT_P12_PASSWORD", "Its password"))
                         (control.input("CERT_P12_PASSWORD", "Certificate password", "password", "", &[("placeholder", if has_password { "Unchanged" } else { "" })]))
@@ -151,7 +154,7 @@ pub fn signing(site: &Site) -> Html {
             }))
             (setting(html! { "Apple team key" }, html! { p { "Lets this service register App IDs and make profiles for you. Create it in App Store Connect under Users and Access, Integrations." } }, html! {
                 @if has_key { div class="current" { b { "Key " (settings.asc_key_id) } p { "Stored privately on your server" } } }
-                (replace(has_key, "Replace the key or its IDs", html! {
+                (replace(has_key, "Replace the key or its IDs", ".p8", html! {
                     div class="field wide" { (named("ASC_KEY_FILE", "Team key (.p8)"))
                         (control.input("ASC_KEY_FILE", "Team key", "file", "", &[("accept", ".p8"), ("ios", "application/octet-stream")])) }
                     div class="field" { (named("ASC_KEY_ID", "Key ID")) (control.input("ASC_KEY_ID", "Key ID", "text", &settings.asc_key_id, &[])) }

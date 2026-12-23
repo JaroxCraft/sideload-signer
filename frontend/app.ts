@@ -12,7 +12,7 @@ import { morphInside } from "./morph";
 import { visit } from "./navigate";
 import { attach, backToStandard, submitOptions, updateOverview } from "./review";
 import { discard, removeCredential, saveSettings, updateSaveBar, useStandard } from "./settings";
-import { fillAddress, readKeyId, submitStep } from "./setup";
+import { fillAddress, readKeyId, showChosen, submitStep } from "./setup";
 import { bindUpload } from "./upload";
 
 const BUSY_REFRESH = 2000;
@@ -132,9 +132,17 @@ document.addEventListener("submit", (event) => {
 document.addEventListener("change", (event) => {
   const input = event.target as HTMLInputElement;
   if (input.matches("[data-attach]")) void attach(input);
+  if (input.type === "file") showChosen(input);
   if (input.name === "ASC_KEY_FILE") readKeyId(input);
   if (input.id === "log-debug") document.getElementById("log")!.classList.toggle("all", input.checked);
 });
+// The fields are only empty after this event.
+document.addEventListener("reset", (event) =>
+  setTimeout(() => {
+    const form = event.target as HTMLFormElement;
+    for (const input of form.querySelectorAll<HTMLInputElement>("input[type=file]")) showChosen(input);
+  }),
+);
 document.addEventListener("input", (event) => {
   const form = (event.target as HTMLInputElement).form;
   if (form?.id === "settings") updateSaveBar();

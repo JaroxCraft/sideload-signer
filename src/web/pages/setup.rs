@@ -7,7 +7,7 @@ use maud::{Html, html};
 use serde_json::Value;
 
 use super::format::date;
-use super::parts::icon;
+use super::parts::{file_field, icon};
 use super::settings::DOCS;
 use crate::count;
 use crate::web::Site;
@@ -92,7 +92,7 @@ pub fn setup(site: &Arc<Site>) -> Html {
                         li { "Copy the Issuer ID, which is above the list." }
                     }
                     (form("/api/setup/key", false, html! { div class="fields" {
-                        (field("ASC_KEY_FILE", "Team key (.p8)", html! { input id="ASC_KEY_FILE" name="ASC_KEY_FILE" type="file" accept=".p8" data-ios-accept="application/octet-stream" required disabled[settings.is_locked("ASC_KEY_FILE")]; }))
+                        div class="field wide" { label for="ASC_KEY_FILE" { "Team key" } (file_field("the .p8 file from Apple", html! { input id="ASC_KEY_FILE" name="ASC_KEY_FILE" type="file" accept=".p8" data-ios-accept="application/octet-stream" required disabled[settings.is_locked("ASC_KEY_FILE")]; })) }
                         (text("ASC_KEY_ID", "Key ID", &settings.asc_key_id))
                         (text("ASC_ISSUER_ID", "Issuer ID", &settings.asc_issuer_id))
                     } }, "Connect", "Asking Apple"))
@@ -102,9 +102,9 @@ pub fn setup(site: &Arc<Site>) -> Html {
                 @if let Some(identity) = &active.identity { (good(html! { (identity.common_name) ", valid until " (date(identity.expires)) })) }
                 @else if has_key {
                     (form("/api/setup/certificate", false, html! {}, "Create a certificate", "Creating it at Apple"))
-                    details { summary { "I already have a .p12 file" }
+                    details { summary data-drop="Drop the .p12 file here" { "I already have a .p12 file" }
                         (form("/api/settings", false, html! { div class="fields" {
-                            (field("CERT_P12", "Distribution certificate (.p12)", html! { input id="CERT_P12" name="CERT_P12" type="file" accept=".p12,.pfx" data-ios-accept="application/x-pkcs12" required; }))
+                            div class="field wide" { label for="CERT_P12" { "Distribution certificate" } (file_field("the .p12 file", html! { input id="CERT_P12" name="CERT_P12" type="file" accept=".p12,.pfx" data-ios-accept="application/x-pkcs12" required; })) }
                             (field("CERT_P12_PASSWORD", "Its password", html! { input id="CERT_P12_PASSWORD" name="CERT_P12_PASSWORD" type="password" autocomplete="off"; }))
                         } }, "Use this certificate", "Checking"))
                     }
