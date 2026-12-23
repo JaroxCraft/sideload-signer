@@ -51,7 +51,8 @@ pub fn shell(site: &Arc<Site>, title: &str, place: Place, content: Html) -> Html
                     nav class="tabs" aria-label="Main" {
                         (entry(Place::Apps, "/", icon!("layout-grid"), "Apps"))
                         (entry(Place::Activity, "/jobs", icon!("history"), "Activity"))
-                        a href="/api" { (icon!("braces")) span { "API" } }
+                        // The only entry that leaves the frame, and says so.
+                        a href="/api" { (icon!("braces")) span class="leaves" { "API" (icon!("arrow-up-right")) } }
                         (entry(Place::Settings, "/settings", icon!("settings"), "Settings"))
                     }
                     div id="running" class="running" data-refresh="/partials/running" { (running(site)) }

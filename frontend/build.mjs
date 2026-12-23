@@ -10,6 +10,7 @@ const scalar = `${root}/node_modules/@scalar/api-reference`;
 
 /** From https://lucide.dev/icons. The pages use them by name; a missing one does not compile. */
 const ICONS = [
+  "arrow-up-right",
   "braces",
   "check",
   "chevron-left",

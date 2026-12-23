@@ -60,6 +60,17 @@
   color: var(--ink);
 }
 
+.tabs .leaves {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+}
+
+.tabs .leaves .line {
+  height: 14px;
+  width: 14px;
+}
+
 .running:empty {
   display: none;
 }
@@ -293,9 +304,19 @@
     color: var(--accent);
   }
 
-  .tabs .line {
+  .tabs a > .line {
     height: 22px;
     width: 22px;
+  }
+
+  /* Beside the word without moving it out of the middle. */
+  .tabs .leaves {
+    margin-right: -16px;
+  }
+
+  .tabs .leaves .line {
+    height: 12px;
+    width: 12px;
   }
 
   .page {
