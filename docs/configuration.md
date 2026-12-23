@@ -36,11 +36,13 @@ saved value. Existing file mounts and password `_FILE` variables remain supporte
 | `DATA_DIR` | `/data` | Signed apps, jobs, profile cache, work folders |
 | `KEEP_BUILDS` | `-1` | Signed builds kept per app; `-1` keeps all (only the newest also keeps its source IPA) |
 | `MAX_UPLOAD_MB` | `4096` | Upload size limit |
-| `ZIP_LEVEL` | `6` | Default compression of signed IPAs (0–9) |
-| `LOG_LEVEL` | `INFO` | `DEBUG` logs every zsign line and API call |
+| `ZIP_LEVEL` | `6` | Default compression of signed IPAs (0–9). Up to 6, files that are already compressed are reused, which is fastest. From 7 on, everything is compressed again |
+| `LOG_LEVEL` | `INFO` | `DEBUG` logs every request to Apple |
 | `LOG_FORMAT` | `text` | `json` for one JSON object per line |
 | `COOKIE_SECURE` | automatic | Secure cookies for HTTPS requests or an HTTPS public URL |
 | `SESSION_DAYS` | `30` | Login lifetime |
+| `TRUSTED_PROXIES` | – | Addresses or ranges of your reverse proxies, such as `172.16.0.0/12,10.0.0.5`. Only their `X-Forwarded-For` and `X-Forwarded-Proto` headers are believed. Without it, failed logins are logged with the proxy's address |
+| `HOST`, `PORT` | `0.0.0.0`, `8000` | Address the service listens on |
 
 The default deployment uses `latest` for stable releases. Set `SIGNER_VERSION` to a published
 version to pin it, or use `edge` to follow `main`.

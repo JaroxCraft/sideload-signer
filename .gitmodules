@@ -1,3 +1,0 @@
-[submodule "zsign/upstream"]
-	path = zsign/upstream
-	url = https://github.com/zhlynn/zsign.git

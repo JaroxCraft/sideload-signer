@@ -1,6 +1,13 @@
 {
   "compilerOptions": {
-    "types": ["node"],
+    "strict": true,
+    "target": "es2023",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": [],
+    "skipLibCheck": true,
     "noEmit": true
-  }
+  },
+  "include": ["frontend/*.ts"]
 }

@@ -1,9 +1,6 @@
-.venv/
-__pycache__/
-*.pyc
+/target/
 data/
 data-dev/
-data-dev-signing/
 secrets/
 *.p12
 *.p8
@@ -12,5 +9,5 @@ secrets/
 .env
 node_modules/
 # Built from frontend/ (bun run build). Docker and CI build them; they are not committed.
-/src/sideload_signer/web/static/*
-!/src/sideload_signer/web/static/favicon.svg
+/static/*
+!/static/favicon.svg

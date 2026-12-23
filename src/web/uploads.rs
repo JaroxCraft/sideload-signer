@@ -1,0 +1,387 @@
+//! Resumable uploads (tus 1.0). Only a complete IPA becomes a job.
+//!
+//! `POST /api/uploads?filename=x.ipa` with `Upload-Length` opens a session, `PATCH` appends, `HEAD` tells
+//! how much arrived, `DELETE` cancels, and `POST …/finish` hands the file to the signer.
+
+use std::collections::HashSet;
+use std::path::{Path as FilePath, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
+
+use axum::Json;
+use axum::Router;
+use axum::body::Body;
+use axum::extract::{Path, Query, Request, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{patch, post};
+use http_body_util::BodyExt;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+use super::error::{Error, Result};
+use super::{Shared, blocking};
+use crate::config::Settings;
+use crate::jobs::{Job, StageState, new_id, now};
+use crate::signing::options::SigningOptions;
+
+const TUS_VERSION: &str = "1.0.0";
+const LIFETIME: Duration = Duration::from_secs(86400);
+const SWEEP_INTERVAL: Duration = Duration::from_secs(3600);
+/// A connection that sends nothing for this long is given up, which frees its session.
+const STALLED: Duration = Duration::from_secs(60);
+/// Our page sends 8 MiB at a time.
+const LARGEST_PIECE: usize = 16 * 1024 * 1024;
+/// Open sessions; more would only fill the disk with abandoned pieces.
+const MOST_SESSIONS: usize = 20;
+
+pub struct Uploads {
+    root: PathBuf,
+    /// Sessions in use. Never let a second writer, a hand-over or the clean-up touch one of them.
+    busy: Mutex<HashSet<String>>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Details {
+    filename: String,
+    length: u64,
+    started: f64,
+}
+
+/// Exclusive use of a session, released when dropped.
+struct Session<'a> {
+    uploads: &'a Uploads,
+    id: String,
+}
+
+impl Drop for Session<'_> {
+    fn drop(&mut self) {
+        self.uploads.busy.lock().unwrap().remove(&self.id);
+    }
+}
+
+impl Session<'_> {
+    fn folder(&self) -> PathBuf {
+        self.uploads.root.join(&self.id)
+    }
+
+    fn file(&self) -> PathBuf {
+        self.folder().join("file")
+    }
+
+    fn received(&self) -> Result<u64> {
+        Ok(std::fs::metadata(self.file())?.len())
+    }
+
+    fn details(&self) -> Result<Details> {
+        let data = std::fs::read(self.folder().join("meta.json"))?;
+        serde_json::from_slice(&data).map_err(|_| Error::new(StatusCode::GONE, "Upload expired."))
+    }
+}
+
+/// `YYYYMMDD-HHMMSS-` and six hexadecimal digits.
+fn is_upload_id(id: &str) -> bool {
+    let digits = |part: &str, length| part.len() == length && part.bytes().all(|byte| byte.is_ascii_digit());
+    let parts: Vec<&str> = id.split('-').collect();
+    let [date, time, random] = parts[..] else { return false };
+    let is_hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+    digits(date, 8) && digits(time, 6) && random.len() == 6 && random.bytes().all(is_hex)
+}
+
+fn is_expired(file: &FilePath) -> bool {
+    let changed = std::fs::metadata(file).and_then(|data| data.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+    changed.elapsed().is_ok_and(|age| age > LIFETIME)
+}
+
+impl Uploads {
+    pub fn new(root: PathBuf) -> Uploads {
+        Uploads { root, busy: Mutex::default() }
+    }
+
+    fn session(&self, id: &str) -> Result<Session<'_>> {
+        if !is_upload_id(id) {
+            return Err(Error::not_found("Unknown upload"));
+        }
+        if !self.busy.lock().unwrap().insert(id.to_owned()) {
+            return Err(Error::new(StatusCode::LOCKED, "Upload busy."));
+        }
+        let session = Session { uploads: self, id: id.to_owned() };
+        if !session.file().is_file() {
+            return Err(Error::not_found("Unknown upload"));
+        }
+        if is_expired(&session.file()) {
+            std::fs::remove_dir_all(session.folder())?;
+            return Err(Error::new(StatusCode::GONE, "Upload expired."));
+        }
+        Ok(session)
+    }
+
+    fn sweep(&self) {
+        for folder in std::fs::read_dir(&self.root).into_iter().flatten().flatten() {
+            let id = folder.file_name().to_string_lossy().into_owned();
+            // Only expired ones are opened, which deletes them; opening locks others out for a moment.
+            if is_upload_id(&id) && is_expired(&folder.path().join("file")) {
+                let _ = self.session(&id);
+            }
+        }
+    }
+}
+
+pub fn sweep_regularly(site: Shared) {
+    tokio::spawn(async move {
+        loop {
+            let swept = site.clone();
+            blocking(move || swept.uploads.sweep()).await;
+            tokio::time::sleep(SWEEP_INTERVAL).await;
+        }
+    });
+}
+
+pub fn routes() -> Router<Shared> {
+    Router::new()
+        .route("/api/uploads", post(create).options(describe))
+        .route("/api/uploads/{id}", patch(append).head(offset).delete(cancel))
+        .route("/api/uploads/{id}/finish", post(finish))
+}
+
+/// Every answer of the protocol carries its version, errors included.
+fn tus(result: Result<Response>) -> Response {
+    let mut response = result.unwrap_or_else(IntoResponse::into_response);
+    response.headers_mut().insert("tus-resumable", HeaderValue::from_static(TUS_VERSION));
+    if response.status() == StatusCode::PRECONDITION_FAILED {
+        response.headers_mut().insert("tus-version", HeaderValue::from_static(TUS_VERSION));
+    }
+    response
+}
+
+fn check_version(headers: &HeaderMap) -> Result<()> {
+    let matches = headers.get("tus-resumable").is_some_and(|value| value == TUS_VERSION);
+    if matches { Ok(()) } else { Err(Error::new(StatusCode::PRECONDITION_FAILED, "Expected tus 1.0.0.")) }
+}
+
+fn number(headers: &HeaderMap, name: &str) -> Result<u64> {
+    let text = headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or_default();
+    let valid = !text.is_empty() && text.len() <= 18 && text.bytes().all(|byte| byte.is_ascii_digit());
+    text.parse().ok().filter(|_| valid).ok_or_else(|| Error::bad_request(format!("Invalid {name}.")))
+}
+
+fn check_size(settings: &Settings, size: u64) -> Result<()> {
+    if size > settings.max_upload_bytes() {
+        let limit = settings.max_upload_mb;
+        return Err(Error::too_large(format!("The file is larger than the limit of {limit} MB")));
+    }
+    Ok(())
+}
+
+/// Only harmless characters, and only the last part of a path.
+pub fn safe_file_name(name: &str) -> String {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let mut safe = String::new();
+    for character in last.chars().take(120) {
+        if character.is_ascii_alphanumeric() || "._ ()+-".contains(character) {
+            safe.push(character);
+        } else if !safe.ends_with('_') {
+            safe.push('_');
+        }
+    }
+    safe.trim_start_matches('.').to_owned()
+}
+
+fn header_pair(name: &'static str, value: impl ToString) -> (HeaderName, HeaderValue) {
+    (HeaderName::from_static(name), HeaderValue::from_str(&value.to_string()).expect("plain text"))
+}
+
+async fn describe(State(site): State<Shared>) -> Response {
+    let limit = site.services.active().settings.max_upload_bytes();
+    let headers = [
+        header_pair("tus-version", TUS_VERSION),
+        header_pair("tus-extension", "creation,termination"),
+        header_pair("tus-max-size", limit),
+    ];
+    tus(Ok((StatusCode::NO_CONTENT, headers).into_response()))
+}
+
+#[derive(Deserialize)]
+struct CreateQuery {
+    filename: Option<String>,
+}
+
+async fn create(State(site): State<Shared>, Query(query): Query<CreateQuery>, request: Request) -> Response {
+    tus(open_session(&site, query.filename.as_deref().unwrap_or("upload.ipa"), request).await)
+}
+
+async fn open_session(site: &Shared, filename: &str, request: Request) -> Result<Response> {
+    if !site.inspection_only() {
+        site.require_signing()?;
+    }
+    check_version(request.headers())?;
+    let filename = safe_file_name(filename);
+    if !filename.to_ascii_lowercase().ends_with(".ipa") {
+        return Err(Error::bad_request("Please upload an .ipa file."));
+    }
+    let length = number(request.headers(), "upload-length")?;
+    let settings = &site.services.active().settings;
+    check_size(settings, length)?;
+    if length < 2 {
+        return Err(Error::bad_request("The IPA must be at least two bytes long."));
+    }
+    // A proxy may turn an empty request into an empty chunked one; only real data is refused.
+    let mut body = request.into_body();
+    while let Some(frame) = body.frame().await {
+        if frame.is_ok_and(|frame| frame.data_ref().is_some_and(|data| !data.is_empty())) {
+            return Err(Error::bad_request("Create the upload session without a request body."));
+        }
+    }
+    let free = fs4::available_space(&settings.data_dir).unwrap_or(u64::MAX);
+    if length > free {
+        return Err(Error::new(StatusCode::INSUFFICIENT_STORAGE, "There is not enough free space for this file."));
+    }
+    if std::fs::read_dir(&site.uploads.root)?.count() >= MOST_SESSIONS {
+        return Err(Error::conflict("Too many unfinished uploads. Cancel some or wait a day."));
+    }
+    let id = new_id(3);
+    let folder = site.uploads.root.join(&id);
+    std::fs::create_dir(&folder)?;
+    let details = Details { filename, length, started: now() };
+    std::fs::write(folder.join("meta.json"), serde_json::to_vec(&details).expect("plain data"))?;
+    std::fs::File::create(folder.join("file"))?;
+    Ok((StatusCode::CREATED, [(header::LOCATION, format!("/api/uploads/{id}"))]).into_response())
+}
+
+async fn offset(State(site): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Response {
+    let answer = || {
+        check_version(&headers)?;
+        let session = site.uploads.session(&id)?;
+        let sizes = [
+            header_pair("upload-length", session.details()?.length),
+            header_pair("upload-offset", session.received()?),
+        ];
+        Ok(sizes.into_response())
+    };
+    tus(answer())
+}
+
+async fn append(State(site): State<Shared>, Path(id): Path<String>, request: Request) -> Response {
+    let (head, mut body) = request.into_parts();
+    let result = receive(&site, &id, &head.headers, &mut body).await;
+    if result.is_err() {
+        // Closing the connection while the browser still sends would lose the explanation.
+        let rest = async {
+            let mut left = LARGEST_PIECE;
+            while let Some(Ok(frame)) = body.frame().await {
+                left = left.saturating_sub(frame.data_ref().map_or(0, |data| data.len()));
+                if left == 0 {
+                    break;
+                }
+            }
+        };
+        let _ = tokio::time::timeout(Duration::from_secs(10), rest).await;
+    }
+    tus(result)
+}
+
+async fn receive(site: &Shared, id: &str, headers: &HeaderMap, body: &mut Body) -> Result<Response> {
+    check_version(headers)?;
+    if headers.get(header::CONTENT_TYPE).is_none_or(|kind| kind != "application/offset+octet-stream") {
+        return Err(Error::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Expected application/offset+octet-stream."));
+    }
+    let offset = number(headers, "upload-offset")?;
+    let session = site.uploads.session(id)?;
+    let length = session.details()?.length;
+    check_size(&site.services.active().settings, length)?;
+    let mut received = session.received()?;
+    if offset != received {
+        return Err(Error::conflict("Offset changed."));
+    }
+    let file = tokio::fs::OpenOptions::new().append(true).open(session.file()).await?;
+    let mut file = tokio::io::BufWriter::with_capacity(1 << 20, file);
+    let result = loop {
+        // Pausing and network loss both end the connection. What arrived is kept for the next try.
+        let frame = match tokio::time::timeout(STALLED, body.frame()).await {
+            Ok(Some(Ok(frame))) => frame,
+            Ok(None) => break Ok(()),
+            Ok(Some(Err(_))) | Err(_) => {
+                break Err(Error::new(StatusCode::REQUEST_TIMEOUT, "The connection was lost."));
+            }
+        };
+        let Some(data) = frame.data_ref() else { continue };
+        if received + data.len() as u64 > length {
+            break Err(Error::too_large("Upload exceeds its declared length."));
+        }
+        file.write_all(data).await?;
+        received += data.len() as u64;
+    };
+    file.flush().await?;
+    drop(session);
+    result?;
+    Ok((StatusCode::NO_CONTENT, [header_pair("upload-offset", received)]).into_response())
+}
+
+async fn cancel(State(site): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Response {
+    let remove = || {
+        check_version(&headers)?;
+        std::fs::remove_dir_all(site.uploads.session(&id)?.folder())?;
+        Ok(StatusCode::NO_CONTENT.into_response())
+    };
+    tus(remove())
+}
+
+/// Hand a complete upload to the signer. Asking again after success gives the same answer.
+async fn finish(State(site): State<Shared>, Path(id): Path<String>) -> Result<Json<Value>> {
+    if !site.inspection_only() {
+        site.require_signing()?;
+    }
+    let answer = Json(json!({"job": id, "url": format!("/jobs/{id}")}));
+    // The hand-over moves the file away, so a job without one is already on its way.
+    if site.services.store.get(&id).is_some() && !site.uploads.root.join(&id).join("file").exists() {
+        return Ok(answer);
+    }
+    {
+        let session = site.uploads.session(&id)?;
+        let size = session.received()?;
+        check_size(&site.services.active().settings, size)?;
+        if size != session.details()?.length {
+            return Err(Error::conflict("Upload is incomplete."));
+        }
+        let mut start = [0; 2];
+        tokio::fs::File::open(session.file()).await?.read_exact(&mut start).await?;
+        if start != *b"PK" {
+            std::fs::remove_dir_all(session.folder())?;
+            return Err(Error::bad_request("This is not an IPA (not a ZIP archive)"));
+        }
+    }
+    let result = blocking(move || {
+        let session = site.uploads.session(&id)?;
+        site.services.while_settings_stay(|| hand_over(&site, &session))
+    });
+    result.await?;
+    Ok(answer)
+}
+
+fn hand_over(site: &Shared, session: &Session) -> Result<()> {
+    let details = session.details()?;
+    let size = session.received()?;
+    let seconds = (now() - details.started).max(0.001);
+    let mut job = Job::new(session.id.clone(), details.filename, true);
+    let speed = (size as f64 / 1e6 / seconds * 100.0).round() / 100.0;
+    let summary = json!({"bytes": size, "seconds": (seconds * 100.0).round() / 100.0, "mb_per_s": speed});
+    job.upload = summary.as_object().cloned().unwrap_or_default();
+    let stage = job.stage("upload");
+    (stage.state, stage.progress) = (StageState::Done, Some(1.0));
+    (stage.started, stage.finished) = (Some(details.started), Some(now()));
+
+    let runner = &site.services.runner;
+    let target = runner.upload_path(&session.id);
+    std::fs::create_dir_all(runner.work_dir(&session.id))?;
+    std::fs::rename(session.file(), &target)?;
+    if let Err(error) = runner.submit(job, SigningOptions::default()) {
+        // Nothing was queued, so put the file back for another try.
+        let _ = std::fs::rename(&target, session.file());
+        site.services.store.delete(&session.id);
+        log::error!("Could not queue an upload: {error}");
+        return Err(Error::new(StatusCode::INTERNAL_SERVER_ERROR, "Could not queue the upload. Retry to finish."));
+    }
+    let _ = std::fs::remove_dir_all(session.folder());
+    Ok(())
+}

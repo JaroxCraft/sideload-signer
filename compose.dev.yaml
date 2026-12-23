@@ -1,20 +1,21 @@
 name: sideload-signer-dev
 services:
-  # Rebuilds the browser assets in src/sideload_signer/web/static whenever frontend/ changes.
+  # Rebuilds the browser assets in static/ whenever frontend/ changes.
   frontend:
     build:
       context: .
       target: frontend
     volumes:
       - ./frontend:/build/frontend:ro
-      - ./src/sideload_signer/web/static:/build/src/sideload_signer/web/static
+      - ./static:/build/static
     healthcheck:
-      test: ["CMD", "test", "-s", "/build/src/sideload_signer/web/static/common.js"]
+      test: ["CMD", "test", "-s", "/build/static/onest-license.txt"]
       interval: 1s
       timeout: 5s
       retries: 60
     security_opt: ["no-new-privileges:true"]
 
+  # Compiles src/ and starts it again whenever it changes.
   web:
     build:
       context: .
@@ -30,13 +31,24 @@ services:
     volumes:
       - ./src:/workspace/src:ro
       - ./tests:/workspace/tests:ro
-      - ./pyproject.toml:/workspace/pyproject.toml:ro
-      - ./devserver.py:/workspace/devserver.py:ro
+      - ./certs:/workspace/certs:ro
+      - ./static:/workspace/static:ro
+      - ./Cargo.toml:/workspace/Cargo.toml:ro
+      - ./Cargo.lock:/workspace/Cargo.lock:ro
       - ./data-dev:/data
+      - target:/target
+      - crates:/usr/local/cargo/registry
     healthcheck:
       interval: 3s
       timeout: 5s
+      # The first start compiles every dependency.
+      start_period: 15m
+      start_interval: 2s
       retries: 10
     cap_drop: [ALL]
-    cap_add: [CHOWN, SETGID, SETUID]
+    cap_add: [CHOWN, KILL, SETGID, SETUID]
     security_opt: ["no-new-privileges:true"]
+
+volumes:
+  target:
+  crates:

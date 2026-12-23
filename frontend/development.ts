@@ -1,34 +1,26 @@
-// Live updates in the development server only. A full reload would lose the File.
+// Only in the development server: show changes without reloading by hand.
 interface Revision {
   css: string;
-  scripts: string;
-  templates: string;
+  code: string;
 }
-let revision: Revision | undefined;
-async function watchSource() {
+let known: Revision | undefined;
+
+async function look() {
   try {
     const response = await fetch("/__dev/revision", { cache: "no-store" });
-    if (response.ok) {
-      const next: Revision = await response.json();
-      if (revision) {
-        if (
-          next.scripts !== revision.scripts &&
-          !document.documentElement.hasAttribute("data-uploading")
-        )
-          return location.reload();
-        if (next.css !== revision.css)
-          document.querySelector<HTMLLinkElement>(
-            'link[rel="stylesheet"]',
-          )!.href = "/static/app.css?v=" + next.css;
-        if (next.templates !== revision.templates)
-          Turbo.visit(location.href, { action: "replace" });
-        next.scripts = revision.scripts;
-      }
-      revision = next;
-    }
+    const next: Revision = await response.json();
+    // A full reload would lose the file of a running upload.
+    const uploading = !document.getElementById("transfer")?.hidden;
+    if (known && next.code !== known.code && !uploading)
+      return location.reload();
+    if (known && next.css !== known.css)
+      document.querySelector<HTMLLinkElement>("link[rel=stylesheet]")!.href =
+        "/static/app.css?v=" + next.css;
+    known = { css: next.css, code: known?.code ?? next.code };
   } catch {
-    /* Uvicorn may be restarting. */
+    // The server is being rebuilt.
   }
-  setTimeout(watchSource, 900);
+  setTimeout(look, 700);
 }
-void watchSource();
+void look();
+export {};

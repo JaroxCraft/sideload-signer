@@ -1,13 +1,7 @@
 # Settings
 
-After every upload the app is read and its settings are shown; nothing is signed until you tap
-**Sign app**. The first screen only asks what a non-technical user can answer:
-
-- **Name under the app icon**
-- **What should work?** *Notifications* (recommended, keeps the original bundle IDs) or *Lock screen
-  player and Handoff* (uses the App ID as bundle ID)
-
-Everything else is under **Advanced settings** and optional.
+After every upload the app is read and its settings are shown. Nothing is signed until you press
+**Sign**. The recommended settings work for almost every app.
 
 | Option | Effect | Notes |
 |---|---|---|
@@ -26,7 +20,7 @@ Everything else is under **Advanced settings** and optional.
 | Remove tweak libraries | Removes load commands of libraries already in the app | Removing `zxPluginsInject` breaks shared app data of tweaked apps |
 | Files-app sharing | `UIFileSharingEnabled` and `UISupportsDocumentBrowser` | |
 | Remove device restrictions | Deletes `UISupportedDevices` | For IPAs thinned to other device models |
-| Compression | ZIP level of the signed IPA | `None` is fastest; `Smallest` takes much longer for big apps |
+| Compression | ZIP level of the signed IPA | *Strong* compresses everything again, which takes several times longer |
 
 ## Signing again
 
@@ -34,8 +28,8 @@ Settings are not stored per app: every upload starts with the recommended settin
 
 The uploaded IPA of the newest build of every app is kept. **Sign again** signs it with the same
 settings as that build (attached tweaks and icon are not carried over) without uploading again, for
-example after fixing an App ID in the developer portal. **Sign again with other settings** shows the
-settings screen, pre-filled with that build's settings.
+example after fixing an App ID in the developer portal. **Change settings** shows the settings first,
+filled in with those of that build.
 
 ## Tweaks and Cydia Substrate
 
@@ -44,5 +38,5 @@ When the app already ships `Frameworks/CydiaSubstrate.framework` (most tweaked I
 commands are rewritten to `@rpath/CydiaSubstrate.framework/CydiaSubstrate`. Otherwise the job warns
 that the tweak will most likely crash on launch.
 
-Rootless packages (`/var/jb/...`) and `TweakInject` folders are supported. `.deb` packages compressed
-with zstd need the `zstd` binary, which the Docker image includes.
+Rootless packages (`/var/jb/...`) and `TweakInject` folders are supported. `.deb` packages may
+be compressed with gzip, xz, bzip2, lzma or zstd.
