@@ -35,7 +35,7 @@ saved value. Existing file mounts and password `_FILE` variables remain supporte
 | `APP_PASSWORD` / `_FILE` | – | Password for the web UI (min. 8 characters) |
 | `DATA_DIR` | `/data` | Signed apps, jobs, profile cache, work folders |
 | `KEEP_BUILDS` | `-1` | Signed builds kept per app; `-1` keeps all (only the newest also keeps its source IPA) |
-| `MAX_UPLOAD_MB` | `4096` | Upload size limit |
+| `MAX_UPLOAD_MB` | `4000` | Upload size limit |
 | `ZIP_LEVEL` | `6` | Default compression of signed IPAs (0–9). Up to 6, files that are already compressed are reused, which is fastest. From 7 on, everything is compressed again |
 | `LOG_LEVEL` | `INFO` | `DEBUG` logs every request to Apple |
 | `LOG_FORMAT` | `text` | `json` for one JSON object per line |

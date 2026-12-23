@@ -217,7 +217,7 @@ impl Settings {
             password_hash: text("password_hash"),
             api_token: text("api_token"),
             keep_builds,
-            max_upload_mb: read_number(&values, "MAX_UPLOAD_MB", 4096, 1)? as u64,
+            max_upload_mb: read_number(&values, "MAX_UPLOAD_MB", 4000, 1)? as u64,
             zip_level: read_number(&values, "ZIP_LEVEL", 6, 0)?.min(HIGHEST_ZIP_LEVEL as i64) as u32,
             log_level,
             log_json,
