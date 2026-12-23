@@ -1,5 +1,5 @@
-//! The start page as long as there are no apps: everything from Apple's key to the first app, in order.
-//! Every step says by itself whether it is done, so the setup can be left and continued at any time.
+//! The start page until everything that signing needs is there. Every step says by itself whether it is
+//! done, so the setup can be left and continued at any time.
 
 use std::sync::Arc;
 
@@ -7,8 +7,6 @@ use maud::{Html, html};
 use serde_json::Value;
 
 use super::format::date;
-use super::home::add_tile;
-use super::layout::usable;
 use super::parts::icon;
 use super::settings::DOCS;
 use crate::count;
@@ -80,10 +78,9 @@ pub fn setup(site: &Arc<Site>) -> Html {
             html! { input id=(name) name=(name) value=(value) autocomplete="off" autocapitalize="off" spellcheck="false" required disabled[locked]; },
         )
     };
-    let ready = site.services.ready();
     html! {
         header class="top" {
-            h1 { @if ready { "Sign your first app" } @else { "Set up signing" } }
+            h1 { "Set up signing" }
             p { "You do this once. You can stop at any time and continue later. " (elsewhere(&format!("{DOCS}/setup/"), "Read the guide")) }
         }
         ol class="steps guide" {
@@ -126,15 +123,13 @@ pub fn setup(site: &Arc<Site>) -> Html {
                     }
                 }
             }))
-            (step(state(false, usable(site)), "Sign your first app", "Add an IPA. You see every setting before anything is signed, then you scan a code to install it.", "What happens then", html! {
-                @if usable(site) { (add_tile(site)) }
-            }))
         }
     }
 }
 
 /// The devices in the account, and a form to add one.
-pub fn devices(found: Result<Vec<Value>, String>) -> Html {
+/// `finished` makes the page show the apps instead: this was the last thing that was not known.
+pub fn devices(found: Result<Vec<Value>, String>, finished: bool) -> Html {
     let found = match found {
         Ok(found) => found,
         Err(error) => return html! { p class="bad" { (error) } },
@@ -149,6 +144,7 @@ pub fn devices(found: Result<Vec<Value>, String>) -> Html {
     };
     html! {
         @if names.is_empty() { (add) } @else {
+            @if finished { span data-finished {} }
             (good(html! { (count(names.len(), "device")) ": " (names.join(", ")) }))
             details { summary { "Add another one" } (add) }
         }

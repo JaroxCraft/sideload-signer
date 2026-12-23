@@ -112,6 +112,8 @@ pub struct Services {
     gate: RwLock<()>,
     /// Held while a certificate is made, so a second click does not make another one.
     certificate: Mutex<()>,
+    /// Apple has named at least one device since the key was set. Asking takes too long for the start page.
+    has_devices: AtomicBool,
 }
 
 impl Services {
@@ -144,6 +146,7 @@ impl Services {
             refreshing: AtomicBool::new(false),
             gate: RwLock::new(()),
             certificate: Mutex::default(),
+            has_devices: AtomicBool::new(false),
         }))
     }
 
@@ -165,6 +168,7 @@ impl Services {
     pub fn configure(&self, changes: Values, uploads: BTreeMap<String, Vec<u8>>) -> Result<(), String> {
         let is_access = |name: &String| matches!(name.as_str(), "password_hash" | "api_token");
         let only_access = uploads.is_empty() && changes.keys().all(is_access);
+        let new_account = uploads.contains_key("ASC_KEY_FILE");
         let before = self.active();
         let pending = before.settings.change(changes, uploads)?;
         // Reading a certificate can take a moment, so nothing is locked yet.
@@ -185,7 +189,23 @@ impl Services {
         self.library.set_keep_per_app(settings.keep_builds);
         *self.active.write().unwrap() = Arc::new(Active { settings, identity, provisioner });
         *self.status.lock().unwrap() = Status::default();
+        if new_account {
+            self.has_devices.store(false, Ordering::Release);
+        }
         Ok(())
+    }
+
+    /// Nothing is left to set up: credentials, a device and an address iPhones accept.
+    pub fn is_set_up(&self) -> bool {
+        let has_address = self.active().settings.public_url.starts_with("https://");
+        self.ready() && has_address && self.has_devices.load(Ordering::Acquire)
+    }
+
+    /// The devices Apple knows, possibly none. Takes a moment.
+    pub fn devices(&self) -> Result<Vec<Value>, String> {
+        let devices = self.apple()?.devices().map_err(|error| error.detail)?;
+        self.has_devices.store(!devices.is_empty(), Ordering::Release);
+        Ok(devices)
     }
 
     fn has_unfinished_jobs(&self) -> bool {
@@ -244,6 +264,7 @@ impl Services {
 
     pub fn add_device(&self, name: &str, udid: &str) -> Result<(), String> {
         self.apple()?.add_device(name, udid).map_err(|error| error.detail)?;
+        self.has_devices.store(true, Ordering::Release);
         *self.status.lock().unwrap() = Status::default();
         Ok(())
     }

@@ -62,7 +62,7 @@ your iPhone trusts.
 
 2. Open `http://<your server>:8000` and choose a password.
 3. Follow the setup on the start page. It connects your Apple account, creates the certificate, registers
-   your iPhone and ends with your first app.
+   your iPhone and sets the address. Then sign your first app.
 
 Every step links to its explanation in [the setup guide](https://sideload.jarox.dev/docs/setup/).
 

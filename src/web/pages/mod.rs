@@ -163,8 +163,8 @@ async fn signing(State(site): State<Shared>) -> Html {
 /// The iPhones Apple knows, for the setup.
 async fn devices(State(site): State<Shared>) -> Html {
     let services = site.services.clone();
-    let found = blocking(move || services.apple()?.devices().map_err(|error| error.detail)).await;
-    setup::devices(found)
+    let found = blocking(move || services.devices()).await;
+    setup::devices(found, site.services.is_set_up())
 }
 
 async fn status_details(State(site): State<Shared>, Query(options): Query<Options>) -> Html {

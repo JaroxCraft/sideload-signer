@@ -21,7 +21,7 @@ const RECENT: usize = 5;
 
 pub fn home(site: &Arc<Site>) -> Html {
     let apps = site.services.library.apps();
-    if apps.is_empty() {
+    if apps.is_empty() && !site.services.is_set_up() {
         return setup::setup(site);
     }
     let newest: Vec<&Arc<Build>> = apps.iter().map(|builds| &builds[0]).collect();
@@ -40,7 +40,7 @@ pub fn home(site: &Arc<Site>) -> Html {
         header class="top" {
             h1 { "Apps" }
             p {
-                (count(newest.len(), "app"))
+                @if newest.is_empty() { "None yet. Add an IPA to sign your first one." } @else { (count(newest.len(), "app")) }
                 @if let Some((left, build)) = next {
                     @if left < 0 { ". " (build.name) " has expired" } @else { ". " (build.name) " expires first, in " (days(left)) }
                 }
@@ -91,7 +91,7 @@ pub fn home(site: &Arc<Site>) -> Html {
     }
 }
 
-pub fn add_tile(site: &Site) -> Html {
+fn add_tile(site: &Site) -> Html {
     html! {
         button type="button" class="add" data-choose disabled data-ready {
             (icon!("plus"))

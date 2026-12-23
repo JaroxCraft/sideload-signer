@@ -39,6 +39,7 @@ async function load(box: HTMLElement) {
     if (!box.isConnected) return;
     if (box.matches("a")) return void (box.outerHTML = html);
     box.innerHTML = html;
+    if (box.querySelector("[data-finished]")) return void visit("/", "replace");
     ready(box);
   } catch (error) {
     if (box.isConnected) box.textContent = message(error);

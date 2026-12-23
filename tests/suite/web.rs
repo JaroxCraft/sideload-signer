@@ -387,13 +387,21 @@ fn the_setup_leads_from_a_key_to_a_signed_app() {
     assert_eq!((device("00008110"), requests("POST /v1/devices")), (400, 0));
     assert_eq!(device(" 00008110-000A1B2C3D4E5F60 "), 200);
     assert!(owner.get("/partials/devices").text().contains("1 device: My iPhone"));
+    assert!(owner.get("/").text().contains("Set the address"));
     assert_eq!(save(&owner, &[("PUBLIC_URL", "https://sign.example")], &[]).status, 200);
-    assert!(owner.get("/").text().contains("Sign an app"));
+    let start = owner.get("/").text();
+    assert!(start.contains("None yet") && !start.contains("Set the address"));
 
     // After a restart everything is still there.
     drop(server);
     let services = Services::with_api_root(settings(folder.path(), &[("APP_PASSWORD", LOGIN)]), &apple.root).unwrap();
     assert!(services.ready());
+    // Only Apple knows the devices, so the page asks once more and then goes on by itself.
+    let server = Server::start(services, false);
+    let owner = server.owner();
+    assert!(owner.get("/").text().contains("/partials/devices"));
+    assert!(owner.get("/partials/devices").text().contains("data-finished"));
+    assert!(owner.get("/").text().contains("None yet"));
 }
 
 #[test]

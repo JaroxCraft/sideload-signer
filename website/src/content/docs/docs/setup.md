@@ -3,7 +3,7 @@ title: The setup, step by step
 description: What each step of the setup in the app does, where to find what it asks for, and what to do if it fails.
 ---
 
-After you [install](/docs/install/) Sideload Signer and choose a password, its start page leads you through five steps. This page has the same steps in the same order, with more detail.
+After you [install](/docs/install/) Sideload Signer and choose a password, its start page leads you through four steps. After the last one it shows your apps. This page has the same steps in the same order, with more detail.
 
 You do this once. You can stop at any time, because every finished step is saved.
 
@@ -72,8 +72,8 @@ Your iPhone downloads apps from this address. iOS only accepts HTTPS with a cert
 
 If the page doesn't open, nothing has been changed. Go back to the old address and check your reverse proxy.
 
-## Sign your first app
+## After the setup
 
-Everything is ready. Drop an IPA onto the page and follow [Sign your first app](/docs/first-app/).
+The start page now shows your apps. It is still empty, so [sign your first app](/docs/first-app/).
 
 You can change everything from this setup later in **Settings**. To renew the certificate or add another iPhone, see [Certificate and devices](/docs/apple-credentials/).

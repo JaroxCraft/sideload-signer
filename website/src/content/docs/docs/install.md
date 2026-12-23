@@ -22,7 +22,7 @@ Open `http://<your server>:8000` and choose a password.
 Open the page right after you start the container. Until a password is set, anyone who can reach the server can choose it. Keep the service on your private network or behind a VPN, also later. See [Security](/docs/security/).
 :::
 
-The start page now leads you through the rest: your Apple account, a certificate, your iPhone, an HTTPS address and your first app. Each step in the app links to its explanation in [The setup, step by step](/docs/setup/).
+The start page now leads you through the rest: your Apple account, a certificate, your iPhone and an HTTPS address. Each step in the app links to its explanation in [The setup, step by step](/docs/setup/).
 
 ## If it asks for a setup code
 
