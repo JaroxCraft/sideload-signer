@@ -256,6 +256,18 @@ pub fn credentials(team: &str) -> Credentials {
     }
 }
 
+/// What Apple does with a certificate request: check it and issue a certificate that names the team.
+fn answer_request(pem: &str) -> Vec<u8> {
+    let mut request = rcgen::CertificateSigningRequestParams::from_pem(pem).unwrap();
+    let name = &mut request.params.distinguished_name;
+    name.push(DnType::CommonName, format!("Apple Distribution: Made ({TEAM})"));
+    name.push(DnType::OrganizationalUnitName, TEAM);
+    request.params.serial_number = Some(SerialNumber::from(0xc5_u64));
+    let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
+    let authority = CertificateParams::new(Vec::<String>::new()).unwrap();
+    request.signed_by(&Issuer::new(authority, key)).unwrap().der().to_vec()
+}
+
 // Apple
 
 #[derive(Default)]
@@ -356,6 +368,20 @@ impl Account {
         let ids = |ids: &[String]| ids.iter().map(|id| json!({"id": id})).collect();
         match (method, parts.as_slice()) {
             ("GET", ["certificates"]) => list(vec![json!({"id": "CERT", "attributes": {"serialNumber": self.serial}})]),
+            ("POST", ["certificates"]) => {
+                let attributes = &body["data"]["attributes"];
+                assert_eq!(attributes["certificateType"], "DISTRIBUTION");
+                let certificate = answer_request(attributes["csrContent"].as_str().unwrap());
+                self.serial = "C5".into();
+                let content = base64::engine::general_purpose::STANDARD.encode(certificate);
+                (201, json!({"data": {"id": "CERT", "attributes": {"certificateContent": content}}}))
+            }
+            ("POST", ["devices"]) => {
+                let attributes = &body["data"]["attributes"];
+                let text = |name: &str| attributes[name].as_str().unwrap().to_owned();
+                self.devices.push((text("udid"), text("name")));
+                (201, json!({"data": {"id": text("udid")}}))
+            }
             ("GET", ["devices"]) => list(
                 self.devices
                     .iter()

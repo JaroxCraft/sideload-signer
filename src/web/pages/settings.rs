@@ -136,6 +136,10 @@ pub fn signing(site: &Site) -> Html {
                         p class=(urgency(Some(left))) { "Valid until " (date(identity.expires)) ", " (days(left)) }
                     }
                 }
+                @if active.identity.is_none() && has_key && !control.locked("CERT_P12") {
+                    div class="current" { b { "No certificate" } p { "This service can make one in your Apple account, or you add your own." } }
+                    div class="actions" { button type="button" class="button" data-post="/api/setup/certificate" data-go="/settings" { "Create a certificate" } }
+                }
                 (replace(active.identity.is_some(), "Replace the certificate", html! {
                     div class="field" { (named("CERT_P12", "Distribution certificate (.p12)"))
                         (control.input("CERT_P12", "Certificate", "file", "", &[("accept", ".p12,.pfx"), ("ios", "application/x-pkcs12")])) }

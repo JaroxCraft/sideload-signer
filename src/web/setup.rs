@@ -1,0 +1,56 @@
+//! What the setup on the start page needs beyond the settings: a tested key, a certificate and devices.
+//! Only for our own pages, so none of this is in the API documentation.
+
+use axum::extract::{DefaultBodyLimit, Multipart, State};
+use axum::routing::post;
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::error::{Error, Result};
+use super::{Shared, blocking, settings};
+
+const LONGEST_DEVICE_NAME: usize = 50;
+
+pub fn routes() -> Router<Shared> {
+    Router::new()
+        .route("/api/setup/key", post(connect).layer(DefaultBodyLimit::max(settings::LARGEST_FORM)))
+        .route("/api/setup/certificate", post(certificate))
+        .route("/api/setup/device", post(device))
+}
+
+async fn connect(State(site): State<Shared>, form: Multipart) -> Result<Json<Value>> {
+    let (changes, files) = settings::read(form).await?;
+    blocking(move || site.services.connect_apple(changes, files)).await.map_err(Error::bad_request)?;
+    Ok(Json(json!({"ok": true})))
+}
+
+async fn certificate(State(site): State<Shared>) -> Result<Json<Value>> {
+    blocking(move || site.services.create_certificate()).await.map_err(Error::bad_request)?;
+    Ok(Json(json!({"ok": true})))
+}
+
+#[derive(Deserialize)]
+struct Device {
+    name: String,
+    udid: String,
+}
+
+/// 40 hexadecimal digits, or 8 and 16 with a dash on newer devices.
+fn is_udid(text: &str) -> bool {
+    let is_hex = |part: &str, length| part.len() == length && part.bytes().all(|byte| byte.is_ascii_hexdigit());
+    is_hex(text, 40) || text.split_once('-').is_some_and(|(chip, rest)| is_hex(chip, 8) && is_hex(rest, 16))
+}
+
+async fn device(State(site): State<Shared>, Json(device): Json<Device>) -> Result<Json<Value>> {
+    let (name, udid) = (device.name.trim().to_owned(), device.udid.trim().to_owned());
+    if name.is_empty() || name.chars().count() > LONGEST_DEVICE_NAME {
+        return Err(Error::bad_request("Give the iPhone a name with up to 50 characters."));
+    }
+    // Apple takes months to forget a wrong one, so it is checked here first.
+    if !is_udid(&udid) {
+        return Err(Error::bad_request("That is not a UDID. It looks like 00008110-000A1B2C3D4E5F60."));
+    }
+    blocking(move || site.services.add_device(&name, &udid)).await.map_err(Error::bad_request)?;
+    Ok(Json(json!({"ok": true})))
+}

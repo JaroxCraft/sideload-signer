@@ -2,7 +2,8 @@
 
 use jiff::Timestamp;
 use ring::rand::SystemRandom;
-use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, RSA_PKCS1_SHA256, RsaKeyPair};
+use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair, RSA_PKCS1_SHA256, RsaKeyPair};
+use rsa::pkcs8::EncodePrivateKey;
 
 use super::der::{self, context, oid, sequence, set, tlv};
 use super::pkcs12;
@@ -150,6 +151,33 @@ impl SigningIdentity {
     }
 }
 
+const KEY_BITS: usize = 2048; // what Apple asks for
+
+/// A new private key (PKCS#8) and the request (PEM) with which Apple makes a certificate for it.
+pub fn new_certificate_request() -> Result<(Vec<u8>, String), String> {
+    use base64::Engine;
+    let failed = |_| "Could not make a private key".to_owned();
+    let mut random = rsa::rand_core::UnwrapErr(getrandom::SysRng);
+    let key = rsa::PrivateKey::new(&mut random, KEY_BITS).map_err(|error| failed(error.to_string()))?;
+    let pkcs8 = key.to_pkcs8_der().map_err(|error| failed(error.to_string()))?.as_bytes().to_vec();
+    let key = RsaKeyPair::from_pkcs8(&pkcs8).map_err(|error| failed(error.to_string()))?;
+
+    let null = tlv(der::NULL, &[]);
+    let bits = |content: &[u8]| tlv(der::BIT_STRING, &[&[0], content].concat());
+    let name = sequence(&[&oid("2.5.4.3"), &tlv(der::UTF8_STRING, b"Sideload Signer")]);
+    let public_key = sequence(&[&sequence(&[&oid("1.2.840.113549.1.1.1"), &null]), &bits(key.public_key().as_ref())]);
+    let content =
+        sequence(&[&tlv(der::INTEGER, &[0]), &sequence(&[&set(vec![name])]), &public_key, &tlv(context(0), &[])]);
+    let mut signature = vec![0; key.public().modulus_len()];
+    key.sign(&RSA_PKCS1_SHA256, &SystemRandom::new(), &content, &mut signature)
+        .map_err(|error| failed(error.to_string()))?;
+    let request = sequence(&[&content, &sequence(&[&oid("1.2.840.113549.1.1.11"), &null]), &bits(&signature)]);
+    let text = base64::engine::general_purpose::STANDARD.encode(request);
+    let lines: Vec<&str> = (0..text.len()).step_by(64).map(|at| &text[at..text.len().min(at + 64)]).collect();
+    let pem = format!("-----BEGIN CERTIFICATE REQUEST-----\n{}\n-----END CERTIFICATE REQUEST-----\n", lines.join("\n"));
+    Ok((pkcs8, pem))
+}
+
 fn load_key(pkcs8: &[u8]) -> Result<Key, String> {
     if let Ok(key) = RsaKeyPair::from_pkcs8(pkcs8) {
         return Ok(Key::Rsa(Box::new(key)));
@@ -161,7 +189,6 @@ fn load_key(pkcs8: &[u8]) -> Result<Key, String> {
 
 impl Key {
     fn matches(&self, certificate: &Certificate) -> bool {
-        use ring::signature::KeyPair;
         certificate.public_key
             == match self {
                 Key::Rsa(key) => key.public_key().as_ref(),

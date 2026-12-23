@@ -12,6 +12,7 @@ import { morphInside } from "./morph";
 import { visit } from "./navigate";
 import { attach, backToStandard, submitOptions, updateOverview } from "./review";
 import { discard, removeCredential, saveSettings, updateSaveBar, useStandard } from "./settings";
+import { fillAddress, readKeyId, submitStep } from "./setup";
 import { bindUpload } from "./upload";
 
 const BUSY_REFRESH = 2000;
@@ -36,8 +37,9 @@ async function load(box: HTMLElement) {
   try {
     const html = await send<string>("GET", box.dataset.load!);
     if (!box.isConnected) return;
-    if (box.matches("a")) box.outerHTML = html;
-    else box.innerHTML = html;
+    if (box.matches("a")) return void (box.outerHTML = html);
+    box.innerHTML = html;
+    ready(box);
   } catch (error) {
     if (box.isConnected) box.textContent = message(error);
   }
@@ -119,15 +121,17 @@ document.addEventListener("click", (event) => {
 });
 document.addEventListener("submit", (event) => {
   const form = event.target as HTMLFormElement;
-  const known = form.matches("#options, #settings");
+  const known = form.matches("#options, #settings, .step");
   if (!known) return; // login, logout and dialogs
   event.preventDefault();
   if (form.id === "options") void submitOptions(form);
-  else void saveSettings(form);
+  else if (form.id === "settings") void saveSettings(form);
+  else void submitStep(form);
 });
 document.addEventListener("change", (event) => {
   const input = event.target as HTMLInputElement;
   if (input.matches("[data-attach]")) void attach(input);
+  if (input.name === "ASC_KEY_FILE") readKeyId(input);
   if (input.id === "log-debug") document.getElementById("log")!.classList.toggle("all", input.checked);
 });
 document.addEventListener("input", (event) => {
@@ -142,6 +146,7 @@ function pageReady() {
   ready(document);
   bindUpload();
   updateSaveBar();
+  fillAddress();
   void followJob(ready);
 }
 document.addEventListener("page-ready", pageReady);

@@ -280,6 +280,12 @@ impl Settings {
         Ok(pending)
     }
 
+    /// Nothing worth protecting is stored yet: no credentials, no token and no apps.
+    pub fn is_fresh(&self) -> bool {
+        let no_apps = std::fs::read_dir(self.builds_dir()).is_ok_and(|mut apps| apps.next().is_none());
+        self.cert_p12.is_none() && self.asc_key_file.is_none() && self.api_token.is_empty() && no_apps
+    }
+
     pub fn max_upload_bytes(&self) -> u64 {
         self.max_upload_mb * 1_000_000
     }

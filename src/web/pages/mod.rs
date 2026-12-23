@@ -11,6 +11,7 @@ mod parts;
 pub mod public;
 mod review;
 mod settings;
+mod setup;
 mod status;
 
 use std::time::Duration;
@@ -50,6 +51,7 @@ pub fn routes() -> Router<Shared> {
         .route("/partials/health", get(health))
         .route("/partials/signing", get(signing))
         .route("/partials/status", get(status_details))
+        .route("/partials/devices", get(devices))
 }
 
 fn missing(site: &Shared, detail: &str) -> Response {
@@ -156,6 +158,13 @@ async fn signing(State(site): State<Shared>) -> Html {
     let services = site.services.clone();
     blocking(move || services.status(false)).await;
     status::summary(&site)
+}
+
+/// The iPhones Apple knows, for the setup.
+async fn devices(State(site): State<Shared>) -> Html {
+    let services = site.services.clone();
+    let found = blocking(move || services.apple()?.devices().map_err(|error| error.detail)).await;
+    setup::devices(found)
 }
 
 async fn status_details(State(site): State<Shared>, Query(options): Query<Options>) -> Html {

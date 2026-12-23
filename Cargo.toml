@@ -16,6 +16,7 @@ crc32fast = "1"
 des = "0.9"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 fs4 = "1"
+getrandom = { version = "0.4", features = ["sys_rng"] }
 hex = "0.4"
 jiff = "1"
 libz-rs-sys = { version = "0.6", default-features = false, features = ["std", "rust-allocator"] }
@@ -28,6 +29,7 @@ qrcode = { version = "0.15", default-features = false }
 rayon = "1"
 rc2 = "0.9"
 ring = "0.17"
+rsa = "0.10" # only makes keys, which ring cannot
 ruzstd = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -40,7 +42,7 @@ utoipa-axum = "0.3"
 
 [dev-dependencies]
 p12-keystore = "0.4"
-rcgen = "0.14"
+rcgen = { version = "0.14", features = ["x509-parser"] }
 tempfile = "3"
 
 [lints.clippy]

@@ -5,7 +5,9 @@
 //! sessions is stored.
 //!
 //! Before a password is set, a one-time code in `private/setup-code` works as the password until the
-//! owner chooses a real one.
+//! owner chooses a real one. While nothing is stored yet, the login page fills it in by itself, so the
+//! first visitor chooses the password. Once there are credentials or apps, only someone who can read
+//! the file on the server may do that.
 
 use std::io;
 use std::num::NonZeroU32;
@@ -34,7 +36,7 @@ const ROUNDS: NonZeroU32 = NonZeroU32::new(600_000).unwrap();
 const SLOW_DOWN_GUESSING: Duration = Duration::from_millis(1500);
 const LARGEST_LOGIN_FORM: usize = 8 * 1024;
 /// A stolen API token must not be able to change the credentials or make more tokens.
-const BROWSER_ONLY: [&str; 2] = ["/api/settings", "/api/token"];
+const BROWSER_ONLY: [&str; 3] = ["/api/settings", "/api/token", "/api/setup/"];
 
 fn scramble(secret: &[u8], salt: &[u8]) -> [u8; 32] {
     let mut output = [0; 32];
@@ -54,6 +56,8 @@ pub struct Auth {
     /// Set in the settings page.
     hash: String,
     pub setup: bool,
+    /// Whether the login page may fill in the setup code.
+    open: bool,
     key: hmac::Key,
     secure: bool,
     /// Unless configured, cookies are also marked secure whenever the page came over HTTPS.
@@ -70,6 +74,7 @@ impl Auth {
         let key = if setup {
             password = URL_SAFE_NO_PAD.encode(crate::random_bytes(18));
             write_private(&setup_file, format!("{password}\n").as_bytes())?;
+            log::info!("No password is set yet. Open this service in a browser to set it up.");
             crate::random_bytes(32)
         } else {
             let _ = std::fs::remove_file(&setup_file);
@@ -90,11 +95,18 @@ impl Auth {
             password,
             hash,
             setup,
+            open: setup && settings.is_fresh(),
             key: hmac::Key::new(hmac::HMAC_SHA256, &key),
             secure: settings.cookie_secure,
             auto_secure: !settings.is_locked("COOKIE_SECURE"),
             max_age: settings.session_days as u64 * 86400,
         })
+    }
+
+    /// The setup code, if the login page may fill it in. It also proves that the form came from our own
+    /// page: other sites can send one, but cannot read this.
+    fn open_code(&self) -> Option<&str> {
+        self.open.then_some(&*self.password)
     }
 
     fn check_password(&self, candidate: &str) -> bool {
@@ -157,7 +169,7 @@ pub async fn require_login(State(site): State<Shared>, request: Request, next: N
             log::warn!("Unknown API token from {}", client.address);
             return refused(StatusCode::UNAUTHORIZED, "Unknown API token");
         }
-        if BROWSER_ONLY.contains(&path) {
+        if BROWSER_ONLY.iter().any(|start| path.starts_with(start)) {
             return refused(StatusCode::FORBIDDEN, "This needs a login in the browser, not a token");
         }
         return next.run(request).await;
@@ -200,7 +212,8 @@ struct LoginQuery {
 }
 
 async fn login_page(State(site): State<Shared>, Query(query): Query<LoginQuery>) -> impl IntoResponse {
-    public::login(&site, site.auth().setup, &destination(&query.next), query.failed)
+    let auth = site.auth();
+    public::login(&site, auth.setup, auth.open_code(), &destination(&query.next), query.failed)
 }
 
 #[derive(Deserialize, Default)]
@@ -239,14 +252,15 @@ async fn login(
         }
         let password = form.new_password;
         let hash = blocking(move || hash_password(&password)).await;
+        // Someone else may have been faster.
+        if !std::sync::Arc::ptr_eq(&auth, &site.auth()) {
+            return Redirect::to("/login").into_response();
+        }
         let changes = Values::from([("password_hash".to_owned(), hash)]);
         if let Err(error) = save_settings(&site, changes, Default::default()).await {
             return error.into_response();
         }
-        target = "/settings".into();
-    }
-    if target == "/" && !site.services.ready() {
-        target = "/settings".into(); // nothing can be signed yet, so show what is left to set up
+        target = "/".into(); // shows what is left to set up
     }
     let cookie = site.auth().cookie(client.https);
     ([(header::SET_COOKIE, cookie)], Redirect::to(&target)).into_response()

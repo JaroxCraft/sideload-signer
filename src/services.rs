@@ -9,10 +9,10 @@ use serde::Serialize;
 use serde_json::Value;
 use utoipa::ToSchema;
 
-use crate::apple::api::{API_ROOT, AppStoreConnect};
-use crate::apple::identity::SigningIdentity;
-use crate::apple::ocsp;
+use crate::apple::api::{API_ROOT, ApiError, AppStoreConnect};
+use crate::apple::identity::{SigningIdentity, new_certificate_request};
 use crate::apple::provisioning::Provisioner;
+use crate::apple::{ocsp, pkcs12};
 use crate::config::{Settings, Values};
 use crate::jobs::JobStore;
 use crate::library::Library;
@@ -20,6 +20,7 @@ use crate::pipeline::Runner;
 
 /// Asking Apple takes seconds, so the answer is reused for a while.
 const STATUS_LIFETIME: Duration = Duration::from_secs(300);
+const UNFINISHED_JOBS: &str = "Finish or cancel pending jobs before changing settings.";
 
 /// The settings in effect with what was built from them. Replaced as a whole when settings change.
 pub struct Active {
@@ -109,6 +110,8 @@ pub struct Services {
     refreshing: AtomicBool,
     /// Held for writing while settings change, and for reading while a job is handed over.
     gate: RwLock<()>,
+    /// Held while a certificate is made, so a second click does not make another one.
+    certificate: Mutex<()>,
 }
 
 impl Services {
@@ -140,6 +143,7 @@ impl Services {
             status: Mutex::default(),
             refreshing: AtomicBool::new(false),
             gate: RwLock::new(()),
+            certificate: Mutex::default(),
         }))
     }
 
@@ -174,12 +178,72 @@ impl Services {
         if !Arc::ptr_eq(&before, &self.active()) {
             return Err("The settings were changed somewhere else. Reload the page and try again.".into());
         }
-        if !only_access && self.store.all().iter().any(|job| !job.state().finished()) {
-            return Err("Finish or cancel pending jobs before changing settings.".into());
+        if !only_access && self.has_unfinished_jobs() {
+            return Err(UNFINISHED_JOBS.into());
         }
         let settings = pending.commit()?;
         self.library.set_keep_per_app(settings.keep_builds);
         *self.active.write().unwrap() = Arc::new(Active { settings, identity, provisioner });
+        *self.status.lock().unwrap() = Status::default();
+        Ok(())
+    }
+
+    fn has_unfinished_jobs(&self) -> bool {
+        self.store.all().iter().any(|job| !job.state().finished())
+    }
+
+    /// Apple's server with the stored team key. Works before there is a certificate.
+    pub fn apple(&self) -> Result<AppStoreConnect, String> {
+        connect(&self.active().settings, &self.api_root)?.ok_or_else(|| "Add the team key first.".into())
+    }
+
+    /// Store a team key once Apple has accepted it.
+    pub fn connect_apple(&self, changes: Values, uploads: BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+        let trial = self.active().settings.change(changes.clone(), uploads.clone())?;
+        let apple = connect(&trial.settings, &self.api_root)?;
+        let apple = apple.ok_or("Choose the team key and enter both IDs.")?;
+        apple.certificates().map_err(|error| match error.status {
+            401 => {
+                "Apple does not know this key. Check the Key ID and the Issuer ID, and that it is a team key.".into()
+            }
+            403 => "This key is not allowed to manage certificates. Create a team key with the Admin role.".into(),
+            _ => error.detail,
+        })?;
+        drop(trial); // deletes its copy of the key
+        self.configure(changes, uploads)
+    }
+
+    /// Have Apple make a certificate for a new key, and use it.
+    pub fn create_certificate(&self) -> Result<(), String> {
+        let _turn = self.certificate.lock().unwrap();
+        let settings = &self.active().settings;
+        if settings.cert_p12.is_some() {
+            return Err("There already is a certificate. Remove it in Settings first.".into());
+        }
+        // Checked before Apple is asked: the number of certificates per account is small.
+        if settings.is_locked("CERT_P12") || settings.is_locked("CERT_P12_PASSWORD") {
+            return Err("An environment variable controls this setting.".into());
+        }
+        if self.has_unfinished_jobs() {
+            return Err(UNFINISHED_JOBS.into());
+        }
+        let apple = self.apple()?;
+        let (key, request) = new_certificate_request()?;
+        let certificate = apple.create_certificate(&request).map_err(|error: ApiError| match error.status {
+            409 => format!(
+                "{} Revoke a certificate you no longer use in the developer portal, or add your existing one as .p12.",
+                error.detail
+            ),
+            _ => error.detail,
+        })?;
+        let password = crate::random_hex(16);
+        let file = pkcs12::write(&key, &certificate, &password)?;
+        let changes = Values::from([("CERT_P12_PASSWORD".into(), password)]);
+        self.configure(changes, BTreeMap::from([("CERT_P12".into(), file)]))
+    }
+
+    pub fn add_device(&self, name: &str, udid: &str) -> Result<(), String> {
+        self.apple()?.add_device(name, udid).map_err(|error| error.detail)?;
         *self.status.lock().unwrap() = Status::default();
         Ok(())
     }
@@ -260,12 +324,24 @@ impl Services {
     }
 }
 
+fn read(path: &Option<std::path::PathBuf>) -> Option<Vec<u8>> {
+    std::fs::read(path.as_ref()?).ok()
+}
+
+/// Apple's server, or None while the key or one of its IDs is missing.
+fn connect(settings: &Settings, api_root: &str) -> Result<Option<AppStoreConnect>, String> {
+    let Some(key) = read(&settings.asc_key_file) else { return Ok(None) };
+    let client = AppStoreConnect::new(api_root, &settings.asc_key_id, &settings.asc_issuer_id, &key)
+        .map_err(|_| "Upload an unencrypted App Store Connect P-256 private key (.p8).")?;
+    let complete = !settings.asc_key_id.is_empty() && !settings.asc_issuer_id.is_empty();
+    Ok(complete.then_some(client))
+}
+
 type Signing = (Option<Arc<SigningIdentity>>, Option<Arc<Provisioner>>);
 
 /// The certificate and the Apple connection, as far as the settings allow. Either is None while setup
 /// is incomplete; broken files are an error that says what to fix.
 fn signing_services(settings: &Settings, api_root: &str) -> Result<Signing, String> {
-    let read = |path: &Option<std::path::PathBuf>| path.as_ref().and_then(|path| std::fs::read(path).ok());
     let identity = match read(&settings.cert_p12) {
         None => None,
         Some(data) => {
@@ -276,13 +352,8 @@ fn signing_services(settings: &Settings, api_root: &str) -> Result<Signing, Stri
             ))
         }
     };
-    let Some(key) = read(&settings.asc_key_file) else { return Ok((identity, None)) };
-    let client = AppStoreConnect::new(api_root, &settings.asc_key_id, &settings.asc_issuer_id, &key)
-        .map_err(|_| "Upload an unencrypted App Store Connect P-256 private key (.p8).")?;
-    let Some(identity) = identity else { return Ok((None, None)) };
-    if settings.asc_key_id.is_empty() || settings.asc_issuer_id.is_empty() {
-        return Ok((Some(identity), None));
-    }
+    let client = connect(settings, api_root)?;
+    let (Some(client), Some(identity)) = (client, identity.clone()) else { return Ok((identity, None)) };
     let provisioner = Provisioner::new(client, identity.clone(), settings.profiles_dir());
     Ok((Some(identity), Some(Arc::new(provisioner))))
 }

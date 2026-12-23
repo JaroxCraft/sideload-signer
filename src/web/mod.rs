@@ -8,6 +8,7 @@ mod install;
 mod openapi;
 mod pages;
 mod settings;
+mod setup;
 mod uploads;
 
 use std::net::{IpAddr, SocketAddr};
@@ -112,6 +113,7 @@ pub fn app(services: Arc<Services>, development: bool) -> std::io::Result<Router
     let private = Router::new()
         .merge(pages::routes())
         .merge(api)
+        .merge(setup::routes())
         .route("/api/openapi.json", axum::routing::get(describe))
         .route_layer(middleware::from_fn_with_state(site.clone(), auth::require_login));
     let router = Router::new()

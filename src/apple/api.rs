@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use ring::rand::SystemRandom;
 use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 use serde_json::{Value, json};
@@ -247,6 +247,25 @@ impl AppStoreConnect {
 
     pub fn certificates(&self) -> Result<Vec<Value>> {
         self.list("/v1/certificates?limit=200")
+    }
+
+    /// Answer a certificate request with an Apple Distribution certificate.
+    pub fn create_certificate(&self, request_pem: &str) -> Result<Vec<u8>> {
+        let attributes = json!({"certificateType": "DISTRIBUTION", "csrContent": request_pem});
+        let body = json!({"data": {"type": "certificates", "attributes": attributes}});
+        let answer = self.request("POST", "/v1/certificates", Some(body))?;
+        let content = answer["data"]["attributes"]["certificateContent"].as_str().unwrap_or_default();
+        STANDARD
+            .decode(content)
+            .ok()
+            .filter(|certificate| !certificate.is_empty())
+            .ok_or_else(|| ApiError::unreachable(&"unreadable certificate", "POST", "/v1/certificates"))
+    }
+
+    pub fn add_device(&self, name: &str, udid: &str) -> Result<()> {
+        let attributes = json!({"name": name, "udid": udid, "platform": "IOS"});
+        let body = json!({"data": {"type": "devices", "attributes": attributes}});
+        self.request("POST", "/v1/devices", Some(body)).map(drop)
     }
 
     /// Enabled iPhones and iPads.

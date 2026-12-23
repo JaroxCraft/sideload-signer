@@ -248,8 +248,7 @@ fn first_setup_and_changing_everything_later() {
     let server = start();
     let code = std::fs::read_to_string(private.join("setup-code")).unwrap().trim().to_owned();
     let client = server.visitor();
-    let page = client.get("/login").text();
-    assert!(page.contains("setup-code") && !page.contains(&code));
+    assert!(client.get("/login").text().contains(&code)); // filled in, so nobody has to copy it
     assert_eq!(save(&client, &[], &[]).status, 401);
     // A short password and the code itself are refused.
     for password in ["short", &code] {
@@ -258,7 +257,7 @@ fn first_setup_and_changing_everything_later() {
             "/login?failed=2"
         );
     }
-    assert_eq!(client.login(&[("password", &code), ("new_password", "permanent123")]).header("location"), "/settings");
+    assert_eq!(client.login(&[("password", &code), ("new_password", "permanent123")]).header("location"), "/");
     assert!(!private.join("setup-code").exists());
     assert!(client.get("/").text().contains("Set up signing"));
     assert_eq!(client.send("POST", "/api/uploads", &[OWN, TUS], b"").status, 409);
@@ -308,6 +307,93 @@ fn first_setup_and_changing_everything_later() {
     assert!(!server.services.ready());
     assert!(settings(folder.path(), &[]).cert_password.is_empty());
     assert_eq!(std::fs::read_dir(&private).unwrap().count(), 2);
+}
+
+#[test]
+fn only_the_first_visitor_of_an_empty_instance_needs_no_code() {
+    let folder = tempfile::tempdir().unwrap();
+    let private = folder.path().join("private");
+    let start = || Server::start(Services::build(settings(folder.path(), &[])).unwrap(), false);
+    let code = || std::fs::read_to_string(private.join("setup-code")).unwrap().trim().to_owned();
+    let server = start();
+    let first = [("password", &*code()), ("new_password", "permanent123")];
+    // A form from another site does not know the code.
+    assert!(server.visitor().login(&first[1..]).header("location").contains("failed=1"));
+    assert_eq!(server.visitor().login(&first).header("location"), "/");
+    assert!(
+        server.visitor().login(&[first[0], ("new_password", "someone else")]).header("location").contains("failed")
+    );
+    assert_eq!(server.visitor().login(&[("password", "permanent123")]).header("location"), "/");
+
+    // Without its password, an instance that holds a key asks for the code again.
+    let owner = server.visitor();
+    owner.login(&[("password", "permanent123")]);
+    assert_eq!(save(&owner, &[], &[("ASC_KEY_FILE", "key.p8", &credentials(TEAM).p8)]).status, 200);
+    drop(server);
+    let file = private.join("settings.json");
+    let mut saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    saved["password_hash"] = "".into();
+    std::fs::write(&file, saved.to_string()).unwrap();
+    let server = start();
+    let page = server.visitor().get("/login").text();
+    assert!(page.contains("setup-code") && !page.contains(&code()));
+    let answer = server.visitor().login(&[("password", &code()), ("new_password", "permanent123")]);
+    assert_eq!(answer.header("location"), "/");
+}
+
+#[test]
+fn the_setup_leads_from_a_key_to_a_signed_app() {
+    let folder = tempfile::tempdir().unwrap();
+    let apple = Apple::start(1);
+    apple.account.lock().unwrap().devices.clear();
+    let values = settings(folder.path(), &[("APP_PASSWORD", LOGIN)]);
+    let services = Services::with_api_root(values, &apple.root).unwrap();
+    services.runner.start();
+    let server = Server::start(services, false);
+    let owner = server.owner();
+    let requests = |start: &str| {
+        apple.account.lock().unwrap().requests.iter().filter(|request| request.starts_with(start)).count()
+    };
+    let certificate = || owner.post("/api/setup/certificate");
+    assert!(owner.get("/").text().contains("Connect your Apple account"));
+    assert_eq!((server.visitor().post("/api/setup/certificate").status, certificate().status), (401, 400));
+
+    // A key Apple refuses is not stored.
+    let key = credentials(TEAM).p8;
+    let connect = |key: &[u8]| {
+        let ids = [("ASC_KEY_ID", "KEY"), ("ASC_ISSUER_ID", "ISSUER")];
+        owner.post_form("/api/setup/key", &ids, &[("ASC_KEY_FILE", "AuthKey_KEY.p8", key)])
+    };
+    apple.account.lock().unwrap().refuse.push(("GET /v1/certificates".into(), 403, json!({})));
+    let refused = connect(&key);
+    assert_eq!((refused.status, refused.text().contains("Admin role")), (400, true));
+    assert_eq!(connect(b"nonsense").status, 400);
+    assert!(server.services.active().settings.asc_key_file.is_none());
+    assert_eq!(std::fs::read_dir(folder.path().join("private")).unwrap().count(), 1); // the session salt
+    assert_eq!(connect(&key).status, 200);
+
+    // The account is full, then there is room. A second click makes no second certificate.
+    let full = json!({"errors": [{"detail": "You already have a certificate."}]});
+    apple.account.lock().unwrap().refuse.push(("POST /v1/certificates".into(), 409, full));
+    assert!(certificate().text().contains("You already have a certificate. Revoke"));
+    assert!(!server.services.ready());
+    let made = certificate();
+    assert_eq!(made.status, 200, "{}", made.text());
+    assert_eq!((certificate().status, requests("POST /v1/certificates")), (400, 2));
+    assert_eq!(server.services.active().identity.as_ref().unwrap().team_id, TEAM);
+
+    assert!(owner.get("/partials/devices").text().contains("UDID"));
+    let device = |udid: &str| owner.post_json("/api/setup/device", json!({"name": "My iPhone", "udid": udid})).status;
+    assert_eq!((device("00008110"), requests("POST /v1/devices")), (400, 0));
+    assert_eq!(device(" 00008110-000A1B2C3D4E5F60 "), 200);
+    assert!(owner.get("/partials/devices").text().contains("1 device: My iPhone"));
+    assert_eq!(save(&owner, &[("PUBLIC_URL", "https://sign.example")], &[]).status, 200);
+    assert!(owner.get("/").text().contains("Sign an app"));
+
+    // After a restart everything is still there.
+    drop(server);
+    let services = Services::with_api_root(settings(folder.path(), &[("APP_PASSWORD", LOGIN)]), &apple.root).unwrap();
+    assert!(services.ready());
 }
 
 #[test]
