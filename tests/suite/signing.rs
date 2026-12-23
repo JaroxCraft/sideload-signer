@@ -197,3 +197,16 @@ fn an_open_page_hears_of_changes_at_once() {
     });
     assert!(started.elapsed().as_secs() < 10);
 }
+
+#[test]
+fn activity_does_not_offer_deleted_apps() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, _apple) = signing_server(folder.path(), &[]);
+    let owner = server.owner();
+    let job = owner.signed(&ipa(&demo_app(&[], &[])), json!({}));
+    let shown = |text: &str| owner.get("/jobs").text().contains(text);
+    assert!(shown("Ready to install") && !shown("Deleted"));
+    let build = job["build"]["build_id"].as_str().unwrap();
+    assert_eq!(owner.send("DELETE", &format!("/api/builds/{build}"), &[OWN], b"").status, 200);
+    assert!(shown("Deleted") && !shown("Ready to install"));
+}

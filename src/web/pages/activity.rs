@@ -27,6 +27,9 @@ pub fn entries(site: &Site, most: usize) -> Html {
         @if jobs.is_empty() { p class="muted" { "Every app you sign leaves an entry here." } }
         ul class="lines entries" { @for handle in jobs.iter().take(most) {
             @let job = handle.lock();
+            // Signing worked, but the app was deleted since, by its owner or to keep fewer versions.
+            @let deleted = job.state == JobState::Done && site.services.library.get(&job.build_id).is_none();
+            @let (class, label) = if deleted { ("deleted", "Deleted") } else { (job.state.class(), job.state.label()) };
             li { a class="row" href={ "/jobs/" (job.id) } {
                 (job_icon(&job.id, job.has_icon, job.title(), "small"))
                 span class="what" {
@@ -34,7 +37,7 @@ pub fn entries(site: &Site, most: usize) -> Html {
                     @if job.title() != job.filename { (file_label(&job.filename)) }
                     @if job.state == JobState::Failed { small class="bad" { (job.error) } }
                 }
-                span class={ "state " (job.state.class()) } { (job.state.label()) }
+                span class={ "state " (class) } { (label) }
                 span class="when" { (ago(job.created)) }
             } }
         } }
