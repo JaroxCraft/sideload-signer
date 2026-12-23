@@ -21,6 +21,11 @@ pub fn routes() -> Router<Shared> {
 
 async fn connect(State(site): State<Shared>, form: Multipart) -> Result<Json<Value>> {
     let (changes, files) = settings::read(form).await?;
+    // Anything else belongs to the settings page. A password, for one, also has to end the other sessions.
+    let expected = |name: &String| matches!(name.as_str(), "ASC_KEY_FILE" | "ASC_KEY_ID" | "ASC_ISSUER_ID");
+    if !changes.keys().chain(files.keys()).all(expected) {
+        return Err(Error::bad_request("Only the team key and its IDs can be set here."));
+    }
     blocking(move || site.services.connect_apple(changes, files)).await.map_err(Error::bad_request)?;
     Ok(Json(json!({"ok": true})))
 }

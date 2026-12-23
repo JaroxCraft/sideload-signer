@@ -120,7 +120,8 @@ pub fn setup(site: &Arc<Site>) -> Html {
                     @if file_locked { (outside("CERT_P12")) } @else { details open[!can_create] { summary data-drop="Drop the .p12 file here" { "I already have a .p12 file" }
                         (form("/api/settings", false, html! { div class="fields" {
                             div class="field wide" { label for="CERT_P12" { "Distribution certificate" } (file_field("the .p12 file", html! { input id="CERT_P12" name="CERT_P12" type="file" accept=".p12,.pfx" data-ios-accept="application/x-pkcs12" required; })) }
-                            (field("CERT_P12_PASSWORD", "Its password", html! { input id="CERT_P12_PASSWORD" name="CERT_P12_PASSWORD" type="password" autocomplete="off" disabled[password_locked]; @if password_locked { (outside("CERT_P12_PASSWORD")) } }))
+                            (field("CERT_P12_PASSWORD", "Its password", html! { input id="CERT_P12_PASSWORD" name="CERT_P12_PASSWORD" type="password" autocomplete="off" disabled[password_locked]; @if password_locked { (outside("CERT_P12_PASSWORD")) }
+                                @else if !settings.cert_password.is_empty() { label class="check" { input type="checkbox" name="clear_password"; span { "The new file has no password" } } } }))
                         } }, "Use this certificate", "Checking"))
                     } }
                 }

@@ -35,8 +35,6 @@ pub struct Active {
 
 /// A certificate Apple made that is not saved yet, with its key.
 struct Issued {
-    /// The account it belongs to.
-    issuer: String,
     p12: Vec<u8>,
     password: String,
 }
@@ -121,9 +119,9 @@ pub struct Services {
     refreshing: AtomicBool,
     /// Held for writing while settings change, and for reading while a job is handed over.
     gate: RwLock<()>,
-    /// Held while a certificate is made, so a second click does not make another one. Keeps one that could
-    /// not be saved for the next try, as an account only has room for a few.
-    certificate: Mutex<Option<Issued>>,
+    /// Held while a certificate is made, so a second click does not make another one. Keeps those that could
+    /// not be saved for the next try, by Issuer ID, as an account only has room for a few.
+    unsaved_certificates: Mutex<BTreeMap<String, Issued>>,
 }
 
 impl Services {
@@ -156,7 +154,7 @@ impl Services {
             status: Mutex::default(),
             refreshing: AtomicBool::new(false),
             gate: RwLock::new(()),
-            certificate: Mutex::default(),
+            unsaved_certificates: Mutex::default(),
         }))
     }
 
@@ -250,7 +248,7 @@ impl Services {
 
     /// Have Apple make a certificate for a new key, and use it.
     pub fn create_certificate(&self) -> Result<(), String> {
-        let mut issued = self.certificate.lock().unwrap();
+        let mut unsaved = self.unsaved_certificates.lock().unwrap();
         let before = self.active();
         let settings = &before.settings;
         if settings.cert_p12.is_some() {
@@ -263,16 +261,15 @@ impl Services {
         if self.has_unfinished_jobs() {
             return Err(UNFINISHED_JOBS.into());
         }
-        let made = match issued.take().filter(|issued| issued.issuer == settings.asc_issuer_id) {
-            Some(made) => made,
-            None => self.request_certificate(&before)?,
-        };
-        let changes = Values::from([("CERT_P12_PASSWORD".into(), made.password.clone())]);
-        let saved = self.change(&before, changes, BTreeMap::from([("CERT_P12".into(), made.p12.clone())]));
-        if saved.is_err() {
-            *issued = Some(made);
+        let issuer = &settings.asc_issuer_id;
+        if !unsaved.contains_key(issuer) {
+            unsaved.insert(issuer.clone(), self.request_certificate(&before)?);
         }
-        saved
+        let made = &unsaved[issuer];
+        let changes = Values::from([("CERT_P12_PASSWORD".into(), made.password.clone())]);
+        self.change(&before, changes, BTreeMap::from([("CERT_P12".into(), made.p12.clone())]))?;
+        unsaved.remove(issuer);
+        Ok(())
     }
 
     fn request_certificate(&self, active: &Active) -> Result<Issued, String> {
@@ -287,7 +284,7 @@ impl Services {
         })?;
         let password = crate::random_hex::<16>();
         let p12 = pkcs12::write(&key, &certificate, &password)?;
-        Ok(Issued { issuer: active.settings.asc_issuer_id.clone(), p12, password })
+        Ok(Issued { p12, password })
     }
 
     pub fn add_device(&self, name: &str, udid: &str) -> Result<(), String> {

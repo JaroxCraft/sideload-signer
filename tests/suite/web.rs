@@ -464,6 +464,34 @@ fn a_new_certificate_never_replaces_newer_settings_and_is_not_lost() {
 }
 
 #[test]
+fn an_unsaved_certificate_survives_a_switch_to_another_account_and_back() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, apple) = with_team_key(folder.path(), &[]);
+    let owner = server.owner();
+    let services = server.services.clone();
+    let switch = move || change(&services, &[("ASC_ISSUER_ID", "ANOTHER")], vec![]);
+    apple.account.lock().unwrap().meanwhile = Some(("POST /v1/certificates".into(), Box::new(switch)));
+    assert_eq!(owner.post("/api/setup/certificate").status, 400);
+    // The other account gets its own, and the first one is still there afterwards.
+    assert_eq!(owner.post("/api/setup/certificate").status, 200);
+    assert_eq!(save(&owner, &[("remove_CERT_P12", "on"), ("ASC_ISSUER_ID", "ISSUER")], &[]).status, 200);
+    assert_eq!(owner.post("/api/setup/certificate").status, 200);
+    let made =
+        apple.account.lock().unwrap().requests.iter().filter(|request| *request == "POST /v1/certificates").count();
+    assert_eq!(made, 2);
+}
+
+#[test]
+fn the_key_step_takes_nothing_but_the_key() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, _apple) = with_team_key(folder.path(), &[]);
+    let owner = server.owner();
+    assert_eq!(owner.post_form("/api/setup/key", &[("ASC_KEY_ID", "KEY")], &[]).status, 200);
+    let answer = owner.post_form("/api/setup/key", &[("ASC_KEY_ID", "KEY"), ("KEEP_BUILDS", "2")], &[]);
+    assert_eq!((answer.status, answer.text().contains("Only the team key")), (400, true));
+}
+
+#[test]
 fn devices_of_another_account_do_not_finish_the_setup() {
     let folder = tempfile::tempdir().unwrap();
     let (server, apple) = with_team_key(folder.path(), &[("PUBLIC_URL", "https://sign.example")]);
@@ -494,6 +522,7 @@ fn a_broken_certificate_can_be_removed() {
     for page in ["/", "/settings"] {
         let page = owner.get(page).text();
         assert!(page.contains("certificate cannot be used") && !page.contains("Create a certificate"));
+        assert!(page.contains("The new file has no password"));
     }
     assert!(owner.get("/settings").text().contains("Remove certificate"));
     assert_eq!(save(&owner, &[("remove_CERT_P12", "on")], &[]).status, 200);
