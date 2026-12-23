@@ -87,7 +87,7 @@ Debug builds read them from disk. `bun run dev` rebuilds them on every change.
 ## Checks
 
 Feature branch pushes without an open pull request do not start CI. Opening, reopening or
-updating a pull request runs one workflow and cancels outdated runs for that PR. Main and
+updating a pull request runs the checks and cancels outdated runs for that PR. Main and
 release tags run the checks in the image publishing workflow before pushing to GHCR.
 
 With GNU Make, Rust and Bun installed, run the same checks as CI from the repo root:
@@ -97,10 +97,11 @@ make install
 make check    # formatting, clippy, types and all tests
 ```
 
-`make lint` and `make test` run parts of it. A separate CI job tests the development stack and the
-runtime image. To build that image locally, run `make docker-build`.
+`make lint` and `make test` run parts of it. A second job builds and starts the runtime image. To build
+that image locally, run `make docker-build`. The development stack has a workflow of its own
+(`development.yml`), which runs only when a file it depends on changes.
 
-Once these jobs pass, the image is published as `ghcr.io/jaroxcraft/sideload-signer:pr-<number>` for
+Once both jobs pass, the image is published as `ghcr.io/jaroxcraft/sideload-signer:pr-<number>` for
 testing. Pull requests from forks are checked but not published, as GitHub gives them no write access.
 
 ## Conventions

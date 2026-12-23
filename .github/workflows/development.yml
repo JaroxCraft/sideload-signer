@@ -1,0 +1,53 @@
+name: Development stack
+
+# Compiles everything from the beginning, which takes minutes. So it only runs when it could have broken,
+# and nothing waits for it.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/development.yml
+      - Dockerfile
+      - compose*.yaml
+      - package.json
+      - bun.lock
+      - Cargo.toml
+      - Cargo.lock
+      - frontend/build.mjs
+      - frontend/development.ts
+      - src/main.rs
+      - src/web/assets.rs
+      - src/web/pages/public.rs
+
+concurrency:
+  group: development-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  development:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start without credentials
+        run: |
+          docker compose config -q
+          docker compose -f compose.dev.yaml up --build --wait --wait-timeout 900
+          docker compose -f compose.dev.yaml exec -T -u app web test -r /data/private/setup-code
+          curl -fsS http://127.0.0.1:8790/login | grep 'Choose a password'
+      - name: Reload after a change
+        run: |
+          before=$(curl -fsS http://127.0.0.1:8790/__dev/revision)
+          sed -i 's/Choose a password/Live update/' src/web/pages/public.rs
+          for _ in {1..120}; do
+            sleep 1
+            after=$(curl -fsS --max-time 2 http://127.0.0.1:8790/__dev/revision || true)
+            if [[ -n "$after" && "$before" != "$after" ]]; then
+              curl -fsS http://127.0.0.1:8790/login | grep 'Live update'
+              exit 0
+            fi
+          done
+          exit 1
+      - if: failure()
+        run: docker compose -f compose.dev.yaml logs
