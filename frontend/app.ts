@@ -10,7 +10,6 @@ import { ask, showToken, tell } from "./dialog";
 import { followJob } from "./job";
 import { morphInside } from "./morph";
 import { visit } from "./navigate";
-import { followReading, tryCall } from "./reference";
 import { attach, backToStandard, submitOptions, updateOverview } from "./review";
 import { discard, removeCredential, saveSettings, updateSaveBar, useStandard } from "./settings";
 import { bindUpload } from "./upload";
@@ -120,12 +119,11 @@ document.addEventListener("click", (event) => {
 });
 document.addEventListener("submit", (event) => {
   const form = event.target as HTMLFormElement;
-  const known = form.matches("#options, #settings, .try form");
+  const known = form.matches("#options, #settings");
   if (!known) return; // login, logout and dialogs
   event.preventDefault();
   if (form.id === "options") void submitOptions(form);
-  else if (form.id === "settings") void saveSettings(form);
-  else void tryCall(form);
+  else void saveSettings(form);
 });
 document.addEventListener("change", (event) => {
   const input = event.target as HTMLInputElement;
@@ -144,7 +142,6 @@ function pageReady() {
   ready(document);
   bindUpload();
   updateSaveBar();
-  followReading();
   void followJob(ready);
 }
 document.addEventListener("page-ready", pageReady);

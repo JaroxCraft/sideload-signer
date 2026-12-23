@@ -164,7 +164,6 @@ impl Runner {
             ] {
                 job.app.insert(name.into(), plists::text(&info, keys).into());
             }
-            job.app.insert("preliminary".into(), true.into());
             let icon = icon::find(&tree, &app, &info)?;
             job.has_icon = std::fs::write(self.store.icon_path(&job.id), icon).is_ok();
             Some(())

@@ -291,7 +291,7 @@ fn instructions_name_the_right_things() {
     assert_eq!(fix["title"], "Let WidgetExtension see Spotify's data");
     assert!(fix["link"].as_str().unwrap().contains("RES1"));
     assert!(fix["steps"].to_string().contains("group.n"));
-    assert!(fix["alternative"].as_str().unwrap().contains("untick WidgetExtension"));
+    assert!(fix["alternative"].as_str().unwrap().contains("turn off WidgetExtension"));
     assert_eq!(fixes::group_missing("App", "", "com.a.T", "R", "group.a")["alternative"], "");
 }
 

@@ -3,7 +3,6 @@
 use std::path::Path as FilePath;
 use std::sync::Arc;
 
-use axum::Router;
 use axum::extract::{Path, Request, State};
 use axum::http::{HeaderValue, header};
 use axum::middleware;
@@ -12,18 +11,21 @@ use axum::routing::get;
 use plist::{Dictionary, Value};
 use qrcode::{Color, EcLevel, QrCode};
 use tower_http::services::ServeFile;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
-use super::error::{Error, Result};
+use super::error::{Error, ErrorBody, Result};
+use super::openapi::Binary;
 use super::pages::public;
 use super::{Shared, auth};
 use crate::ipa::plists;
 use crate::library::Build;
 
-pub fn routes(site: &Shared) -> Router<Shared> {
-    let download = Router::new()
-        .route("/api/builds/{id}/download", get(download))
+pub fn routes(site: &Shared) -> OpenApiRouter<Shared> {
+    let download = OpenApiRouter::new()
+        .routes(routes!(download_build))
         .route_layer(middleware::from_fn_with_state(site.clone(), auth::require_login));
-    Router::new()
+    OpenApiRouter::new()
         .route("/i/{token}", get(page))
         .route("/i/{token}/manifest.plist", get(manifest))
         .route("/i/{token}/app.ipa", get(ipa))
@@ -128,7 +130,11 @@ fn qr_picture(code: &QrCode) -> String {
     )
 }
 
-async fn download(State(site): State<Shared>, Path(id): Path<String>, request: Request) -> Result<Response> {
+/// Download the signed IPA
+///
+/// Supports ranges.
+#[utoipa::path(get, path = "/api/builds/{id}/download", tag = "Signed apps", params(("id" = String, Path, description = "Id of the build")), responses((status = 200, description = "The IPA", body = Binary, content_type = "application/octet-stream"), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn download_build(State(site): State<Shared>, Path(id): Path<String>, request: Request) -> Result<Response> {
     let build = site.services.library.get(&id).ok_or_else(|| Error::not_found("Unknown build"))?;
     let mut response = send_file(&site.services.library.ipa_path(&build), "application/octet-stream", request).await?;
     let name = super::uploads::safe_file_name(&format!("{}-{}-signed.ipa", build.name, build.version));

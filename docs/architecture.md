@@ -42,7 +42,8 @@ src/
 └── web/
     ├── pages/           one module per page, plus the frame and pieces they share
     ├── api.rs           JSON API
-    ├── openapi.json     its description, which also makes the page /api
+    ├── openapi.rs       its description, collected from the handlers and types
+    ├── introduction.md  the first chapter of the page /api
     ├── uploads.rs       resumable uploads
     ├── settings.rs      reading the settings form
     ├── install.rs       public install links

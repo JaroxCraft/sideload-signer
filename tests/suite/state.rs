@@ -37,7 +37,7 @@ fn jobs_survive_a_restart() {
 fn saved_jobs_keep_their_format() {
     let mut job = Job::new("j1".into(), "a.ipa".into(), false);
     job.finished = Some(123.0);
-    let mut data = job.to_json(0);
+    let mut data = serde_json::to_value(job.view(0)).unwrap();
     assert_eq!((data["finished"].as_f64(), data["log_total"].as_u64()), (Some(123.0), Some(0)));
     data["log"] = json!([{"level": "info", "message": "hello", "stage": "upload", "t": 123.5}]);
     data["saved_options"] = json!({"display_name": "from another version"});

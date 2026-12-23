@@ -131,9 +131,8 @@ details[open] > :not(summary) {
   }
 }
 
-/* The setting that was picked in the overview, or the chapter in the contents. */
-.item:target,
-.operation:target h3 {
+/* The setting that was picked in the overview. */
+.item:target {
   animation: point 1.4s ease-out;
 }
 

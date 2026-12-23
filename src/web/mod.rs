@@ -18,8 +18,11 @@ use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
-use serde_json::{Value, json};
+use serde::Serialize;
 use tower_http::compression::CompressionLayer;
+use utoipa::{OpenApi, ToSchema};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::services::Services;
 use auth::Auth;
@@ -94,20 +97,31 @@ pub fn app(services: Arc<Services>, development: bool) -> std::io::Result<Router
         asset_version: if development { "dev".into() } else { assets::version() },
         login_checks: tokio::sync::Semaphore::new(2),
     });
+    // Routes and their documentation are collected together, so neither can be forgotten.
+    let documented = OpenApiRouter::with_openapi(openapi::Introduction::openapi());
+    let (api, mut description) = documented.merge(api::routes()).merge(uploads::routes()).split_for_parts();
+    let (install, more) = install::routes(&site).split_for_parts();
+    let (health, rest) = OpenApiRouter::new().routes(routes!(get_health)).split_for_parts();
+    description.merge(more);
+    description.merge(rest);
+    let description: Arc<str> = description.to_json().map_err(std::io::Error::other)?.into();
+    let describe = |State(site): State<Shared>| async move {
+        ([(header::CONTENT_TYPE, "application/json")], openapi::text(&site, &description))
+    };
     // Everything behind the login goes through one check, before any request body is read.
     let private = Router::new()
         .merge(pages::routes())
-        .merge(api::routes())
-        .merge(uploads::routes())
+        .merge(api)
+        .route("/api/openapi.json", axum::routing::get(describe))
         .route_layer(middleware::from_fn_with_state(site.clone(), auth::require_login));
     let router = Router::new()
         .merge(private)
         .merge(auth::routes())
         .merge(assets::routes(development))
-        .route("/healthz", axum::routing::get(health))
+        .merge(health)
         .layer(CompressionLayer::new())
         // Apps are compressed already, and iOS asks for parts of them.
-        .merge(install::routes(&site))
+        .merge(install)
         .fallback(unknown_address)
         .layer(middleware::from_fn(explain_errors))
         .layer(middleware::from_fn(security_headers))
@@ -139,8 +153,21 @@ async fn explain_errors(request: Request, next: Next) -> Response {
     Error::new(status, if text.is_empty() { reason.into() } else { String::from_utf8_lossy(&text) }).into_response()
 }
 
-async fn health(State(site): State<Shared>) -> Json<Value> {
-    Json(json!({"ok": true, "version": crate::VERSION, "busy": site.services.runner.is_busy()}))
+#[derive(Serialize, ToSchema)]
+struct Health {
+    #[schema(example = true)]
+    ok: bool,
+    #[schema(example = "3.0.0")]
+    version: &'static str,
+    /// Whether an app is being signed.
+    #[schema(example = false)]
+    busy: bool,
+}
+
+/// Whether the service runs
+#[utoipa::path(get, path = "/healthz", tag = "Service", security(()), responses((status = 200, description = "It runs", body = Health)))]
+async fn get_health(State(site): State<Shared>) -> Json<Health> {
+    Json(Health { ok: true, version: crate::VERSION, busy: site.services.runner.is_busy() })
 }
 
 /// Pages load only their own files, are never shown inside other sites, and do not reveal their

@@ -9,20 +9,24 @@ use std::pin::Pin;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
+use axum::Json;
 use axum::body::{Body, Bytes, HttpBody};
 use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{patch, post};
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use utoipa::IntoParams;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
-use super::error::{Error, Result};
+use super::api::Queued;
+use super::error::{Error, ErrorBody, Result};
+use super::openapi::Binary;
 use super::{Shared, blocking};
 use crate::config::Settings;
-use crate::jobs::{Job, StageState, new_id, now};
+use crate::jobs::{Job, StageState, Upload, new_id, now};
 use crate::signing::options::SigningOptions;
 
 const TUS_VERSION: &str = "1.0.0";
@@ -137,11 +141,11 @@ pub fn sweep_regularly(site: Shared) {
     });
 }
 
-pub fn routes() -> Router<Shared> {
-    Router::new()
-        .route("/api/uploads", post(create).options(describe))
-        .route("/api/uploads/{id}", patch(append).head(offset).delete(cancel))
-        .route("/api/uploads/{id}/finish", post(finish))
+pub fn routes() -> OpenApiRouter<Shared> {
+    OpenApiRouter::new()
+        .routes(routes!(open_upload, describe_uploads))
+        .routes(routes!(upload_offset, send_piece, cancel_upload))
+        .routes(routes!(finish_upload))
 }
 
 /// Every answer of the protocol carries its version, errors included.
@@ -203,7 +207,9 @@ async fn next_piece(body: &mut Body) -> Option<std::result::Result<Bytes, axum::
     }
 }
 
-async fn describe(State(site): State<Shared>) -> Response {
+/// What the server supports
+#[utoipa::path(options, path = "/api/uploads", tag = "Uploads", responses((status = 204, description = "In the headers `Tus-Version`, `Tus-Extension` and `Tus-Max-Size`")))]
+async fn describe_uploads(State(site): State<Shared>) -> Response {
     let limit = site.services.active().settings.max_upload_bytes();
     let headers = [
         header_pair("tus-version", TUS_VERSION),
@@ -213,12 +219,19 @@ async fn describe(State(site): State<Shared>) -> Response {
     tus(Ok((StatusCode::NO_CONTENT, headers).into_response()))
 }
 
-#[derive(Deserialize)]
-struct CreateQuery {
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct NewUpload {
+    /// Must end in `.ipa`.
+    #[param(required, example = "app.ipa")]
     filename: Option<String>,
 }
 
-async fn create(State(site): State<Shared>, Query(query): Query<CreateQuery>, request: Request) -> Response {
+/// Open an upload
+///
+/// The body stays empty. The `Location` header of the answer is the address of the upload.
+#[utoipa::path(post, path = "/api/uploads", tag = "Uploads", params(NewUpload, ("Tus-Resumable" = String, Header, description = "Version of the protocol", example = "1.0.0"), ("Upload-Length" = u64, Header, description = "Size of the file in bytes")), responses((status = 201, description = "Opened. It expires 24 hours after the last piece"), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn open_upload(State(site): State<Shared>, Query(query): Query<NewUpload>, request: Request) -> Response {
     tus(open_session(&site, query.filename.as_deref().unwrap_or("upload.ipa"), request).await)
 }
 
@@ -260,7 +273,9 @@ async fn open_session(site: &Shared, filename: &str, request: Request) -> Result
     Ok((StatusCode::CREATED, [(header::LOCATION, format!("/api/uploads/{id}"))]).into_response())
 }
 
-async fn offset(State(site): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Response {
+/// How much has arrived
+#[utoipa::path(head, path = "/api/uploads/{id}", tag = "Uploads", params(("id" = String, Path, description = "Id of the upload, from its address"), ("Tus-Resumable" = String, Header, description = "Version of the protocol", example = "1.0.0")), responses((status = 200, description = "In the headers `Upload-Offset` and `Upload-Length`"), (status = "4XX", description = "Unknown or expired")))]
+async fn upload_offset(State(site): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Response {
     let answer = || {
         check_version(&headers)?;
         let session = site.uploads.session(&id)?;
@@ -273,7 +288,11 @@ async fn offset(State(site): State<Shared>, Path(id): Path<String>, headers: Hea
     tus(answer())
 }
 
-async fn append(State(site): State<Shared>, Path(id): Path<String>, request: Request) -> Response {
+/// Send a piece
+///
+/// Any size up to the whole file. Proxies often limit requests; the web page sends 8 MiB at a time.
+#[utoipa::path(patch, path = "/api/uploads/{id}", tag = "Uploads", params(("id" = String, Path, description = "Id of the upload, from its address"), ("Tus-Resumable" = String, Header, description = "Version of the protocol", example = "1.0.0"), ("Upload-Offset" = u64, Header, description = "Where the piece starts. Must be what the server has", example = 0)), request_body(content = Binary, content_type = "application/offset+octet-stream"), responses((status = 204, description = "Stored. `Upload-Offset` is the new position"), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn send_piece(State(site): State<Shared>, Path(id): Path<String>, request: Request) -> Response {
     let (head, mut body) = request.into_parts();
     let result = receive(&site, &id, &head.headers, &mut body).await;
     if result.is_err() {
@@ -328,7 +347,9 @@ async fn receive(site: &Shared, id: &str, headers: &HeaderMap, body: &mut Body) 
     Ok((StatusCode::NO_CONTENT, [header_pair("upload-offset", received)]).into_response())
 }
 
-async fn cancel(State(site): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Response {
+/// Cancel an upload
+#[utoipa::path(delete, path = "/api/uploads/{id}", tag = "Uploads", params(("id" = String, Path, description = "Id of the upload, from its address"), ("Tus-Resumable" = String, Header, description = "Version of the protocol", example = "1.0.0")), responses((status = 204, description = "Deleted"), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn cancel_upload(State(site): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Response {
     let remove = || {
         check_version(&headers)?;
         std::fs::remove_dir_all(site.uploads.session(&id)?.folder())?;
@@ -337,12 +358,14 @@ async fn cancel(State(site): State<Shared>, Path(id): Path<String>, headers: Hea
     tus(remove())
 }
 
-/// Hand a complete upload to the signer. Asking again after success gives the same answer.
+/// Finish an upload
 ///
-/// With settings in the body the app is signed right away; without, the job waits for them.
-async fn finish(
+/// Turns it into a job. With settings in the body the app is signed right away; `{}` takes the standard ones. Without a body the
+/// job reads the app and waits for its settings. Asking again gives the same answer.
+#[utoipa::path(post, path = "/api/uploads/{id}/finish", tag = "Uploads", params(("id" = String, Path, description = "Id of the upload, from its address")), request_body(content = Option<SigningOptions>, example = json!({})), responses((status = 200, description = "The job", body = Queued), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn finish_upload(
     State(site): State<Shared>, Path(id): Path<String>, options: Option<Json<Map<String, Value>>>,
-) -> Result<Json<Value>> {
+) -> Result<Json<Queued>> {
     let options = options.map(|Json(options)| SigningOptions::from_json(&options)).transpose();
     let options = options.map_err(Error::bad_request)?;
     if options.as_ref().is_some_and(|options| *options != options.clone().without_attachments()) {
@@ -351,7 +374,7 @@ async fn finish(
     if options.is_some() || !site.inspection_only() {
         site.require_signing()?;
     }
-    let answer = Json(json!({"job": id, "url": format!("/jobs/{id}")}));
+    let answer = Queued::new(id.clone());
     // The hand-over moves the file away, so a job without one is already on its way.
     if site.services.store.get(&id).is_some() && !site.uploads.root.join(&id).join("file").exists() {
         return Ok(answer);
@@ -384,8 +407,8 @@ fn hand_over(site: &Shared, session: &Session, options: Option<SigningOptions>) 
     let seconds = (now() - details.started).max(0.001);
     let mut job = Job::new(session.id.clone(), details.filename, options.is_none());
     let speed = (size as f64 / 1e6 / seconds * 100.0).round() / 100.0;
-    let summary = json!({"bytes": size, "seconds": (seconds * 100.0).round() / 100.0, "mb_per_s": speed});
-    job.upload = summary.as_object().cloned().unwrap_or_default();
+    let seconds = (seconds * 100.0).round() / 100.0;
+    job.upload = Upload { bytes: size, seconds, mb_per_s: Some(speed), reused: None }.to_map();
     let stage = job.stage("upload");
     (stage.state, stage.progress) = (StageState::Done, Some(1.0));
     (stage.started, stage.finished) = (Some(details.started), Some(now()));

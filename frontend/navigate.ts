@@ -4,7 +4,7 @@
 import { ask } from "./dialog";
 import { morph } from "./morph";
 
-const PAGES = /^\/($|jobs|builds|settings|status|api$)/;
+const PAGES = /^\/($|jobs|builds|settings|status)/;
 let loading: AbortController | undefined;
 
 const styleOf = (page: Document) => page.querySelector("link[rel=stylesheet]")?.getAttribute("href");
@@ -22,6 +22,19 @@ function shareIcon(address: string) {
   shared?.style.removeProperty("view-transition-name");
   shared = document.querySelector<HTMLElement>(`.page a[href="${CSS.escape(address)}"] .icon`);
   shared?.style.setProperty("view-transition-name", "app-icon");
+}
+
+/**
+ * Bring the sidebar up to date. It is never exchanged: a browser drops a click when the element goes away
+ * between pressing and releasing.
+ */
+function updateFrame(next: Document) {
+  for (const part of [".side > .button", ".tabs", "#running", "#health"]) {
+    const [current, fresh] = [document.querySelector(part), next.querySelector(part)];
+    if (!current || !fresh) continue;
+    if (current.nodeName === fresh.nodeName) morph(current, fresh);
+    else current.replaceWith(fresh);
+  }
 }
 
 /** Forms with changes nobody saved. They say in `data-leave` what would be lost. */
@@ -81,7 +94,7 @@ async function goBack() {
     if (!next || styleOf(fresh) !== styleOf(document)) return location.reload();
     document.title = fresh.title;
     morph(page(), next);
-    morph(document.querySelector(".tabs")!, fresh.querySelector(".tabs")!);
+    updateFrame(fresh);
   } catch {
     if (signal.aborted) return;
     // Without a connection the page from memory stays.
@@ -99,21 +112,27 @@ export async function visit(url: string, history: "push" | "replace") {
     const response = await fetch(url, { signal });
     const next = new DOMParser().parseFromString(await response.text(), "text/html");
     // The login, or a newer version with other files: load it like any browser would.
-    const known = PAGES.test(new URL(response.url).pathname);
-    if (!known || styleOf(next) !== styleOf(document)) return location.assign(url);
+    const fresh = next.querySelector(".page");
+    const known = PAGES.test(new URL(response.url).pathname) && page();
+    if (!fresh || !known || styleOf(next) !== styleOf(document)) return location.assign(url);
     document.dispatchEvent(new Event("page-leave"));
     const from = shown.split("?")[0];
     shareIcon(new URL(response.url).pathname);
-    await animate(() => {
+    const change = () => {
+      if (signal.aborted) return;
       if (history === "push") keep();
       window.history[`${history}State`](null, "", response.url);
       document.title = next.title;
-      next.body.classList.add("arriving");
-      document.body.replaceWith(next.body);
+      document.body.classList.add("arriving");
+      page().replaceWith(fresh);
+      updateFrame(next);
       if (history === "push") scrollTo({ top: 0, behavior: "instant" });
       shareIcon(from);
       document.dispatchEvent(new Event("page-ready"));
-    });
+    };
+    // Clicks during a transition can get lost, so there is only one when an icon travels.
+    if (shared || document.querySelector(".hero .icon")) await animate(change);
+    else change();
   } catch {
     if (!signal.aborted) location.assign(url);
   }

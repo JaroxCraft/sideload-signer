@@ -137,7 +137,7 @@ async fn status(State(site): State<Shared>, Query(options): Query<Options>) -> H
 }
 
 async fn api_reference(State(site): State<Shared>) -> Html {
-    shell(&site, "API", Place::Api, api::reference(&site))
+    api::reference(&site)
 }
 
 async fn running(State(site): State<Shared>) -> Html {

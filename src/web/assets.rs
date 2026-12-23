@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use axum::Router;
 use axum::extract::{Path, State};
-use axum::http::{Uri, header};
+use axum::http::{HeaderValue, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use ring::digest::{Context, SHA256};
@@ -28,6 +28,9 @@ static FILES: &[(&str, &str, &[u8])] = files! {
     "device.js": "text/javascript",
     "favicon.svg": "image/svg+xml",
     "onest.woff2": "font/woff2",
+    "reference.css": "text/css",
+    "reference.js": "text/javascript",
+    "scalar.js.gz": "text/javascript",
     "licenses.txt": "text/plain",
 };
 
@@ -68,7 +71,12 @@ async fn serve(State(site): State<Shared>, Path(name): Path<String>, uri: Uri) -
         (false, true) => "public, max-age=31536000, immutable",
         (false, false) => "public, max-age=604800",
     };
-    ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, caching)], content).into_response()
+    let mut response = ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, caching)], content).into_response();
+    // Large files are compressed once, when they are built. Every browser reads them.
+    if name.ends_with(".gz") {
+        response.headers_mut().insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+    }
+    response
 }
 
 /// What the development script compares to know when to reload.

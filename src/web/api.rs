@@ -1,27 +1,32 @@
-//! The JSON API behind the pages.
+//! The JSON API behind the pages. What each handler says about itself becomes the documentation.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::Json;
 use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, Request, State};
 use axum::http::{Extensions, HeaderMap, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
-use serde::Deserialize;
+use axum::routing::post;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::io::AsyncWriteExt;
+use utoipa::{IntoParams, ToSchema};
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use utoipa_axum::routes;
 
-use super::error::{Error, Result};
+use super::error::{Error, ErrorBody, Result};
 use super::install::{install_url, page_url, send_file};
+use super::openapi::Binary;
 use super::uploads::safe_file_name;
 use super::{Shared, auth, blocking, client, settings};
 use crate::config::Values;
-use crate::jobs::{Job, JobHandle, JobState, StageState, new_id, now};
+use crate::jobs::{Job, JobHandle, JobState, JobView, StageState, Upload, new_id, now};
 use crate::library::Build;
 use crate::limits;
 use crate::logging::one_line;
+use crate::services::ServiceStatus;
 use crate::signing::options::{SigningOptions, has_ending};
 
 /// The longest `wait` of a request; proxies give up on longer ones.
@@ -29,23 +34,23 @@ const LONGEST_WAIT: u64 = 50;
 const MOST_ATTACHMENTS: usize = 32;
 const LARGEST_OPTIONS: usize = 256 * 1024;
 
-pub fn routes() -> Router<Shared> {
+pub fn routes() -> OpenApiRouter<Shared> {
     let attachment_limit = limits::TWEAK_FILE_BYTES as usize + 64 * 1024;
-    Router::new()
+    OpenApiRouter::new()
+        .routes(routes!(list_jobs))
+        .routes(routes!(get_job, delete_job))
+        .routes(routes!(sign_job).layer(DefaultBodyLimit::max(LARGEST_OPTIONS)))
+        .routes(routes!(attach_file).layer(DefaultBodyLimit::max(attachment_limit)))
+        .routes(routes!(cancel_job))
+        .routes(routes!(job_log))
+        .routes(routes!(job_icon))
+        .routes(routes!(list_builds))
+        .routes(routes!(get_build, delete_build))
+        .routes(routes!(sign_again))
+        .routes(routes!(get_status))
+        // Only for our own pages, so they are not in the documentation.
         .route("/api/settings", post(update_settings).layer(DefaultBodyLimit::max(settings::LARGEST_FORM)))
-        .route("/api/openapi.json", get(|| async { Json(&*super::openapi::SPEC) }))
         .route("/api/token", post(create_token).delete(delete_token))
-        .route("/api/jobs", get(jobs))
-        .route("/api/jobs/{id}", get(job).delete(delete_job))
-        .route("/api/jobs/{id}/icon.png", get(job_icon))
-        .route("/api/jobs/{id}/log.txt", get(job_log))
-        .route("/api/jobs/{id}/options", post(options).layer(DefaultBodyLimit::max(LARGEST_OPTIONS)))
-        .route("/api/jobs/{id}/attachments", post(attach).layer(DefaultBodyLimit::max(attachment_limit)))
-        .route("/api/jobs/{id}/cancel", post(cancel))
-        .route("/api/builds", get(builds))
-        .route("/api/builds/{id}", get(build).delete(delete_build))
-        .route("/api/builds/{id}/resign", post(resign))
-        .route("/api/status", get(status))
 }
 
 fn find_job(site: &Shared, id: &str) -> Result<Arc<JobHandle>> {
@@ -56,8 +61,31 @@ fn find_build(site: &Shared, id: &str) -> Result<Arc<Build>> {
     site.services.library.get(id).ok_or_else(|| Error::not_found("Unknown build"))
 }
 
-fn done() -> Json<Value> {
-    Json(json!({"ok": true}))
+#[derive(Serialize, ToSchema)]
+struct Done {
+    #[schema(example = true)]
+    ok: bool,
+}
+
+fn done() -> Json<Done> {
+    Json(Done { ok: true })
+}
+
+/// A new job.
+#[derive(Serialize, ToSchema)]
+pub struct Queued {
+    /// Its id.
+    #[schema(example = "20261223-101500-a1b2c3")]
+    pub job: String,
+    /// Path of its page.
+    #[schema(example = "/jobs/20261223-101500-a1b2c3")]
+    pub url: String,
+}
+
+impl Queued {
+    pub fn new(id: String) -> Json<Queued> {
+        Json(Queued { url: format!("/jobs/{id}"), job: id })
+    }
 }
 
 async fn update_settings(
@@ -77,60 +105,106 @@ async fn create_token(State(site): State<Shared>) -> Result<Json<Value>> {
     Ok(Json(json!({"token": token})))
 }
 
-async fn delete_token(State(site): State<Shared>) -> Result<Json<Value>> {
+async fn delete_token(State(site): State<Shared>) -> Result<Json<Done>> {
     auth::save_settings(&site, Values::from([("api_token".into(), String::new())]), BTreeMap::new()).await?;
     Ok(done())
 }
 
-fn build_json(site: &Shared, build: &Build) -> Value {
-    let mut data = serde_json::to_value(build).expect("builds are plain data");
-    data["install_url"] = install_url(site, build).into();
-    data["page_url"] = page_url(site, build).into();
-    data["icon_url"] = if build.has_icon { format!("/i/{}/icon.png", build.token) } else { String::new() }.into();
-    data
+/// A signed app with its addresses.
+#[derive(Serialize, ToSchema)]
+#[schema(as = SignedApp)]
+struct BuildAnswer {
+    #[serde(flatten)]
+    build: Build,
+    /// Opened on an iPhone, it offers to install the app.
+    #[schema(example = "itms-services://?action=download-manifest&url=…")]
+    install_url: String,
+    /// Public page with the install button. Anyone who knows it can install.
+    #[schema(example = "https://sign.example.com/i/K7wqN2…")]
+    page_url: String,
+    /// Path of the icon, or empty.
+    icon_url: String,
+}
+
+fn build_answer(site: &Shared, build: &Build) -> BuildAnswer {
+    BuildAnswer {
+        install_url: install_url(site, build),
+        page_url: page_url(site, build),
+        icon_url: if build.has_icon { format!("/i/{}/icon.png", build.token) } else { String::new() },
+        build: build.clone(),
+    }
+}
+
+/// A job, its place in the queue and the app it signed.
+#[derive(Serialize, ToSchema)]
+struct JobAnswer {
+    #[serde(flatten)]
+    job: JobView,
+    /// 1 for the next in line, 0 when not waiting.
+    #[schema(example = 0)]
+    queue_position: usize,
+    /// There once the app is signed, until it is deleted.
+    #[schema(required)]
+    build: Option<BuildAnswer>,
 }
 
 /// The job with its log lines from `since` on.
-fn job_json(site: &Shared, job: &JobHandle, since: usize) -> Value {
-    let mut data = job.lock().to_json(since);
-    data["queue_position"] = site.services.runner.queue_position(&job.id).into();
-    let build = data["build_id"].as_str().and_then(|id| site.services.library.get(id));
-    data["build"] = build.map_or(Value::Null, |build| build_json(site, &build));
-    data
+fn job_answer(site: &Shared, handle: &JobHandle, since: usize) -> JobAnswer {
+    let job = handle.lock().view(since);
+    let build = site.services.library.get(&job.job.build_id).map(|build| build_answer(site, &build));
+    JobAnswer { queue_position: site.services.runner.queue_position(&handle.id), build, job }
 }
 
-/// Every job, newest first, without the logs.
-async fn jobs(State(site): State<Shared>) -> Json<Value> {
-    Json(site.services.store.all().iter().map(|job| job_json(&site, job, usize::MAX)).collect())
+/// List jobs
+///
+/// Newest first, without their logs.
+#[utoipa::path(get, path = "/api/jobs", tag = "Jobs", responses((status = 200, description = "All jobs", body = Vec<JobAnswer>), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn list_jobs(State(site): State<Shared>) -> Json<Vec<JobAnswer>> {
+    Json(site.services.store.all().iter().map(|job| job_answer(&site, job, usize::MAX)).collect())
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, IntoParams, Default)]
 #[serde(default)]
+#[into_params(parameter_in = Query)]
 struct JobQuery {
+    /// Leave out this many log lines from the start.
+    #[param(required = false)]
     since: usize,
-    /// Seconds to wait for the job to finish or to need its settings.
+    /// Answer only once the job is finished or needs its settings, after this many seconds at the latest.
+    #[param(required = false, maximum = 50, example = 50)]
     wait: u64,
 }
 
-async fn job(State(site): State<Shared>, Path(id): Path<String>, Query(query): Query<JobQuery>) -> Result<Json<Value>> {
+/// Get a job
+#[utoipa::path(get, path = "/api/jobs/{id}", tag = "Jobs", params(("id" = String, Path, description = "Id of the job"), JobQuery), responses((status = 200, description = "The job", body = JobAnswer), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn get_job(
+    State(site): State<Shared>, Path(id): Path<String>, Query(query): Query<JobQuery>,
+) -> Result<Json<JobAnswer>> {
     let job = find_job(&site, &id)?;
     let settled = |state: JobState| state.finished() || state == JobState::Review;
     let limit = Duration::from_secs(query.wait.min(LONGEST_WAIT));
     let _ = tokio::time::timeout(limit, job.watch().wait_for(|_| settled(job.state()))).await;
-    Ok(Json(job_json(&site, &job, query.since)))
+    Ok(Json(job_answer(&site, &job, query.since)))
 }
 
-/// Every signed app, newest first.
-async fn builds(State(site): State<Shared>) -> Json<Value> {
+/// List signed apps
+///
+/// Every version, newest first.
+#[utoipa::path(get, path = "/api/builds", tag = "Signed apps", responses((status = 200, description = "All signed apps", body = Vec<BuildAnswer>), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn list_builds(State(site): State<Shared>) -> Json<Vec<BuildAnswer>> {
     let mut builds = site.services.library.apps().concat();
     builds.sort_by(|a, b| b.created.total_cmp(&a.created));
-    Json(builds.iter().map(|build| build_json(&site, build)).collect())
+    Json(builds.iter().map(|build| build_answer(&site, build)).collect())
 }
 
-async fn build(State(site): State<Shared>, Path(id): Path<String>) -> Result<Json<Value>> {
-    Ok(Json(build_json(&site, &*find_build(&site, &id)?)))
+/// Get a signed app
+#[utoipa::path(get, path = "/api/builds/{id}", tag = "Signed apps", params(("id" = String, Path, description = "Id of the build")), responses((status = 200, description = "The signed app", body = BuildAnswer), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn get_build(State(site): State<Shared>, Path(id): Path<String>) -> Result<Json<BuildAnswer>> {
+    Ok(Json(build_answer(&site, &*find_build(&site, &id)?)))
 }
 
+/// Get the app's icon
+#[utoipa::path(get, path = "/api/jobs/{id}/icon.png", tag = "Jobs", params(("id" = String, Path, description = "Id of the job")), responses((status = 200, description = "The icon", body = Binary, content_type = "image/png"), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
 async fn job_icon(State(site): State<Shared>, Path(id): Path<String>, request: Request) -> Result<Response> {
     let path = site.services.store.icon_path(&find_job(&site, &id)?.id);
     let mut response = send_file(&path, "image/png", request).await?;
@@ -138,6 +212,10 @@ async fn job_icon(State(site): State<Shared>, Path(id): Path<String>, request: R
     Ok(response)
 }
 
+/// Download the log
+///
+/// One line per event.
+#[utoipa::path(get, path = "/api/jobs/{id}/log.txt", tag = "Jobs", params(("id" = String, Path, description = "Id of the job")), responses((status = 200, description = "The log", body = String, content_type = "text/plain"), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
 async fn job_log(State(site): State<Shared>, Path(id): Path<String>) -> Result<Response> {
     let job = find_job(&site, &id)?;
     let zone = jiff::tz::TimeZone::system();
@@ -155,10 +233,13 @@ async fn job_log(State(site): State<Shared>, Path(id): Path<String>) -> Result<R
         .into_response())
 }
 
-/// The settings the user chose; signing goes on with them.
-async fn options(
+/// Sign with these settings
+///
+/// For a job in state `review`.
+#[utoipa::path(post, path = "/api/jobs/{id}/options", tag = "Jobs", params(("id" = String, Path, description = "Id of the job")), request_body(content = SigningOptions, example = json!({"display_name": "My App"})), responses((status = 200, description = "It is being signed", body = Done), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn sign_job(
     State(site): State<Shared>, Path(id): Path<String>, Json(data): Json<Map<String, Value>>,
-) -> Result<Json<Value>> {
+) -> Result<Json<Done>> {
     let job = find_job(&site, &id)?;
     site.require_signing()?;
     let options = SigningOptions::from_json(&data).map_err(Error::bad_request)?;
@@ -175,8 +256,28 @@ async fn options(
     Ok(done())
 }
 
-/// A tweak or icon added while reviewing the settings.
-async fn attach(State(site): State<Shared>, Path(id): Path<String>, mut form: Multipart) -> Result<Json<Value>> {
+#[derive(ToSchema)]
+#[allow(dead_code)] // only describes the form
+struct AttachedFile {
+    /// A .dylib, .deb or .png file, at most 256 MB.
+    #[schema(value_type = String, format = Binary)]
+    file: Vec<u8>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct Attached {
+    /// The name it is stored under.
+    #[schema(example = "Tweak.dylib")]
+    name: String,
+}
+
+/// Add a tweak or an icon
+///
+/// Only while the job waits for its settings. Name the file in `inject` or `icon` when you sign.
+#[utoipa::path(post, path = "/api/jobs/{id}/attachments", tag = "Jobs", params(("id" = String, Path, description = "Id of the job")), request_body(content = AttachedFile, content_type = "multipart/form-data"), responses((status = 200, description = "Stored", body = Attached), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn attach_file(
+    State(site): State<Shared>, Path(id): Path<String>, mut form: Multipart,
+) -> Result<Json<Attached>> {
     let job = find_job(&site, &id)?;
     let unreadable = |_| Error::bad_request("The file could not be received. It may be larger than 256 MB.");
     let mut file = loop {
@@ -222,17 +323,22 @@ async fn attach(State(site): State<Shared>, Path(id): Path<String>, mut form: Mu
         }
     }
     job.info(format!("Attached {name}"));
-    Ok(Json(json!({"name": name})))
+    Ok(Json(Attached { name }))
 }
 
-async fn cancel(State(site): State<Shared>, Path(id): Path<String>) -> Result<Json<Value>> {
+/// Cancel a job
+#[utoipa::path(post, path = "/api/jobs/{id}/cancel", tag = "Jobs", params(("id" = String, Path, description = "Id of the job")), responses((status = 200, description = "Cancelled", body = Done), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn cancel_job(State(site): State<Shared>, Path(id): Path<String>) -> Result<Json<Done>> {
     let job = find_job(&site, &id)?;
     blocking(move || site.services.runner.cancel(&job)).await;
     Ok(done())
 }
 
-/// Delete a finished job and its log. The signed app stays.
-async fn delete_job(State(site): State<Shared>, Path(id): Path<String>) -> Result<Json<Value>> {
+/// Delete a job
+///
+/// It must be finished. Its log goes too, the signed app stays.
+#[utoipa::path(delete, path = "/api/jobs/{id}", tag = "Jobs", params(("id" = String, Path, description = "Id of the job")), responses((status = 200, description = "Deleted", body = Done), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn delete_job(State(site): State<Shared>, Path(id): Path<String>) -> Result<Json<Done>> {
     if !find_job(&site, &id)?.state().finished() {
         return Err(Error::conflict("Cancel the job first"));
     }
@@ -240,16 +346,22 @@ async fn delete_job(State(site): State<Shared>, Path(id): Path<String>) -> Resul
     Ok(done())
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, IntoParams, Default)]
 #[serde(default)]
+#[into_params(parameter_in = Query)]
 struct Review {
+    /// 1 waits for new settings first.
+    #[param(required = false, maximum = 1)]
     review: u8,
 }
 
-/// Sign the kept original of a build again, with its settings or after reviewing them.
-async fn resign(
+/// Sign again
+///
+/// Uses the stored original of the newest version and the settings of this one.
+#[utoipa::path(post, path = "/api/builds/{id}/resign", tag = "Signed apps", params(("id" = String, Path, description = "Id of the build"), Review), responses((status = 200, description = "The new job", body = Queued), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn sign_again(
     State(site): State<Shared>, Path(id): Path<String>, Query(query): Query<Review>,
-) -> Result<Json<Value>> {
+) -> Result<Json<Queued>> {
     site.require_signing()?;
     let build = find_build(&site, &id)?;
     let source = site.services.library.source_path(&build);
@@ -267,8 +379,7 @@ async fn resign(
         // A second name for the same file needs no time and no space; copying is the fallback.
         std::fs::hard_link(&source, &target).or_else(|_| std::fs::copy(&source, &target).map(drop))?;
         let size = std::fs::metadata(&target)?.len();
-        let upload = json!({"bytes": size, "seconds": 0, "mb_per_s": null, "reused": true});
-        job.upload = upload.as_object().cloned().unwrap_or_default();
+        job.upload = Upload { bytes: size, seconds: 0.0, mb_per_s: None, reused: Some(true) }.to_map();
         let stage = job.stage("upload");
         stage.state = StageState::Done;
         (stage.started, stage.finished, stage.progress) = (Some(now()), Some(now()), Some(1.0));
@@ -283,10 +394,14 @@ async fn resign(
         Ok(id)
     })
     .await?;
-    Ok(Json(json!({"job": job, "url": format!("/jobs/{job}")})))
+    Ok(Queued::new(job))
 }
 
-async fn delete_build(State(site): State<Shared>, Path(id): Path<String>) -> Result<Json<Value>> {
+/// Delete a signed app
+///
+/// Its install link stops working. Phones that have the app keep it.
+#[utoipa::path(delete, path = "/api/builds/{id}", tag = "Signed apps", params(("id" = String, Path, description = "Id of the build")), responses((status = 200, description = "Deleted", body = Done), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn delete_build(State(site): State<Shared>, Path(id): Path<String>) -> Result<Json<Done>> {
     if blocking(move || site.services.library.delete(&id)).await {
         Ok(done())
     } else {
@@ -294,12 +409,17 @@ async fn delete_build(State(site): State<Shared>, Path(id): Path<String>) -> Res
     }
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, IntoParams, Default)]
 #[serde(default)]
+#[into_params(parameter_in = Query)]
 struct Refresh {
+    /// 1 asks Apple again instead of using an answer of the last five minutes.
+    #[param(required = false, maximum = 1)]
     refresh: u8,
 }
 
-async fn status(State(site): State<Shared>, Query(query): Query<Refresh>) -> Json<Value> {
+/// Certificate, devices and storage
+#[utoipa::path(get, path = "/api/status", tag = "Service", params(Refresh), responses((status = 200, description = "The status", body = ServiceStatus), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
+async fn get_status(State(site): State<Shared>, Query(query): Query<Refresh>) -> Json<Value> {
     Json(blocking(move || site.services.status(query.refresh != 0)).await)
 }

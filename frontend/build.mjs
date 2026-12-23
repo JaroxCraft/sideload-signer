@@ -6,6 +6,7 @@ const development = process.argv.includes("--watch");
 const root = new URL("..", import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1");
 const font = `${root}/node_modules/@fontsource-variable/onest`;
 const lucide = `${root}/node_modules/lucide-static`;
+const scalar = `${root}/node_modules/@scalar/api-reference`;
 
 /** From https://lucide.dev/icons. The pages use them by name; a missing one does not compile. */
 const ICONS = [
@@ -37,7 +38,14 @@ async function icon(name) {
 }
 
 async function build() {
-  const names = ["device.ts", "app.ts", "app.css", ...(development ? ["development.ts"] : [])];
+  const names = [
+    "device.ts",
+    "app.ts",
+    "app.css",
+    "reference.ts",
+    "reference.css",
+    ...(development ? ["development.ts"] : []),
+  ];
   const result = await Bun.build({
     entrypoints: names.map((name) => `${root}/frontend/${name}`),
     outdir: `${root}/static`,
@@ -48,9 +56,14 @@ async function build() {
   });
   if (!result.success) throw new AggregateError(result.logs, "The build failed");
   await Promise.all(ICONS.map(icon));
+  // One finished file with everything in it. Compressed here, as it is by far the largest.
+  const viewer = await Bun.file(`${scalar}/dist/browser/standalone.js`).bytes();
+  await Bun.write(`${root}/static/scalar.js.gz`, Bun.gzipSync(viewer, { level: 9 }));
   await Bun.write(`${root}/static/onest.woff2`, Bun.file(`${font}/files/onest-latin-wght-normal.woff2`));
   // Written last: the development stack waits for it.
-  const licenses = [`${font}/LICENSE`, `${lucide}/LICENSE`].map((path) => Bun.file(path).text());
+  const licenses = [`${font}/LICENSE`, `${lucide}/LICENSE`, `${scalar}/LICENSE`, `${scalar}/THIRD_PARTY_NOTICES`].map(
+    (path) => Bun.file(path).text(),
+  );
   await Bun.write(`${root}/static/licenses.txt`, (await Promise.all(licenses)).join("\n\n"));
 }
 

@@ -3,12 +3,22 @@
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use serde_json::json;
+use serde::Serialize;
+use utoipa::ToSchema;
 
 #[derive(Debug)]
 pub struct Error {
     pub status: StatusCode,
     pub detail: String,
+}
+
+/// Every error of the API looks like this.
+#[derive(Serialize, ToSchema)]
+#[schema(as = Error)]
+pub struct ErrorBody {
+    /// What went wrong and what to do, for people.
+    #[schema(example = "Unknown job")]
+    detail: String,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -45,6 +55,6 @@ impl From<std::io::Error> for Error {
 
 impl IntoResponse for Error {
     fn into_response(self) -> Response {
-        (self.status, Json(json!({"detail": self.detail}))).into_response()
+        (self.status, Json(ErrorBody { detail: self.detail })).into_response()
     }
 }

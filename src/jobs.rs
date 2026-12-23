@@ -11,6 +11,13 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tokio::sync::watch;
+use utoipa::ToSchema;
+
+use crate::apple::provisioning::ProvisionedPart;
+use crate::ipa::model::AppInfo;
+use crate::signing::fixes::Fix;
+use crate::signing::options::SigningOptions;
+use crate::signing::verify::Verification;
 
 const MAX_LOG_ENTRIES: usize = 5000;
 const SAVE_INTERVAL: Duration = Duration::from_secs(1);
@@ -36,13 +43,13 @@ pub fn new_id(random: usize) -> String {
     format!("{}-{}", jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S"), crate::random_hex(random))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// `review` waits for its settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum JobState {
     #[default]
     Queued,
     Running,
-    /// Read, and waiting for the user's options.
     Review,
     Done,
     Failed,
@@ -77,7 +84,7 @@ impl JobState {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum StageState {
     #[default]
@@ -88,63 +95,114 @@ pub enum StageState {
     Failed,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// One step of a job.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(default)]
 pub struct Stage {
+    #[schema(required, example = "sign")]
     pub key: String,
-    #[serde(default)]
+    #[schema(required, example = "Sign")]
     pub label: String,
-    #[serde(default)]
+    #[schema(required)]
     pub state: StageState,
-    #[serde(default)]
+    #[schema(required)]
     pub started: Option<f64>,
-    #[serde(default)]
+    #[schema(required)]
     pub finished: Option<f64>,
+    /// How long it took so far. Filled in when a job is shown.
+    #[schema(required, example = 2.4)]
+    pub seconds: Option<f64>,
     /// 0 to 1 when known.
-    #[serde(default)]
+    #[schema(required, example = 1.0)]
     pub progress: Option<f64>,
-    #[serde(default)]
+    #[schema(required)]
     pub detail: String,
 }
 
 impl Stage {
-    pub fn seconds(&self) -> Option<f64> {
+    pub fn duration(&self) -> Option<f64> {
         self.started.map(|started| self.finished.unwrap_or_else(now) - started)
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct LogEntry {
+    /// When, as Unix time.
     pub t: f64,
+    /// `debug`, `info`, `warning` or `error`.
+    #[schema(example = "info")]
     pub level: String,
     pub message: String,
+    /// Key of the stage it belongs to.
     #[serde(default)]
+    #[schema(required)]
     pub stage: String,
 }
 
-/// `upload`, `app`, `provisioning`, `verify` and `fixes` hold the results of their steps as plain data.
-/// Fields other versions saved and this one does not know are ignored.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// How the file arrived.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Upload {
+    #[schema(required = false)]
+    pub bytes: u64,
+    #[schema(required = false)]
+    pub seconds: f64,
+    #[schema(required = false)]
+    pub mb_per_s: Option<f64>,
+    /// The stored original of an earlier build was used.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reused: Option<bool>,
+}
+
+impl Upload {
+    pub fn to_map(&self) -> Map<String, Value> {
+        let Ok(Value::Object(map)) = serde_json::to_value(self) else { unreachable!("a struct becomes an object") };
+        map
+    }
+}
+
+/// One upload and everything that happens to it.
+// `upload`, `app`, `provisioning`, `verify` and `fixes` hold the results of their steps as plain data.
+// Fields other versions saved and this one does not know are ignored.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(default)]
 pub struct Job {
+    #[schema(example = "20261223-101500-a1b2c3")]
     pub id: String,
+    #[schema(example = "app.ipa")]
     pub filename: String,
+    /// Unix time in seconds, like every moment here.
+    #[schema(example = 1798020900.5)]
     pub created: f64,
     pub state: JobState,
+    /// Whether the job stops to ask for its settings.
     pub review_requested: bool,
     pub stages: Vec<Stage>,
     pub log: Vec<LogEntry>,
     pub warnings: Vec<String>,
+    /// Why it failed.
     pub error: String,
+    #[schema(value_type = Upload)]
     pub upload: Map<String, Value>,
+    #[schema(value_type = AppInfo)]
     pub app: Map<String, Value>,
+    #[schema(value_type = SigningOptions)]
     pub options: Map<String, Value>,
+    /// What was changed in the app.
     pub changes: Vec<String>,
+    #[schema(value_type = Vec<ProvisionedPart>)]
     pub provisioning: Vec<Value>,
+    #[schema(value_type = Verification)]
     pub verify: Map<String, Value>,
+    /// Empty until the app is signed.
+    #[schema(example = "20261223-101504-9f3c")]
     pub build_id: String,
+    #[schema(example = 1798020904.7)]
     pub finished: Option<f64>,
+    /// Names of the tweaks and icons that were added.
     pub attachments: Vec<String>,
+    #[schema(value_type = Vec<Fix>)]
     pub fixes: Vec<Value>,
+    /// The build that is signed again.
     pub source_build: String,
     pub has_icon: bool,
     /// Log lines dropped from the front, so positions stay valid for open pages.
@@ -214,15 +272,12 @@ impl Job {
     }
 
     /// The job as saved and as the API shows it. Only log lines from `since` on are included.
-    pub fn to_json(&self, since: usize) -> Value {
-        let mut data = serde_json::to_value(Job { log: self.log_since(since).to_vec(), ..self.without_log() })
-            .expect("jobs are plain data");
-        data["log_total"] = self.log_total().into();
-        data["progress"] = ((self.progress() * 1e4).round() / 1e4).into();
-        for (stage, saved) in self.stages.iter().zip(data["stages"].as_array_mut().into_iter().flatten()) {
-            saved["seconds"] = stage.seconds().into();
+    pub fn view(&self, since: usize) -> JobView {
+        let mut job = Job { log: self.log_since(since).to_vec(), ..self.without_log() };
+        for stage in &mut job.stages {
+            stage.seconds = stage.duration();
         }
-        data
+        JobView { job, log_total: self.log_total(), progress: (self.progress() * 1e4).round() / 1e4 }
     }
 
     fn without_log(&self) -> Job {
@@ -252,6 +307,19 @@ impl Job {
             dropped: self.dropped,
         }
     }
+}
+
+/// A job with what is worked out from it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct JobView {
+    #[serde(flatten)]
+    pub job: Job,
+    /// Pass it as `since` to get only new lines.
+    #[schema(example = 42)]
+    pub log_total: usize,
+    /// 0 to 1.
+    #[schema(example = 1.0)]
+    pub progress: f64,
 }
 
 /// A job that several threads can use, with a counter that goes up on every change.
@@ -307,7 +375,7 @@ impl JobHandle {
     /// Written to a temporary file first, so a crash never leaves half a job behind.
     fn save(&self) -> std::io::Result<()> {
         let mut last_save = self.last_save.lock().unwrap();
-        let data = serde_json::to_vec(&self.lock().to_json(0)).expect("jobs are plain data");
+        let data = serde_json::to_vec(&self.lock().view(0)).expect("jobs are plain data");
         let temporary = self.path.with_extension("tmp");
         std::fs::write(&temporary, data)?;
         std::fs::rename(&temporary, &self.path)?;

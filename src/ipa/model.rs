@@ -8,8 +8,9 @@
 //!   Apple for a developer team.
 
 use serde::Serialize;
+use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BundleKind {
     App,
@@ -29,9 +30,12 @@ impl BundleKind {
     }
 }
 
-/// Holds only short, flat values, whatever the app's own files contain.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// The app itself or one of its parts.
+// Holds only short, flat values, whatever the app's own files contain.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct Bundle {
+    /// Such as `PlugIns/Widget.appex`; empty for the app.
+    #[schema(example = "PlugIns/Widget.appex")]
     pub relpath: String,
     pub kind: BundleKind,
     pub bundle_id: String,
@@ -51,21 +55,31 @@ impl Bundle {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// What was found in the IPA. Before the app is read, only its name, IDs and version are known.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[schema(as = App)]
 pub struct AppInfo {
     /// The app's folder in the archive, such as `Payload/Demo.app`.
     #[serde(skip)]
     pub folder: String,
+    #[schema(required = false, example = "My App")]
     pub name: String,
+    #[schema(required = false, example = "com.example.app")]
     pub bundle_id: String,
+    #[schema(required = false, example = "1.2.3")]
     pub version: String,
+    #[schema(required = false, example = "45")]
     pub build: String,
+    #[schema(required = false, example = "15.0")]
     pub minimum_os: String,
     /// The app itself comes first.
+    #[schema(required = false)]
     pub bundles: Vec<Bundle>,
     /// Libraries the app loads that are not part of iOS.
+    #[schema(required = false)]
     pub injected_dylibs: Vec<String>,
     /// A tweak such as zxPluginsInject moves all shared data into each bundle's first app group.
+    #[schema(required = false)]
     pub redirects_app_groups: bool,
 }
 

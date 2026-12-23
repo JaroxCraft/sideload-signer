@@ -7,7 +7,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::Value;
+use utoipa::ToSchema;
 
 use crate::archive::Archive;
 use crate::hashing::hash_pages;
@@ -18,12 +19,18 @@ use crate::ipa::profile::{ProfileInfo, app_groups};
 use crate::ipa::tree::Tree;
 use crate::limits;
 
-#[derive(Debug, Default, Clone, Serialize)]
+/// What a signed part really contains.
+#[derive(Debug, Default, Clone, Serialize, ToSchema)]
+#[schema(as = Check)]
 pub struct BundleCheck {
     pub relpath: String,
     pub bundle_id: String,
+    /// In the signature.
     pub app_id: String,
+    /// In the profile.
     pub profile_app_id: String,
+    /// `production` receives the vendor's push.
+    #[schema(required)]
     pub aps_environment: Option<String>,
     pub first_app_group: String,
     /// The app's first group, set only when this extension's differs and a tweak makes that matter.
@@ -39,6 +46,25 @@ impl BundleCheck {
     }
 }
 
+#[derive(Serialize, ToSchema)]
+pub struct CheckResult {
+    #[serde(flatten)]
+    check: BundleCheck,
+    ok: bool,
+}
+
+/// The signed app, read again. Empty before that.
+#[derive(Serialize, ToSchema)]
+pub struct Verification {
+    #[schema(required = false)]
+    ok: bool,
+    #[schema(required = false)]
+    bundles: Vec<CheckResult>,
+    /// Only in builds of version 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    legacy_lines: Option<Vec<String>>,
+}
+
 pub struct VerifyReport {
     pub bundles: Vec<BundleCheck>,
 }
@@ -49,12 +75,9 @@ impl VerifyReport {
     }
 
     pub fn to_json(&self) -> Value {
-        let bundles = self.bundles.iter().map(|check| {
-            let mut saved = serde_json::to_value(check).expect("checks are plain data");
-            saved["ok"] = check.ok().into();
-            saved
-        });
-        json!({"ok": self.ok(), "bundles": bundles.collect::<Vec<_>>()})
+        let bundles = self.bundles.iter().map(|check| CheckResult { check: check.clone(), ok: check.ok() }).collect();
+        let result = Verification { ok: self.ok(), bundles, legacy_lines: None };
+        serde_json::to_value(result).expect("checks are plain data")
     }
 }
 

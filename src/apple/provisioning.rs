@@ -15,7 +15,9 @@ use std::sync::{Arc, OnceLock};
 
 use base64::Engine;
 use jiff::{SignedDuration, Timestamp};
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
+use utoipa::ToSchema;
 
 use super::api::{ApiError, AppStoreConnect};
 use super::identity::SigningIdentity;
@@ -63,19 +65,38 @@ pub struct ProvisionedBundle {
     pub enabled_capabilities: Vec<String>,
 }
 
+/// A part of the app with what Apple has for it.
+#[derive(Serialize, ToSchema)]
+pub struct ProvisionedPart {
+    /// Empty for the app itself.
+    pub relpath: String,
+    pub bundle_id: String,
+    pub app_id: String,
+    /// Name of the Ad Hoc profile.
+    pub profile: String,
+    /// In UTC.
+    pub profile_expires: String,
+    pub app_groups: Vec<String>,
+    /// Made for this job, not found.
+    pub created_app_id: bool,
+    pub created_profile: bool,
+    pub enabled_capabilities: Vec<String>,
+}
+
 impl ProvisionedBundle {
     pub fn to_json(&self) -> Value {
-        json!({
-            "relpath": self.relpath,
-            "bundle_id": self.bundle_id,
-            "app_id": self.app_id,
-            "profile": self.profile.name,
-            "profile_expires": self.profile.expires_text(),
-            "app_groups": self.profile.app_groups(),
-            "created_app_id": self.created_app_id,
-            "created_profile": self.created_profile,
-            "enabled_capabilities": self.enabled_capabilities,
-        })
+        let part = ProvisionedPart {
+            relpath: self.relpath.clone(),
+            bundle_id: self.bundle_id.clone(),
+            app_id: self.app_id.clone(),
+            profile: self.profile.name.clone(),
+            profile_expires: self.profile.expires_text(),
+            app_groups: self.profile.app_groups(),
+            created_app_id: self.created_app_id,
+            created_profile: self.created_profile,
+            enabled_capabilities: self.enabled_capabilities.clone(),
+        };
+        serde_json::to_value(part).expect("parts are plain data")
     }
 }
 

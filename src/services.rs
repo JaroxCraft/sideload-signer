@@ -5,7 +5,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
+use utoipa::ToSchema;
 
 use crate::apple::api::{API_ROOT, AppStoreConnect};
 use crate::apple::identity::SigningIdentity;
@@ -25,6 +27,70 @@ pub struct Active {
     pub identity: Option<Arc<SigningIdentity>>,
     /// None until the certificate and Apple's key are set up.
     pub provisioner: Option<Arc<Provisioner>>,
+}
+
+/// The certificate, the Apple account and this service. Without credentials only `configured` is there.
+#[derive(Default, Serialize, ToSchema)]
+#[schema(as = Status)]
+pub struct ServiceStatus {
+    configured: bool,
+    #[serde(flatten)]
+    #[schema(value_type = StatusDetails)]
+    details: Option<StatusDetails>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct StatusDetails {
+    #[schema(required = false, example = "3.0.0")]
+    version: &'static str,
+    #[schema(required = false)]
+    certificate: CertificateStatus,
+    /// Whether Apple answers.
+    #[schema(required = false)]
+    api: AppleStatus,
+    /// Names of the registered devices.
+    #[schema(required = false, example = json!(["iPhone 17 Pro"]))]
+    devices: Vec<String>,
+    #[schema(required = false)]
+    storage: StorageStatus,
+    /// When this was asked, as Unix time.
+    #[schema(required = false)]
+    checked: f64,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CertificateStatus {
+    #[schema(example = "Apple Distribution: Jane Doe")]
+    name: String,
+    #[schema(example = "A1B2C3D4E5")]
+    team: String,
+    #[schema(example = "2027-12-05T12:58:22+00:00")]
+    expires: String,
+    #[schema(example = 347)]
+    days_left: i64,
+    /// `valid`, `revoked` or `unknown`.
+    #[schema(example = "valid")]
+    ocsp: String,
+    revoked_at: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AppleStatus {
+    ok: bool,
+    error: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct StorageStatus {
+    library_bytes: u64,
+    free_bytes: u64,
+    total_bytes: u64,
+}
+
+impl ServiceStatus {
+    fn to_json(&self) -> Value {
+        serde_json::to_value(self).expect("the status is plain data")
+    }
 }
 
 #[derive(Default)]
@@ -121,7 +187,7 @@ impl Services {
     /// The last known status, at once. An outdated one is renewed in the background.
     pub fn last_status(self: &Arc<Self>) -> Option<Value> {
         if !self.ready() {
-            return Some(json!({"configured": false}));
+            return Some(ServiceStatus::default().to_json());
         }
         let (value, fresh) = {
             let status = self.status.lock().unwrap();
@@ -160,7 +226,7 @@ impl Services {
 
     fn collect(&self, active: &Active) -> Value {
         let (Some(identity), Some(provisioner)) = (&active.identity, &active.provisioner) else {
-            return json!({"configured": false});
+            return ServiceStatus::default().to_json();
         };
         let (revocation, devices) = std::thread::scope(|scope| {
             let revocation = scope.spawn(|| ocsp::check(identity));
@@ -168,26 +234,29 @@ impl Services {
             (revocation.join().expect("the check does not panic"), devices)
         });
         let folder = &active.settings.data_dir;
-        json!({
-            "configured": true,
-            "version": crate::VERSION,
-            "certificate": {
-                "name": identity.common_name,
-                "team": identity.team_id,
-                "expires": identity.expires.strftime("%Y-%m-%dT%H:%M:%S+00:00").to_string(),
-                "days_left": (identity.expires.as_second() - jiff::Timestamp::now().as_second()).div_euclid(86400),
-                "ocsp": revocation.state,
-                "revoked_at": revocation.revoked_at,
+        let details = StatusDetails {
+            version: crate::VERSION,
+            certificate: CertificateStatus {
+                name: identity.common_name.clone(),
+                team: identity.team_id.clone(),
+                expires: identity.expires.strftime("%Y-%m-%dT%H:%M:%S+00:00").to_string(),
+                days_left: (identity.expires.as_second() - jiff::Timestamp::now().as_second()).div_euclid(86400),
+                ocsp: revocation.state.to_string(),
+                revoked_at: revocation.revoked_at.to_string(),
             },
-            "api": {"ok": devices.is_ok(), "error": devices.as_ref().err().map(|error| error.message.clone()).unwrap_or_default()},
-            "devices": devices.unwrap_or_default().into_iter().map(|(_, name)| name).collect::<Vec<_>>(),
-            "storage": {
-                "library_bytes": self.library.disk_usage(),
-                "free_bytes": fs4::available_space(folder).unwrap_or(0),
-                "total_bytes": fs4::total_space(folder).unwrap_or(0),
+            api: AppleStatus {
+                ok: devices.is_ok(),
+                error: devices.as_ref().err().map(|error| error.message.clone()).unwrap_or_default(),
             },
-            "checked": crate::jobs::now(),
-        })
+            devices: devices.unwrap_or_default().into_iter().map(|(_, name)| name).collect(),
+            storage: StorageStatus {
+                library_bytes: self.library.disk_usage(),
+                free_bytes: fs4::available_space(folder).unwrap_or(0),
+                total_bytes: fs4::total_space(folder).unwrap_or(0),
+            },
+            checked: crate::jobs::now(),
+        };
+        ServiceStatus { configured: true, details: Some(details) }.to_json()
     }
 }
 

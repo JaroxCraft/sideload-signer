@@ -15,7 +15,6 @@ use crate::web::Site;
 pub enum Place {
     Apps,
     Activity,
-    Api,
     Settings,
 }
 
@@ -52,7 +51,7 @@ pub fn shell(site: &Arc<Site>, title: &str, place: Place, content: Html) -> Html
                     nav class="tabs" aria-label="Main" {
                         (entry(Place::Apps, "/", icon!("layout-grid"), "Apps"))
                         (entry(Place::Activity, "/jobs", icon!("history"), "Activity"))
-                        (entry(Place::Api, "/api", icon!("braces"), "API"))
+                        a href="/api" { (icon!("braces")) span { "API" } }
                         (entry(Place::Settings, "/settings", icon!("settings"), "Settings"))
                     }
                     div id="running" class="running" data-refresh="/partials/running" { (running(site)) }

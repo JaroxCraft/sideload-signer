@@ -35,6 +35,8 @@ tar = { version = "0.4", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "signal", "sync", "time", "io-util"] }
 tower-http = { version = "0.7", features = ["fs", "compression-gzip"] }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+utoipa = { version = "6", features = ["axum_extras", "preserve_order"] }
+utoipa-axum = "0.3"
 
 [dev-dependencies]
 p12-keystore = "0.4"

@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use utoipa::ToSchema;
 
 use crate::ipa::inspect::is_bundle_id;
 
@@ -13,7 +14,7 @@ const LONGEST_DISPLAY_NAME: usize = 64;
 pub const HIGHEST_ZIP_LEVEL: u32 = 9;
 
 /// How the app is named towards iOS.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BundleIdMode {
     /// Keep the vendor's bundle IDs, so the vendor's push notifications arrive.
@@ -24,29 +25,43 @@ pub enum BundleIdMode {
     AppId,
 }
 
-/// Saved with each build, so it can be signed the same way again.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// How to sign an app. Every field is optional, and the defaults are right for almost every app.
+// Saved with each build, so it can be signed the same way again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(default)]
+#[schema(default)]
 pub struct SigningOptions {
+    /// Name under the icon.
+    #[schema(max_length = 64)]
     pub display_name: String,
+    /// `original` keeps the vendor's push notifications. `app_id` makes lock screen controls and Handoff
+    /// work instead.
     pub bundle_id_mode: BundleIdMode,
-    /// Replaces the app's bundle ID; extensions are renamed along.
+    /// Installs a second copy under this ID, extensions included. Push stops.
     pub bundle_id: String,
+    /// Such as `1.2.3`.
     pub version: String,
+    /// Such as `15.0`.
     pub minimum_os: String,
     /// Name of an attached PNG.
     pub icon: String,
-    /// Relative paths of nested bundles.
+    /// `relpath` of the extensions to leave out.
     pub remove_extensions: Vec<String>,
     pub remove_all_extensions: bool,
     pub remove_watch_apps: bool,
     pub remove_app_clips: bool,
     /// Names of attached .dylib and .deb files.
     pub inject: Vec<String>,
+    /// Add the tweaks to the extensions too.
     pub inject_into_extensions: bool,
+    /// Entries of `injected_dylibs` to remove.
     pub remove_dylibs: Vec<String>,
+    /// Show the app's files in the Files app.
     pub enable_file_sharing: bool,
+    /// Ignore which iPhones and iPads the app asks for.
     pub remove_device_restrictions: bool,
-    /// 0 (store, fastest) to 9 (smallest); None follows the settings.
+    /// Compression from 0 (none, fastest) to 9 (smallest). Follows the settings when left out.
+    #[schema(maximum = 9)]
     pub zip_level: Option<u32>,
 }
 

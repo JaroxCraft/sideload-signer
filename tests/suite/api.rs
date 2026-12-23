@@ -84,11 +84,25 @@ fn errors_always_look_the_same() {
     }
 }
 
+/// A schema without references, and with the parts it is put together from as one.
+fn whole(spec: &Value, schema: &Value) -> Value {
+    if let Some(reference) = schema["$ref"].as_str() {
+        return whole(spec, spec.pointer(&reference[1..]).unwrap());
+    }
+    let Some(parts) = schema["allOf"].as_array() else { return schema.clone() };
+    let mut result = json!({"type": "object", "properties": {}, "required": []});
+    for part in parts.iter().map(|part| whole(spec, part)) {
+        let properties = part["properties"].as_object().cloned().unwrap_or_default();
+        result["properties"].as_object_mut().unwrap().extend(properties);
+        let required = part["required"].as_array().cloned().unwrap_or_default();
+        result["required"].as_array_mut().unwrap().extend(required);
+    }
+    result
+}
+
 /// Compares a value with its schema: right types, nothing missing and nothing undocumented.
 fn check(spec: &Value, schema: &Value, value: &Value, at: &str) {
-    if let Some(reference) = schema["$ref"].as_str() {
-        return check(spec, spec.pointer(&reference[1..]).unwrap(), value, at);
-    }
+    let schema = &whole(spec, schema);
     if let Some(choices) = schema["oneOf"].as_array() {
         let choice = choices.iter().find(|choice| (choice["type"] == "null") == value.is_null());
         return check(spec, choice.unwrap(), value, at);
@@ -135,9 +149,9 @@ fn the_documentation_describes_the_real_answers() {
     owner.wait_for(&waiting, &["review"]);
 
     let spec = owner.get("/api/openapi.json").json();
-    let page = owner.get("/api").text();
+    assert!(owner.get("/api").text().contains("/static/scalar.js.gz"));
+    assert!(spec["info"]["description"].as_str().unwrap().contains("BASE=https://sign.example\n"));
     for (path, item) in spec["paths"].as_object().unwrap() {
-        assert!(page.contains(&format!("<code>{path}</code>")), "{path} has no documentation");
         for (method, operation) in item.as_object().unwrap().iter().filter(|(name, _)| *name != "parameters") {
             let id = if path.contains("/builds/") { &done["build"]["build_id"] } else { &done["id"] };
             let id = if method == "get" { id.as_str().unwrap() } else { "x" };

@@ -135,7 +135,7 @@ fn steps(job: &Job) -> Html {
                 span class="time" {
                     @match (stage.state, stage.started) {
                         (StageState::Running, Some(started)) => span data-since=(started) {},
-                        (StageState::Done, _) => (duration(stage.seconds().unwrap_or(0.0))),
+                        (StageState::Done, _) => (duration(stage.duration().unwrap_or(0.0))),
                         _ => (word),
                     }
                 }

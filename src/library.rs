@@ -14,38 +14,69 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use utoipa::ToSchema;
 
+use crate::apple::provisioning::ProvisionedPart;
 use crate::config::KEEP_ALL_BUILDS;
 use crate::ipa::inspect::is_bundle_id;
+use crate::signing::fixes::Fix;
+use crate::signing::options::SigningOptions;
+use crate::signing::verify::Verification;
 
 const SCHEMA: u32 = 2;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// A signed app, ready to install.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(default)]
 pub struct Build {
+    /// The `id` in addresses.
+    #[schema(example = "20261223-101504-9f3c")]
     pub build_id: String,
+    #[schema(example = "com.example.app")]
     pub bundle_id: String,
+    #[schema(example = "My App")]
     pub name: String,
+    #[schema(example = "1.2.3")]
     pub version: String,
+    #[schema(example = "45")]
     pub build: String,
+    #[schema(example = 1798020904.7)]
     pub created: f64,
+    /// The secret in the public addresses.
+    #[schema(example = "K7wqN2…")]
     pub token: String,
+    /// Bytes.
+    #[schema(example = 84213760)]
     pub size: u64,
     pub job_id: String,
+    /// Name of the uploaded file.
+    #[schema(example = "app.ipa")]
     pub source: String,
     pub original_bundle_id: String,
+    #[schema(example = "15.0")]
     pub minimum_os: String,
+    /// The settings that differ from the defaults, for people.
     pub options: Vec<String>,
     pub warnings: Vec<String>,
     pub changes: Vec<String>,
+    #[schema(value_type = Vec<ProvisionedPart>)]
     pub provisioning: Vec<Value>,
+    #[schema(value_type = Verification)]
     pub verify: Map<String, Value>,
+    /// Until when the app opens, in UTC.
+    #[schema(example = "2027-12-05T12:58:22")]
     pub profile_expires: String,
+    #[schema(example = 4.1)]
     pub signing_seconds: f64,
     pub has_icon: bool,
+    /// Whether it can be signed again.
     pub has_source: bool,
+    #[schema(value_type = Vec<Fix>)]
     pub fixes: Vec<Value>,
+    #[schema(value_type = SigningOptions)]
     pub signing_options: Map<String, Value>,
+    /// Version of the stored format.
+    #[schema(example = 2)]
     pub schema: u32,
 }
 
