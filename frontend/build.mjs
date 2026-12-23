@@ -3,19 +3,11 @@
 import { readdir, stat } from "node:fs/promises";
 
 const development = process.argv.includes("--watch");
-const root = new URL("..", import.meta.url).pathname.replace(
-  /^\/([A-Z]:)/,
-  "$1",
-);
+const root = new URL("..", import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1");
 const font = `${root}/node_modules/@fontsource-variable/onest`;
 
 async function build() {
-  const names = [
-    "device.ts",
-    "app.ts",
-    "app.css",
-    ...(development ? ["development.ts"] : []),
-  ];
+  const names = ["device.ts", "app.ts", "app.css", ...(development ? ["development.ts"] : [])];
   const result = await Bun.build({
     entrypoints: names.map((name) => `${root}/frontend/${name}`),
     outdir: `${root}/static`,
@@ -24,16 +16,9 @@ async function build() {
     format: "iife",
     external: ["/static/*"],
   });
-  if (!result.success)
-    throw new AggregateError(result.logs, "The build failed");
-  await Bun.write(
-    `${root}/static/onest.woff2`,
-    Bun.file(`${font}/files/onest-latin-wght-normal.woff2`),
-  );
-  await Bun.write(
-    `${root}/static/onest-license.txt`,
-    Bun.file(`${font}/LICENSE`),
-  );
+  if (!result.success) throw new AggregateError(result.logs, "The build failed");
+  await Bun.write(`${root}/static/onest.woff2`, Bun.file(`${font}/files/onest-latin-wght-normal.woff2`));
+  await Bun.write(`${root}/static/onest-license.txt`, Bun.file(`${font}/LICENSE`));
 }
 
 await build();
@@ -41,11 +26,7 @@ if (development) {
   // Asks for changes instead of listening: Docker Desktop does not pass file events on reliably.
   const changed = async () => {
     const files = await readdir(`${root}/frontend`);
-    const times = await Promise.all(
-      files.map(
-        async (file) => (await stat(`${root}/frontend/${file}`)).mtimeMs,
-      ),
-    );
+    const times = await Promise.all(files.map(async (file) => (await stat(`${root}/frontend/${file}`)).mtimeMs));
     return Math.max(...times);
   };
   let last = await changed();
@@ -54,9 +35,6 @@ if (development) {
     const now = await changed().catch(() => last);
     if (now === last) return;
     last = now;
-    await build().then(
-      () => console.log("Rebuilt the frontend."),
-      console.error,
-    );
+    await build().then(() => console.log("Rebuilt the frontend."), console.error);
   }, 500);
 }

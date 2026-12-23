@@ -11,20 +11,20 @@ use std::io;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use axum::Router;
-use axum::body::to_bytes;
-use axum::extract::{Query, Request, State};
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::extract::{DefaultBodyLimit, Query, Request, State};
+use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
+use axum::{Form, Router};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::{hmac, pbkdf2};
 use serde::Deserialize;
 
 use super::error::Error;
-use super::{Shared, blocking, views};
+use super::pages::public;
+use super::{Shared, blocking};
 use crate::config::{MINIMUM_PASSWORD_LENGTH, Settings, Values, write_private};
 use crate::same_secret;
 
@@ -33,6 +33,8 @@ const COOKIE: &str = "session";
 const ROUNDS: NonZeroU32 = NonZeroU32::new(600_000).unwrap();
 const SLOW_DOWN_GUESSING: Duration = Duration::from_millis(1500);
 const LARGEST_LOGIN_FORM: usize = 8 * 1024;
+/// A stolen API token must not be able to change the credentials or make more tokens.
+const BROWSER_ONLY: [&str; 2] = ["/api/settings", "/api/token"];
 
 fn scramble(secret: &[u8], salt: &[u8]) -> [u8; 32] {
     let mut output = [0; 32];
@@ -129,21 +131,48 @@ fn now() -> u64 {
     jiff::Timestamp::now().as_second().max(0) as u64
 }
 
+/// Every token starts with this, so it is recognised when it turns up somewhere.
+const TOKEN_PREFIX: &str = "sls_";
+
+/// A new API token and what is stored of it. Tokens are long and random, so one round of hashing is enough.
+pub fn new_token() -> (String, String) {
+    let token = TOKEN_PREFIX.to_owned() + &URL_SAFE_NO_PAD.encode(crate::random_bytes(32));
+    let hash = token_hash(&token);
+    (token, hash)
+}
+
+fn token_hash(token: &str) -> String {
+    hex::encode(ring::digest::digest(&ring::digest::SHA256, token.as_bytes()))
+}
+
 /// Pages send visitors to the login; API calls get an error. Runs before any body is read.
 pub async fn require_login(State(site): State<Shared>, request: Request, next: Next) -> Response {
-    let path = request.uri().path();
-    let is_api = path.starts_with("/api/") || path.starts_with("/partials/");
-    if !site.auth().is_logged_in(request.headers()) {
-        if is_api {
-            return Error::new(StatusCode::UNAUTHORIZED, "Not logged in").into_response();
+    let refused = |status, detail: &str| Error::new(status, detail).into_response();
+    let (path, headers) = (request.uri().path(), request.headers());
+    if let Some(credentials) = headers.get(header::AUTHORIZATION).filter(|_| path.starts_with("/api/")) {
+        let token = credentials.to_str().unwrap_or_default().strip_prefix("Bearer ").unwrap_or_default();
+        let stored = &site.services.active().settings.api_token;
+        if stored.is_empty() || !same_secret(token_hash(token).as_bytes(), stored.as_bytes()) {
+            let client = super::client(&site, headers, super::peer(request.extensions()));
+            log::warn!("Unknown API token from {}", client.address);
+            return refused(StatusCode::UNAUTHORIZED, "Unknown API token");
+        }
+        if BROWSER_ONLY.contains(&path) {
+            return refused(StatusCode::FORBIDDEN, "This needs a login in the browser, not a token");
+        }
+        return next.run(request).await;
+    }
+    if !site.auth().is_logged_in(headers) {
+        if path.starts_with("/api/") || path.starts_with("/partials/") {
+            return refused(StatusCode::UNAUTHORIZED, "Not logged in");
         }
         let target = crate::apple::api::encoded(&destination(path));
         return Redirect::to(&format!("/login?next={target}")).into_response();
     }
     // Other sites cannot add this header to a request, so it proves the call came from our own pages.
     let safe = matches!(*request.method(), Method::GET | Method::OPTIONS);
-    if !safe && request.headers().get("x-requested-with").is_none_or(|value| value != "sideload-signer") {
-        return Error::new(StatusCode::FORBIDDEN, "Missing X-Requested-With header").into_response();
+    if !safe && headers.get("x-requested-with").is_none_or(|value| value != "sideload-signer") {
+        return refused(StatusCode::FORBIDDEN, "Missing X-Requested-With header");
     }
     next.run(request).await
 }
@@ -152,54 +181,42 @@ pub async fn require_login(State(site): State<Shared>, request: Request, next: N
 fn destination(path: &str) -> String {
     let is_id =
         |id: &str| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
-    let known = matches!(path, "/jobs" | "/settings" | "/status")
+    let known = matches!(path, "/jobs" | "/settings" | "/status" | "/docs")
         || ["/jobs/", "/builds/"].iter().any(|prefix| path.strip_prefix(prefix).is_some_and(is_id));
     if known { path.to_owned() } else { "/".to_owned() }
 }
 
 pub fn routes() -> Router<Shared> {
-    Router::new().route("/login", get(login_page).post(login)).route("/logout", post(logout))
+    Router::new()
+        .route("/login", get(login_page).post(login).layer(DefaultBodyLimit::max(LARGEST_LOGIN_FORM)))
+        .route("/logout", post(logout))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
+#[serde(default)]
 struct LoginQuery {
-    #[serde(default)]
     next: String,
-    #[serde(default)]
     failed: u8,
 }
 
 async fn login_page(State(site): State<Shared>, Query(query): Query<LoginQuery>) -> impl IntoResponse {
-    views::login(&site, site.auth().setup, &destination(&query.next), query.failed)
+    public::login(&site, site.auth().setup, &destination(&query.next), query.failed)
 }
 
 #[derive(Deserialize, Default)]
+#[serde(default)]
 struct LoginForm {
-    #[serde(default)]
     password: String,
-    #[serde(default)]
     new_password: String,
-    #[serde(default)]
     next: String,
 }
 
 /// On the very first login the password is the setup code, and `new_password` becomes the real one.
-async fn login(State(site): State<Shared>, request: Request) -> Response {
-    let peer = super::peer(&request);
-    let client = super::client(&site, request.headers(), peer);
-    let is_form = request
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.starts_with("application/x-www-form-urlencoded"));
-    if !is_form {
-        return Error::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Expected a login form.").into_response();
-    }
-    let Ok(body) = to_bytes(request.into_body(), LARGEST_LOGIN_FORM).await else {
-        return Error::too_large("The login form is too large.").into_response();
-    };
-    let form: LoginForm = serde_urlencoded::from_bytes(&body).unwrap_or_default();
-    let target = destination(&form.next);
+async fn login(
+    State(site): State<Shared>, headers: HeaderMap, extensions: Extensions, Form(form): Form<LoginForm>,
+) -> Response {
+    let client = super::client(&site, &headers, super::peer(&extensions));
+    let mut target = destination(&form.next);
 
     let auth = site.auth();
     let correct = {
@@ -215,7 +232,6 @@ async fn login(State(site): State<Shared>, request: Request) -> Response {
     if !correct {
         return Redirect::to(&format!("/login?failed=1&next={}", crate::apple::api::encoded(&target))).into_response();
     }
-    let mut target = target;
     if auth.setup {
         let reused = same_secret(form.new_password.as_bytes(), auth.password.as_bytes());
         if form.new_password.chars().count() < MINIMUM_PASSWORD_LENGTH || reused {

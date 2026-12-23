@@ -36,5 +36,14 @@ function open(title: string, explain: string, buttons: HTMLButtonElement[]) {
 export const ask = (title: string, explain = "", yes = "OK", no = "Cancel") =>
   open(title, explain, [button(no, "no"), button(yes, "yes", "danger")]);
 
-export const tell = (title: string, explain: string) =>
-  open(title, explain, [button("Close", "no")]);
+/** The token is only ever shown here. */
+export function showToken(token: string) {
+  const copy = button("Copy", "");
+  copy.type = "button";
+  copy.dataset.copy = "new-token";
+  const shown = open("Your API token", token, [copy, button("Done", "no", "primary")]);
+  document.querySelector("dialog p")!.id = "new-token";
+  return shown;
+}
+
+export const tell = (title: string, explain: string) => open(title, explain, [button("Close", "no")]);

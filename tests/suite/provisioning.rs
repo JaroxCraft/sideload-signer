@@ -157,3 +157,17 @@ fn apple_being_busy_is_waited_out() {
     setup.apple.account.lock().unwrap().refuse.push(("GET /v1/devices".into(), 503, json!({})));
     assert_eq!(setup.provisioner.devices().unwrap().len(), 2);
 }
+
+#[test]
+fn certificates_of_every_common_tool_are_read() {
+    use p12_keystore::{EncryptionAlgorithm::*, KeyStore, MacAlgorithm::*};
+    let store = KeyStore::from_pkcs12(&credentials(TEAM).p12, EXPORT_PASSWORD, Default::default()).unwrap();
+    for encryption in [PbeWithHmacSha256AndAes256, PbeWithShaAnd3KeyTripleDesCbc, PbeWithShaAnd40BitRc4Cbc] {
+        for check in [HmacSha1, HmacSha256, HmacSha384, HmacSha512] {
+            let file = store.writer(EXPORT_PASSWORD).encryption_algorithm(encryption).mac_algorithm(check);
+            let file = file.write().unwrap();
+            assert_eq!(SigningIdentity::from_p12(&file, EXPORT_PASSWORD).unwrap().team_id, TEAM);
+            assert!(SigningIdentity::from_p12(&file, "wrong").err().unwrap().contains("password is wrong"));
+        }
+    }
+}

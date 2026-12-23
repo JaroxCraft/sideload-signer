@@ -7,16 +7,13 @@
 use std::sync::LazyLock;
 
 use plist::{Dictionary, Value};
-use rayon::prelude::*;
-use sha2::{Digest, Sha256};
 
 use crate::apple::der;
 use crate::apple::identity::SigningIdentity;
-use crate::hashing::{Hashes, PAGE, PageHasher};
+use crate::hashing::{Hashes, PAGE, hash_pages};
 use crate::ipa::macho::{self, Header, LC_CODE_SIGNATURE, LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, u32_le, u64_le};
 use crate::ipa::plists;
 
-const PAGES_PER_TASK: usize = 256;
 const SEGMENT_ALIGNMENT: u64 = 16384;
 const MAIN_BINARY: u64 = 1;
 const ALLOW_UNSIGNED: u64 = 0x10;
@@ -278,10 +275,11 @@ impl Layout {
     pub fn signature(&self, request: &SignRequest, pages: &[u8]) -> Result<Vec<u8>, String> {
         let entitlements = if self.is_executable { request.entitlements } else { Entitlements::none() };
         let directory = self.directory(request.team_id, pages);
-        let hash: [u8; 32] = Sha256::digest(&directory).into();
+        let hash = ring::digest::digest(&ring::digest::SHA256, &directory);
+        let hash = hash.as_ref();
         let mut hashes = Dictionary::new();
         hashes.insert("cdhashes".into(), Value::Array(vec![Value::Data(hash[..20].to_vec())]));
-        let cms = request.identity.sign_code(&directory, &plists::to_xml(&hashes.into()), &hash)?;
+        let cms = request.identity.sign_code(&plists::to_xml(&hashes.into()), hash)?;
         let cms = blob(0xfade_0b01, &cms);
 
         let mut parts: Vec<(u32, &[u8])> = vec![(0, &directory), (2, &self.requirements), (5, &entitlements.xml)];
@@ -447,16 +445,6 @@ fn reserve_signature_space(slice: &mut [u8], code_length: usize, room: usize) ->
         put_u32(slice, segment.at + 36, file_size as u32);
     }
     Ok(())
-}
-
-/// The hash of every page, computed on all cores.
-fn hash_pages(code: &[u8]) -> Vec<u8> {
-    let hash = |pages: &[u8]| {
-        let mut hasher = PageHasher::with_capacity(pages.len());
-        hasher.update(pages);
-        hasher.finish()
-    };
-    code.par_chunks(PAGE * PAGES_PER_TASK).map(hash).collect::<Vec<_>>().concat()
 }
 
 struct SpecialSlots {

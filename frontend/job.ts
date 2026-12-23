@@ -1,7 +1,8 @@
 // The page of one job: live progress, and the form with its settings. The server renders the parts;
 // this fetches them again whenever the job changes.
-import { visit } from "@hotwired/turbo";
 import { message, post, send } from "./api";
+import { ask } from "./dialog";
+import { visit } from "./navigate";
 
 interface News {
   revision: number;
@@ -13,15 +14,14 @@ interface News {
   finished: boolean;
 }
 
-const wait = (milliseconds: number) =>
-  new Promise((resolve) => setTimeout(resolve, milliseconds));
+const wait = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 /** Follow the job of the open page until it is finished or the page is left. */
 export async function followJob(ready: (part: ParentNode) => void) {
   const job = document.getElementById("job");
   if (!job) return;
   const leave = new AbortController();
-  document.addEventListener("turbo:before-render", () => leave.abort(), {
+  document.addEventListener("page-leave", () => leave.abort(), {
     once: true,
   });
   const lines = document.getElementById("log")!;
@@ -32,15 +32,13 @@ export async function followJob(ready: (part: ParentNode) => void) {
   let failures = 0;
   while (!leave.signal.aborted) {
     try {
-      const url = `/api/jobs/${job.dataset.id}/live?revision=${revision}&log=${log}`;
+      const url = `/partials/jobs/${job.dataset.id}?revision=${revision}&log=${log}`;
       const news = await send<News>("GET", url, undefined, leave.signal);
       failures = 0;
       for (const [id, html] of Object.entries(news.parts)) {
         // While the settings are being filled in, they are the user's.
-        const filling =
-          id === "job-main" && state === "review" && news.state === "review";
-        const first =
-          revision === 0 && news.revision === Number(job.dataset.revision);
+        const filling = id === "job-main" && state === "review" && news.state === "review";
+        const first = revision === 0 && news.revision === Number(job.dataset.revision);
         const same = shown.get(id) === html || first || filling;
         shown.set(id, html);
         if (same) continue;
@@ -53,10 +51,8 @@ export async function followJob(ready: (part: ParentNode) => void) {
         state = news.state;
         document.title = `${news.title} · Sideload Signer`;
         document.dispatchEvent(new Event("list-changed"));
-        if (news.state === "done" || news.state === "review")
-          scrollTo({ top: 0 });
-      } else if (state === "running")
-        document.title = `${news.title} · Sideload Signer`;
+        if (news.state === "done" || news.state === "review") scrollTo({ top: 0 });
+      } else if (state === "running") document.title = `${news.title} · Sideload Signer`;
       ({ revision } = news);
       log = news.log_total;
       if (news.finished) return;
@@ -91,9 +87,7 @@ function options(form: HTMLFormElement) {
       .map((box) => box.value);
   // Switches the app has no use for are not in the form and keep their default.
   const flags = Object.fromEntries(
-    [
-      ...form.querySelectorAll<HTMLInputElement>("input[type=checkbox][name]"),
-    ].map((box) => [box.name, box.checked]),
+    [...form.querySelectorAll<HTMLInputElement>("input[type=checkbox][name]")].map((box) => [box.name, box.checked]),
   );
   const name = text("display_name");
   const level = text("zip_level");
@@ -141,14 +135,9 @@ export async function attach(input: HTMLInputElement) {
     for (const file of input.files ?? []) {
       const body = new FormData();
       body.append("file", file);
-      const { name } = await post<{ name: string }>(
-        `/api/jobs/${form.dataset.id}/attachments`,
-        body,
-      );
+      const { name } = await post<{ name: string }>(`/api/jobs/${form.dataset.id}/attachments`, body);
       if (icon) list.replaceChildren();
-      const known = [...list.querySelectorAll("input")].find(
-        (box) => box.value === name,
-      );
+      const known = [...list.querySelectorAll("input")].find((box) => box.value === name);
       if (known) known.checked = true;
       else list.append(checkbox(icon ? "icon" : "tweak", name));
     }
@@ -175,21 +164,18 @@ function checkbox(kind: string, name: string) {
   return label;
 }
 
-export async function saveSettings(
-  form: HTMLFormElement,
-  confirmed: () => Promise<boolean>,
-) {
+export async function saveSettings(form: HTMLFormElement) {
   const problem = form.querySelector<HTMLElement>("[role=alert]")!;
   const button = form.querySelector<HTMLButtonElement>("button.primary")!;
   const data = new FormData(form);
-  const removes =
-    data.has("remove_CERT_P12") || data.has("remove_ASC_KEY_FILE");
-  if (removes && !(await confirmed())) return;
+  const removes = data.has("remove_CERT_P12") || data.has("remove_ASC_KEY_FILE");
+  const question = ["Remove the credentials?", "Nothing can be signed without them.", "Remove"] as const;
+  if (removes && !(await ask(...question))) return;
   button.disabled = true;
   problem.textContent = "";
   try {
     await post("/api/settings", data);
-    visit("/settings?saved=1", { action: "replace" });
+    await visit("/settings?saved=1", "replace");
   } catch (error) {
     problem.textContent = message(error);
     button.disabled = false;

@@ -8,16 +8,10 @@ export function message(error: unknown) {
 }
 
 /** Files (FormData) go as they are, everything else as JSON. */
-export async function send<T = unknown>(
-  method: string,
-  url: string,
-  body?: unknown,
-  signal?: AbortSignal,
-): Promise<T> {
+export async function send<T = unknown>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const files = body instanceof FormData;
   const headers: Record<string, string> = { ...OWN_PAGE };
-  if (body !== undefined && !files)
-    headers["Content-Type"] = "application/json";
+  if (body !== undefined && !files) headers["Content-Type"] = "application/json";
   const response = await fetch(url, {
     method,
     headers,
@@ -30,12 +24,8 @@ export async function send<T = unknown>(
   }
   const json = response.headers.get("content-type")?.includes("json");
   const data = json ? await response.json() : await response.text();
-  if (!response.ok)
-    throw new Error(
-      (json && data.detail) || `The server said: ${response.status}`,
-    );
+  if (!response.ok) throw new Error((json && data.detail) || `The server said: ${response.status}`);
   return data;
 }
 
-export const post = <T>(url: string, body?: unknown) =>
-  send<T>("POST", url, body);
+export const post = <T>(url: string, body?: unknown) => send<T>("POST", url, body);

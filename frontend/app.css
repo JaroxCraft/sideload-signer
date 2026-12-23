@@ -535,7 +535,8 @@ dl {
 }
 
 h2 + dl,
-dl + p {
+dl + p,
+section > .actions {
   margin-top: 14px;
 }
 
@@ -930,6 +931,67 @@ td {
   color: var(--muted);
 }
 
+/* API documentation */
+
+code,
+pre {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  white-space: pre-wrap;
+}
+
+.operation {
+  border-top: 1px solid var(--line);
+}
+
+section > .muted + .operation,
+section > h2 + .operation {
+  margin-top: 14px;
+}
+
+.operation summary {
+  font-weight: 450;
+}
+
+.operation summary span {
+  color: var(--muted);
+  margin-left: 12px;
+}
+
+.operation[open] {
+  padding-bottom: 28px;
+}
+
+.operation h3 {
+  margin: 24px 0 10px;
+}
+
+.method {
+  display: inline-block;
+  font-size: 13px;
+  text-transform: uppercase;
+  width: 68px;
+}
+
+.try .actions,
+.try .log {
+  margin-top: 16px;
+}
+
+.properties {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 14px;
+}
+
+textarea {
+  resize: vertical;
+}
+
 /* Forms */
 
 fieldset {
@@ -978,7 +1040,8 @@ legend {
 }
 
 input:not([type="checkbox"], [type="radio"]),
-select {
+select,
+textarea {
   background: var(--ground);
   border: 1px solid var(--edge);
   border-radius: var(--radius);
@@ -1130,6 +1193,7 @@ dialog .actions {
   padding: 6px 6px 6px 14px;
 }
 
+.command pre,
 .command code {
   flex: 1;
   font-size: 13px;
@@ -1213,8 +1277,7 @@ dialog .actions {
   .side {
     min-height: 100vh;
     min-height: 100dvh;
-    padding: max(12px, env(safe-area-inset-top)) 12px
-      max(8px, env(safe-area-inset-bottom));
+    padding: max(12px, env(safe-area-inset-top)) 12px max(8px, env(safe-area-inset-bottom));
   }
 
   .list {
@@ -1222,8 +1285,7 @@ dialog .actions {
   }
 
   .detail {
-    padding: max(8px, env(safe-area-inset-top)) 20px
-      max(40px, env(safe-area-inset-bottom));
+    padding: max(8px, env(safe-area-inset-top)) 20px max(40px, env(safe-area-inset-bottom));
   }
 
   .detail > .back {

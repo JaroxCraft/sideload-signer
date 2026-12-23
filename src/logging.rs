@@ -4,7 +4,7 @@
 
 use std::io::Write;
 
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 use log::kv::{Key, VisitSource};
 use log::{LevelFilter, Log, Metadata, Record};
 use serde_json::{Map, Value};
@@ -62,7 +62,7 @@ impl Log for Logger {
             Value::Object(entry).to_string()
         } else {
             let job = fields.0.get("job").and_then(Value::as_str).map(|id| format!("[job={id}] ")).unwrap_or_default();
-            let time = Zoned::now().strftime("%Y-%m-%d %H:%M:%S");
+            let time = ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S");
             format!("{time} {:<5} {} {job}{}", record.level(), record.target(), one_line(&message))
         };
         let _ = writeln!(std::io::stdout().lock(), "{line}");

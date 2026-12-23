@@ -11,11 +11,11 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use plist::{Dictionary, Value};
 use qrcode::{Color, EcLevel, QrCode};
-use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
 use super::error::{Error, Result};
-use super::{Shared, auth, views};
+use super::pages::public;
+use super::{Shared, auth};
 use crate::ipa::plists;
 use crate::library::Build;
 
@@ -36,7 +36,7 @@ fn find(site: &Shared, token: &str) -> Result<Arc<Build>> {
     site.services.library.by_token(token).ok_or_else(|| Error::not_found("Unknown or deleted build"))
 }
 
-fn page_url(site: &Shared, build: &Build) -> String {
+pub fn page_url(site: &Shared, build: &Build) -> String {
     format!("{}/i/{}", site.services.active().settings.public_url, build.token)
 }
 
@@ -51,13 +51,16 @@ pub async fn send_file(path: &FilePath, kind: &'static str, request: Request) ->
     if !path.is_file() {
         return Err(Error::not_found("This file is no longer stored"));
     }
-    let service = ServeFile::new_with_mime(path, &kind.parse().expect("a valid type"));
-    let Ok(response) = service.oneshot(request).await;
+    let mut service = ServeFile::new_with_mime(path, &kind.parse().expect("a valid type"));
+    let response = service.try_call(request).await?;
     Ok(response.into_response())
 }
 
-async fn page(State(site): State<Shared>, Path(token): Path<String>) -> Result<impl IntoResponse> {
-    Ok(views::install(&site, &*find(&site, &token)?))
+async fn page(State(site): State<Shared>, Path(token): Path<String>) -> Response {
+    match find(&site, &token) {
+        Ok(build) => public::install(&site, &build).into_response(),
+        Err(error) => (error.status, public::missing(&site, "Not here", &error.detail)).into_response(),
+    }
 }
 
 /// What iOS reads to learn what to install and where to get it.

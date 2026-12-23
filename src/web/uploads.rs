@@ -5,19 +5,18 @@
 
 use std::collections::HashSet;
 use std::path::{Path as FilePath, PathBuf};
+use std::pin::Pin;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
-use axum::Json;
-use axum::Router;
-use axum::body::Body;
+use axum::body::{Body, Bytes, HttpBody};
 use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{patch, post};
-use http_body_util::BodyExt;
+use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::error::{Error, Result};
@@ -192,6 +191,18 @@ fn header_pair(name: &'static str, value: impl ToString) -> (HeaderName, HeaderV
     (HeaderName::from_static(name), HeaderValue::from_str(&value.to_string()).expect("plain text"))
 }
 
+/// The next bytes of a request, None at its end.
+async fn next_piece(body: &mut Body) -> Option<std::result::Result<Bytes, axum::Error>> {
+    loop {
+        let frame = std::future::poll_fn(|context| Pin::new(&mut *body).poll_frame(context)).await?;
+        match frame.map(|frame| frame.into_data()) {
+            Ok(Ok(data)) => return Some(Ok(data)),
+            Ok(Err(_)) => {} // headers after the content, which nobody needs
+            Err(error) => return Some(Err(error)),
+        }
+    }
+}
+
 async fn describe(State(site): State<Shared>) -> Response {
     let limit = site.services.active().settings.max_upload_bytes();
     let headers = [
@@ -228,8 +239,8 @@ async fn open_session(site: &Shared, filename: &str, request: Request) -> Result
     }
     // A proxy may turn an empty request into an empty chunked one; only real data is refused.
     let mut body = request.into_body();
-    while let Some(frame) = body.frame().await {
-        if frame.is_ok_and(|frame| frame.data_ref().is_some_and(|data| !data.is_empty())) {
+    while let Some(Ok(data)) = next_piece(&mut body).await {
+        if !data.is_empty() {
             return Err(Error::bad_request("Create the upload session without a request body."));
         }
     }
@@ -269,8 +280,8 @@ async fn append(State(site): State<Shared>, Path(id): Path<String>, request: Req
         // Closing the connection while the browser still sends would lose the explanation.
         let rest = async {
             let mut left = LARGEST_PIECE;
-            while let Some(Ok(frame)) = body.frame().await {
-                left = left.saturating_sub(frame.data_ref().map_or(0, |data| data.len()));
+            while let Some(Ok(data)) = next_piece(&mut body).await {
+                left = left.saturating_sub(data.len());
                 if left == 0 {
                     break;
                 }
@@ -298,18 +309,17 @@ async fn receive(site: &Shared, id: &str, headers: &HeaderMap, body: &mut Body) 
     let mut file = tokio::io::BufWriter::with_capacity(1 << 20, file);
     let result = loop {
         // Pausing and network loss both end the connection. What arrived is kept for the next try.
-        let frame = match tokio::time::timeout(STALLED, body.frame()).await {
-            Ok(Some(Ok(frame))) => frame,
+        let data = match tokio::time::timeout(STALLED, next_piece(body)).await {
+            Ok(Some(Ok(data))) => data,
             Ok(None) => break Ok(()),
             Ok(Some(Err(_))) | Err(_) => {
                 break Err(Error::new(StatusCode::REQUEST_TIMEOUT, "The connection was lost."));
             }
         };
-        let Some(data) = frame.data_ref() else { continue };
         if received + data.len() as u64 > length {
             break Err(Error::too_large("Upload exceeds its declared length."));
         }
-        file.write_all(data).await?;
+        file.write_all(&data).await?;
         received += data.len() as u64;
     };
     file.flush().await?;
@@ -328,8 +338,17 @@ async fn cancel(State(site): State<Shared>, Path(id): Path<String>, headers: Hea
 }
 
 /// Hand a complete upload to the signer. Asking again after success gives the same answer.
-async fn finish(State(site): State<Shared>, Path(id): Path<String>) -> Result<Json<Value>> {
-    if !site.inspection_only() {
+///
+/// With settings in the body the app is signed right away; without, the job waits for them.
+async fn finish(
+    State(site): State<Shared>, Path(id): Path<String>, options: Option<Json<Map<String, Value>>>,
+) -> Result<Json<Value>> {
+    let options = options.map(|Json(options)| SigningOptions::from_json(&options)).transpose();
+    let options = options.map_err(Error::bad_request)?;
+    if options.as_ref().is_some_and(|options| *options != options.clone().without_attachments()) {
+        return Err(Error::bad_request("Tweaks and icons can only be added to a job that waits for its settings"));
+    }
+    if options.is_some() || !site.inspection_only() {
         site.require_signing()?;
     }
     let answer = Json(json!({"job": id, "url": format!("/jobs/{id}")}));
@@ -353,17 +372,17 @@ async fn finish(State(site): State<Shared>, Path(id): Path<String>) -> Result<Js
     }
     let result = blocking(move || {
         let session = site.uploads.session(&id)?;
-        site.services.while_settings_stay(|| hand_over(&site, &session))
+        site.services.while_settings_stay(|| hand_over(&site, &session, options))
     });
     result.await?;
     Ok(answer)
 }
 
-fn hand_over(site: &Shared, session: &Session) -> Result<()> {
+fn hand_over(site: &Shared, session: &Session, options: Option<SigningOptions>) -> Result<()> {
     let details = session.details()?;
     let size = session.received()?;
     let seconds = (now() - details.started).max(0.001);
-    let mut job = Job::new(session.id.clone(), details.filename, true);
+    let mut job = Job::new(session.id.clone(), details.filename, options.is_none());
     let speed = (size as f64 / 1e6 / seconds * 100.0).round() / 100.0;
     let summary = json!({"bytes": size, "seconds": (seconds * 100.0).round() / 100.0, "mb_per_s": speed});
     job.upload = summary.as_object().cloned().unwrap_or_default();
@@ -375,7 +394,7 @@ fn hand_over(site: &Shared, session: &Session) -> Result<()> {
     let target = runner.upload_path(&session.id);
     std::fs::create_dir_all(runner.work_dir(&session.id))?;
     std::fs::rename(session.file(), &target)?;
-    if let Err(error) = runner.submit(job, SigningOptions::default()) {
+    if let Err(error) = runner.submit(job, options.unwrap_or_default()) {
         // Nothing was queued, so put the file back for another try.
         let _ = std::fs::rename(&target, session.file());
         site.services.store.delete(&session.id);

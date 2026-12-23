@@ -11,11 +11,9 @@ async function look() {
     const next: Revision = await response.json();
     // A full reload would lose the file of a running upload.
     const uploading = !document.getElementById("transfer")?.hidden;
-    if (known && next.code !== known.code && !uploading)
-      return location.reload();
+    if (known && next.code !== known.code && !uploading) return location.reload();
     if (known && next.css !== known.css)
-      document.querySelector<HTMLLinkElement>("link[rel=stylesheet]")!.href =
-        "/static/app.css?v=" + next.css;
+      document.querySelector<HTMLLinkElement>("link[rel=stylesheet]")!.href = "/static/app.css?v=" + next.css;
     known = { css: next.css, code: known?.code ?? next.code };
   } catch {
     // The server is being rebuilt.

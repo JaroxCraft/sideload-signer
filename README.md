@@ -1,14 +1,14 @@
-# ![Sideload Signer — Self-hosted iOS app signing](docs/images/banner.svg)
+# ![Sideload Signer — Self-hosted iOS app signing](docs/images/banner.png)
 
 <p align="center">
-  <a href="https://github.com/JaroxCraft/sideload-signer/releases/latest"><img src="https://img.shields.io/github/v/release/JaroxCraft/sideload-signer?label=release&amp;logo=github&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white&amp;color=7846CE" alt="Latest release"></a>
-  <a href="https://github.com/JaroxCraft/sideload-signer/actions/workflows/docker.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/JaroxCraft/sideload-signer/docker.yml?branch=main&amp;label=build&amp;logo=githubactions&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white" alt="Build status on main"></a>
-  <a href="https://github.com/JaroxCraft/sideload-signer/commits/main/"><img src="https://img.shields.io/github/last-commit/JaroxCraft/sideload-signer/main?logo=git&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white&amp;color=3054AA" alt="Last commit on main"></a>
+  <a href="https://github.com/JaroxCraft/sideload-signer/releases/latest"><img src="https://img.shields.io/github/v/release/JaroxCraft/sideload-signer?label=release&amp;logo=github&amp;style=plastic&amp;labelColor=171717&amp;logoColor=white&amp;color=FF6A2B" alt="Latest release"></a>
+  <a href="https://github.com/JaroxCraft/sideload-signer/actions/workflows/docker.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/JaroxCraft/sideload-signer/docker.yml?branch=main&amp;label=build&amp;logo=githubactions&amp;style=plastic&amp;labelColor=171717&amp;logoColor=white" alt="Build status on main"></a>
+  <a href="https://github.com/JaroxCraft/sideload-signer/commits/main/"><img src="https://img.shields.io/github/last-commit/JaroxCraft/sideload-signer/main?logo=git&amp;style=plastic&amp;labelColor=171717&amp;logoColor=white&amp;color=FF6A2B" alt="Last commit on main"></a>
   <br>
-  <a href="#quick-start"><img src="https://img.shields.io/badge/Docker-Compose-3054AA?logo=docker&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white" alt="Docker Compose"></a>
-  <a href="#your-first-install"><img src="https://img.shields.io/badge/iOS-Over%20the%20air-3054AA?logo=apple&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white" alt="iOS over the air"></a>
-  <a href="docs/signing.md#why-bundle-ids-matter-for-push-notifications"><img src="https://img.shields.io/badge/Push-Notifications-3054AA?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xMCAzYTIgMiAwIDAgMSA0IDBxNSAyIDUgOHYzbDMgNHYxSDJ2LTFsMy00di0zcTAtNiA1LThNOSAyMGg2YTMgMyAwIDAgMS02IDAiLz48L3N2Zz4%3D&amp;style=plastic&amp;labelColor=111F40" alt="Push notifications"></a>
-  <a href="docs/architecture.md"><img src="https://img.shields.io/badge/Written%20in-Rust-3054AA?logo=rust&amp;style=plastic&amp;labelColor=111F40&amp;logoColor=white" alt="Written in Rust"></a>
+  <a href="#quick-start"><img src="https://img.shields.io/badge/Docker-Compose-FF6A2B?logo=docker&amp;style=plastic&amp;labelColor=171717&amp;logoColor=white" alt="Docker Compose"></a>
+  <a href="#your-first-install"><img src="https://img.shields.io/badge/iOS-Over%20the%20air-FF6A2B?logo=apple&amp;style=plastic&amp;labelColor=171717&amp;logoColor=white" alt="iOS over the air"></a>
+  <a href="docs/signing.md#why-bundle-ids-matter-for-push-notifications"><img src="https://img.shields.io/badge/Push-Notifications-FF6A2B?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xMCAzYTIgMiAwIDAgMSA0IDBxNSAyIDUgOHYzbDMgNHYxSDJ2LTFsMy00di0zcTAtNiA1LThNOSAyMGg2YTMgMyAwIDAgMS02IDAiLz48L3N2Zz4%3D&amp;style=plastic&amp;labelColor=171717" alt="Push notifications"></a>
+  <a href="docs/architecture.md"><img src="https://img.shields.io/badge/Written%20in-Rust-FF6A2B?logo=rust&amp;style=plastic&amp;labelColor=171717&amp;logoColor=white" alt="Written in Rust"></a>
 </p>
 
 <p align="center">
@@ -105,6 +105,7 @@ See [configuration](docs/configuration.md) for optional environment overrides.
 | Change an icon or remove an extension | [Advanced options](docs/advanced-options.md) |
 | Understand push notifications and app groups | [How signing works](docs/signing.md) |
 | Figure out why a build failed | [Troubleshooting](docs/troubleshooting.md) |
+| Sign from scripts and other programs | [API](docs/api.md) |
 | Explore the code or run tests | [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) |
 
 ## Credits

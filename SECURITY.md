@@ -23,6 +23,7 @@ that identity and create App IDs and profiles in the account. Therefore:
   the bounds in `src/limits.rs` before memory or time is spent. IPAs are never unpacked to disk.
 * `X-Forwarded-For` and `X-Forwarded-Proto` are ignored unless the request comes from an address in
   `TRUSTED_PROXIES`.
-* Logged-in API calls require a session cookie (`HttpOnly`, `SameSite=Lax`) and
+* An API token can sign and delete apps but not read or change credentials. Only its hash is stored.
+* API calls of the web page require a session cookie (`HttpOnly`, `SameSite=Lax`) and
   a custom
   `X-Requested-With` header, which cross-site forms cannot send.

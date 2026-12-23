@@ -1,0 +1,399 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Sideload Signer API",
+    "version": "",
+    "description": "Upload an IPA, sign it and get an install link. Send an API token as `Authorization: Bearer <token>`. Every error is JSON with a `detail` that says what to do.",
+    "license": { "name": "Source", "url": "https://github.com/JaroxCraft/sideload-signer" }
+  },
+  "servers": [{ "url": "/" }],
+  "security": [{ "token": [] }],
+  "tags": [
+    { "name": "Uploads", "description": "An IPA arrives in pieces ([tus 1.0](https://tus.io/protocols/resumable-upload)), so a lost connection costs nothing. Three calls are enough: open, send, finish." },
+    { "name": "Jobs", "description": "One upload and everything that happens to it." },
+    { "name": "Builds", "description": "Signed apps, ready to install." },
+    { "name": "Service", "description": "The certificate, the Apple account and this program." }
+  ],
+  "paths": {
+    "/api/uploads": {
+      "options": {
+        "tags": ["Uploads"], "operationId": "describeUploads", "summary": "What the server supports",
+        "responses": { "204": { "description": "The headers `Tus-Version`, `Tus-Extension` and `Tus-Max-Size`." } }
+      },
+      "post": {
+        "tags": ["Uploads"], "operationId": "openUpload", "summary": "Open an upload",
+        "description": "The body stays empty. The `Location` header of the answer is the address of the upload.",
+        "parameters": [
+          { "name": "filename", "in": "query", "required": true, "schema": { "type": "string" }, "description": "Must end in `.ipa`.", "example": "app.ipa" },
+          { "$ref": "#/components/parameters/tus" },
+          { "name": "Upload-Length", "in": "header", "required": true, "schema": { "type": "integer" }, "description": "Size of the file in bytes." }
+        ],
+        "responses": { "201": { "description": "Opened. It expires 24 hours after the last piece." }, "413": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/api/uploads/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/id" }, { "$ref": "#/components/parameters/tus" }],
+      "head": {
+        "tags": ["Uploads"], "operationId": "uploadOffset", "summary": "How much has arrived",
+        "responses": { "200": { "description": "The headers `Upload-Offset` and `Upload-Length`." }, "410": { "$ref": "#/components/responses/Error" } }
+      },
+      "patch": {
+        "tags": ["Uploads"], "operationId": "sendPiece", "summary": "Send a piece",
+        "description": "Any size up to the whole file. Proxies often limit requests; the web page sends 8 MiB at a time.",
+        "parameters": [{ "name": "Upload-Offset", "in": "header", "required": true, "schema": { "type": "integer" }, "description": "Where the piece starts. Must be what the server has.", "example": 0 }],
+        "requestBody": { "required": true, "content": { "application/offset+octet-stream": { "schema": { "type": "string", "format": "binary" } } } },
+        "responses": { "204": { "description": "Stored. `Upload-Offset` is the new position." }, "409": { "$ref": "#/components/responses/Error" } }
+      },
+      "delete": {
+        "tags": ["Uploads"], "operationId": "cancelUpload", "summary": "Cancel an upload",
+        "responses": { "204": { "description": "Deleted." } }
+      }
+    },
+    "/api/uploads/{id}/finish": {
+      "parameters": [{ "$ref": "#/components/parameters/id" }],
+      "post": {
+        "tags": ["Uploads"], "operationId": "finishUpload", "summary": "Turn a complete upload into a job",
+        "description": "With settings in the body the app is signed right away; `{}` takes the recommended ones. Without a body the job reads the app and waits for its settings. Asking again gives the same answer.",
+        "requestBody": { "required": false, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SigningOptions" }, "example": {} } } },
+        "responses": { "200": { "$ref": "#/components/responses/Queued" }, "409": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/api/jobs": {
+      "get": {
+        "tags": ["Jobs"], "operationId": "listJobs", "summary": "List jobs", "description": "Newest first, without their logs.",
+        "responses": { "200": { "description": "All jobs.", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Job" } } } } } }
+      }
+    },
+    "/api/jobs/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/id" }],
+      "get": {
+        "tags": ["Jobs"], "operationId": "getJob", "summary": "Get a job",
+        "parameters": [
+          { "name": "wait", "in": "query", "schema": { "type": "integer", "maximum": 50, "default": 0 }, "description": "Answer only once the job is finished or needs its settings, after this many seconds at the latest.", "example": 50 },
+          { "name": "since", "in": "query", "schema": { "type": "integer", "default": 0 }, "description": "Leave out this many log lines from the start." }
+        ],
+        "responses": { "200": { "description": "The job.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Job" } } } }, "404": { "$ref": "#/components/responses/Error" } }
+      },
+      "delete": {
+        "tags": ["Jobs"], "operationId": "deleteJob", "summary": "Delete a finished job and its log", "description": "The signed app stays.",
+        "responses": { "200": { "$ref": "#/components/responses/Done" }, "409": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/api/jobs/{id}/attachments": {
+      "parameters": [{ "$ref": "#/components/parameters/id" }],
+      "post": {
+        "tags": ["Jobs"], "operationId": "attachFile", "summary": "Add a tweak or an icon",
+        "description": "Only while the job waits for its settings. Name the file in `inject` or `icon` when you sign. At most 256 MB.",
+        "requestBody": { "required": true, "content": { "multipart/form-data": { "schema": { "type": "object", "required": ["file"], "properties": { "file": { "type": "string", "format": "binary", "description": "A .dylib, .deb or .png file." } } } } } },
+        "responses": { "200": { "description": "Stored under this name.", "content": { "application/json": { "schema": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string" } } } } } }, "409": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/api/jobs/{id}/options": {
+      "parameters": [{ "$ref": "#/components/parameters/id" }],
+      "post": {
+        "tags": ["Jobs"], "operationId": "signJob", "summary": "Sign with these settings", "description": "For a job in state `review`.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SigningOptions" }, "example": { "display_name": "My App" } } } },
+        "responses": { "200": { "$ref": "#/components/responses/Done" }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/api/jobs/{id}/cancel": {
+      "parameters": [{ "$ref": "#/components/parameters/id" }],
+      "post": {
+        "tags": ["Jobs"], "operationId": "cancelJob", "summary": "Cancel a job",
+        "responses": { "200": { "$ref": "#/components/responses/Done" } }
+      }
+    },
+    "/api/jobs/{id}/log.txt": {
+      "parameters": [{ "$ref": "#/components/parameters/id" }],
+      "get": {
+        "tags": ["Jobs"], "operationId": "downloadLog", "summary": "Download the log",
+        "responses": { "200": { "description": "One line per event.", "content": { "text/plain": { "schema": { "type": "string" } } } } }
+      }
+    },
+    "/api/jobs/{id}/icon.png": {
+      "parameters": [{ "$ref": "#/components/parameters/id" }],
+      "get": {
+        "tags": ["Jobs"], "operationId": "getJobIcon", "summary": "Get the app's icon",
+        "responses": { "200": { "description": "The icon.", "content": { "image/png": {} } }, "404": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/api/builds": {
+      "get": {
+        "tags": ["Builds"], "operationId": "listBuilds", "summary": "List signed apps", "description": "Every version, newest first.",
+        "responses": { "200": { "description": "All builds.", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Build" } } } } } }
+      }
+    },
+    "/api/builds/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/id" }],
+      "get": {
+        "tags": ["Builds"], "operationId": "getBuild", "summary": "Get a signed app",
+        "responses": { "200": { "description": "The build.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Build" } } } }, "404": { "$ref": "#/components/responses/Error" } }
+      },
+      "delete": {
+        "tags": ["Builds"], "operationId": "deleteBuild", "summary": "Delete a signed app", "description": "Its install link stops working. Phones that have the app keep it.",
+        "responses": { "200": { "$ref": "#/components/responses/Done" }, "404": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/api/builds/{id}/resign": {
+      "parameters": [{ "$ref": "#/components/parameters/id" }],
+      "post": {
+        "tags": ["Builds"], "operationId": "signAgain", "summary": "Sign again", "description": "Uses the stored original of the newest version and the settings of this one.",
+        "parameters": [{ "name": "review", "in": "query", "schema": { "type": "integer", "enum": [0, 1], "default": 0 }, "description": "1 waits for new settings first." }],
+        "responses": { "200": { "$ref": "#/components/responses/Queued" }, "409": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/api/builds/{id}/download": {
+      "parameters": [{ "$ref": "#/components/parameters/id" }],
+      "get": {
+        "tags": ["Builds"], "operationId": "downloadBuild", "summary": "Download the signed IPA", "description": "Supports ranges.",
+        "responses": { "200": { "description": "The IPA.", "content": { "application/octet-stream": {} } }, "404": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/api/status": {
+      "get": {
+        "tags": ["Service"], "operationId": "getStatus", "summary": "Certificate, devices and storage",
+        "parameters": [{ "name": "refresh", "in": "query", "schema": { "type": "integer", "enum": [0, 1], "default": 0 }, "description": "1 asks Apple again instead of using an answer of the last five minutes." }],
+        "responses": { "200": { "description": "The status.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Status" } } } } }
+      }
+    },
+    "/api/openapi.json": {
+      "get": {
+        "tags": ["Service"], "operationId": "getDescription", "summary": "This description", "description": "OpenAPI 3.1, for code generators and API clients.",
+        "responses": { "200": { "description": "The description.", "content": { "application/json": {} } } }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "tags": ["Service"], "operationId": "getHealth", "summary": "Whether the service runs", "security": [],
+        "responses": { "200": { "description": "It runs.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } } } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": { "token": { "type": "http", "scheme": "bearer", "description": "Made in Settings. It can do everything here, but not change settings." } },
+    "parameters": {
+      "id": { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+      "tus": { "name": "Tus-Resumable", "in": "header", "required": true, "schema": { "type": "string", "const": "1.0.0" }, "example": "1.0.0" }
+    },
+    "responses": {
+      "Done": { "description": "Done.", "content": { "application/json": { "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean", "const": true } } } } } },
+      "Queued": { "description": "The job and its page.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Queued" } } } },
+      "Error": { "description": "Not possible; `detail` says why.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+    },
+    "schemas": {
+      "Error": { "type": "object", "required": ["detail"], "properties": { "detail": { "type": "string", "description": "For people." } } },
+      "Queued": {
+        "type": "object", "required": ["job", "url"],
+        "properties": { "job": { "type": "string", "description": "Id of the job." }, "url": { "type": "string", "description": "Path of its page." } }
+      },
+      "SigningOptions": {
+        "type": "object", "description": "Every field is optional. The defaults are right for almost every app.",
+        "properties": {
+          "display_name": { "type": "string", "maxLength": 64, "description": "Name under the icon." },
+          "bundle_id_mode": { "type": "string", "enum": ["original", "app_id"], "default": "original", "description": "`original` keeps the vendor's push notifications. `app_id` makes lock screen controls and Handoff work instead." },
+          "bundle_id": { "type": "string", "description": "Installs a second copy under this ID. Push stops." },
+          "version": { "type": "string", "description": "Such as 1.2.3." },
+          "minimum_os": { "type": "string", "description": "Such as 15.0." },
+          "icon": { "type": "string", "description": "Name of an attached PNG." },
+          "remove_extensions": { "type": "array", "items": { "type": "string" }, "description": "`relpath` of the extensions to leave out." },
+          "remove_all_extensions": { "type": "boolean", "default": false },
+          "remove_watch_apps": { "type": "boolean", "default": true },
+          "remove_app_clips": { "type": "boolean", "default": true },
+          "inject": { "type": "array", "items": { "type": "string" }, "description": "Names of attached .dylib and .deb files." },
+          "inject_into_extensions": { "type": "boolean", "default": false },
+          "remove_dylibs": { "type": "array", "items": { "type": "string" }, "description": "Entries of `injected_dylibs` to remove." },
+          "enable_file_sharing": { "type": "boolean", "default": false, "description": "Show the app's files in the Files app." },
+          "remove_device_restrictions": { "type": "boolean", "default": false },
+          "zip_level": { "type": ["integer", "null"], "minimum": 0, "maximum": 9, "description": "Compression. Follows the settings when left out." }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "required": ["id", "filename", "created", "finished", "state", "progress", "queue_position", "review_requested", "stages", "log", "log_total", "warnings", "error", "fixes", "changes", "upload", "app", "options", "attachments", "provisioning", "verify", "build_id", "build", "source_build", "has_icon"],
+        "properties": {
+          "id": { "type": "string" },
+          "filename": { "type": "string" },
+          "created": { "type": "number", "description": "Unix time in seconds, like every moment here." },
+          "finished": { "type": ["number", "null"] },
+          "state": { "type": "string", "enum": ["queued", "running", "review", "done", "failed", "cancelled"], "description": "`review` waits for settings." },
+          "progress": { "type": "number", "description": "0 to 1." },
+          "queue_position": { "type": "integer", "description": "1 for the next in line, 0 when not waiting." },
+          "review_requested": { "type": "boolean" },
+          "stages": { "type": "array", "items": { "$ref": "#/components/schemas/Stage" } },
+          "log": { "type": "array", "items": { "$ref": "#/components/schemas/LogEntry" } },
+          "log_total": { "type": "integer", "description": "Pass it as `since` to get only new lines." },
+          "warnings": { "type": "array", "items": { "type": "string" } },
+          "error": { "type": "string", "description": "Why it failed." },
+          "fixes": { "type": "array", "items": { "$ref": "#/components/schemas/Fix" } },
+          "changes": { "type": "array", "items": { "type": "string" }, "description": "What was changed in the app." },
+          "upload": { "type": "object", "properties": { "bytes": { "type": "integer" }, "seconds": { "type": "number" }, "mb_per_s": { "type": ["number", "null"] }, "reused": { "type": "boolean" } } },
+          "app": { "$ref": "#/components/schemas/App" },
+          "options": { "$ref": "#/components/schemas/SigningOptions" },
+          "attachments": { "type": "array", "items": { "type": "string" } },
+          "provisioning": { "type": "array", "items": { "$ref": "#/components/schemas/ProvisionedPart" } },
+          "verify": { "$ref": "#/components/schemas/Verification" },
+          "build_id": { "type": "string", "description": "Empty until the app is signed." },
+          "build": { "oneOf": [{ "$ref": "#/components/schemas/Build" }, { "type": "null" }] },
+          "source_build": { "type": "string", "description": "The build that is signed again." },
+          "has_icon": { "type": "boolean" }
+        }
+      },
+      "Stage": {
+        "type": "object", "required": ["key", "label", "state", "started", "finished", "seconds", "progress", "detail"],
+        "properties": {
+          "key": { "type": "string", "enum": ["upload", "extract", "inspect", "prepare", "provision", "sign", "verify", "publish"] },
+          "label": { "type": "string" },
+          "state": { "type": "string", "enum": ["pending", "running", "done", "skipped", "failed"] },
+          "started": { "type": ["number", "null"] },
+          "finished": { "type": ["number", "null"] },
+          "seconds": { "type": ["number", "null"] },
+          "progress": { "type": ["number", "null"] },
+          "detail": { "type": "string" }
+        }
+      },
+      "LogEntry": {
+        "type": "object", "required": ["t", "level", "message", "stage"],
+        "properties": { "t": { "type": "number", "description": "When." }, "level": { "type": "string", "enum": ["debug", "info", "warning", "error"] }, "message": { "type": "string" }, "stage": { "type": "string" } }
+      },
+      "App": {
+        "type": "object", "description": "Only the first fields are known until the app is read.",
+        "properties": {
+          "name": { "type": "string" },
+          "bundle_id": { "type": "string" },
+          "version": { "type": "string" },
+          "build": { "type": "string" },
+          "preliminary": { "type": "boolean" },
+          "minimum_os": { "type": "string" },
+          "bundles": { "type": "array", "items": { "$ref": "#/components/schemas/Bundle" }, "description": "The app itself, then its extensions." },
+          "injected_dylibs": { "type": "array", "items": { "type": "string" }, "description": "Libraries that are not part of iOS." },
+          "redirects_app_groups": { "type": "boolean" }
+        }
+      },
+      "Bundle": {
+        "type": "object", "required": ["relpath", "kind", "bundle_id", "executable", "name", "extension_point", "encrypted", "dylibs", "problems", "entitlement_keys", "app_groups"],
+        "properties": {
+          "relpath": { "type": "string", "description": "Such as `PlugIns/Widget.appex`; empty for the app." },
+          "kind": { "type": "string", "enum": ["app", "extension", "watch_app", "app_clip"] },
+          "bundle_id": { "type": "string" },
+          "executable": { "type": "string" },
+          "name": { "type": "string" },
+          "extension_point": { "type": "string" },
+          "encrypted": { "type": "boolean" },
+          "dylibs": { "type": "array", "items": { "type": "string" } },
+          "problems": { "type": "array", "items": { "type": "string" } },
+          "entitlement_keys": { "type": "array", "items": { "type": "string" } },
+          "app_groups": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "Build": {
+        "type": "object",
+        "required": ["build_id", "bundle_id", "name", "version", "build", "created", "size", "install_url", "page_url", "icon_url", "token", "profile_expires", "minimum_os", "original_bundle_id", "job_id", "source", "has_icon", "has_source", "signing_seconds", "signing_options", "options", "changes", "warnings", "fixes", "provisioning", "verify", "schema"],
+        "properties": {
+          "build_id": { "type": "string", "description": "The `id` in addresses." },
+          "bundle_id": { "type": "string" },
+          "name": { "type": "string" },
+          "version": { "type": "string" },
+          "build": { "type": "string" },
+          "created": { "type": "number" },
+          "size": { "type": "integer", "description": "Bytes." },
+          "install_url": { "type": "string", "description": "Opened on an iPhone, it offers to install the app." },
+          "page_url": { "type": "string", "description": "Public page with the install button. Anyone who knows it can install." },
+          "icon_url": { "type": "string", "description": "Path of the icon, or empty." },
+          "token": { "type": "string", "description": "The secret in those addresses." },
+          "profile_expires": { "type": "string", "description": "Until when the app opens, in UTC." },
+          "minimum_os": { "type": "string" },
+          "original_bundle_id": { "type": "string" },
+          "job_id": { "type": "string" },
+          "source": { "type": "string", "description": "Name of the uploaded file." },
+          "has_icon": { "type": "boolean" },
+          "has_source": { "type": "boolean", "description": "Whether it can be signed again." },
+          "signing_seconds": { "type": "number" },
+          "signing_options": { "$ref": "#/components/schemas/SigningOptions" },
+          "options": { "type": "array", "items": { "type": "string" }, "description": "The settings that differ from the defaults, for people." },
+          "changes": { "type": "array", "items": { "type": "string" } },
+          "warnings": { "type": "array", "items": { "type": "string" } },
+          "fixes": { "type": "array", "items": { "$ref": "#/components/schemas/Fix" } },
+          "provisioning": { "type": "array", "items": { "$ref": "#/components/schemas/ProvisionedPart" } },
+          "verify": { "$ref": "#/components/schemas/Verification" },
+          "schema": { "type": "integer", "description": "Version of the stored format." }
+        }
+      },
+      "ProvisionedPart": {
+        "type": "object", "required": ["relpath", "bundle_id", "app_id", "profile", "profile_expires", "app_groups", "created_app_id", "created_profile", "enabled_capabilities"],
+        "properties": {
+          "relpath": { "type": "string" },
+          "bundle_id": { "type": "string" },
+          "app_id": { "type": "string" },
+          "profile": { "type": "string", "description": "Name of the Ad Hoc profile." },
+          "profile_expires": { "type": "string" },
+          "app_groups": { "type": "array", "items": { "type": "string" } },
+          "created_app_id": { "type": "boolean" },
+          "created_profile": { "type": "boolean" },
+          "enabled_capabilities": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "Verification": {
+        "type": "object", "description": "The signed app, read again. Empty before that.",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "bundles": { "type": "array", "items": { "$ref": "#/components/schemas/Check" } },
+          "legacy_lines": { "type": "array", "items": { "type": "string" }, "description": "Only in builds of version 1." }
+        }
+      },
+      "Check": {
+        "type": "object", "required": ["relpath", "bundle_id", "app_id", "profile_app_id", "aps_environment", "first_app_group", "app_group_differs_from", "errors", "warnings", "ok"],
+        "properties": {
+          "relpath": { "type": "string" },
+          "bundle_id": { "type": "string" },
+          "app_id": { "type": "string", "description": "In the signature." },
+          "profile_app_id": { "type": "string", "description": "In the profile." },
+          "aps_environment": { "type": ["string", "null"], "description": "`production` receives the vendor's push." },
+          "first_app_group": { "type": "string" },
+          "app_group_differs_from": { "type": "string" },
+          "errors": { "type": "array", "items": { "type": "string" } },
+          "warnings": { "type": "array", "items": { "type": "string" } },
+          "ok": { "type": "boolean" }
+        }
+      },
+      "Fix": {
+        "type": "object", "description": "Something only the owner can do in Apple's portal.", "required": ["key", "title", "problem", "steps", "link", "link_label", "alternative", "extra"],
+        "properties": {
+          "key": { "type": "string" },
+          "title": { "type": "string" },
+          "problem": { "type": "string" },
+          "steps": { "type": "array", "items": { "type": "string" }, "description": "May contain `**bold**` parts." },
+          "link": { "type": "string" },
+          "link_label": { "type": "string" },
+          "alternative": { "type": "string" },
+          "extra": { "type": "object", "properties": { "group": { "type": "string" }, "app_id": { "type": "string" } } }
+        }
+      },
+      "Status": {
+        "type": "object", "required": ["configured"],
+        "properties": {
+          "configured": { "type": "boolean", "description": "The rest is only there when signing is set up." },
+          "version": { "type": "string" },
+          "certificate": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "team": { "type": "string" },
+              "expires": { "type": "string" },
+              "days_left": { "type": "integer" },
+              "ocsp": { "type": "string", "enum": ["valid", "revoked", "unknown"] },
+              "revoked_at": { "type": "string" }
+            }
+          },
+          "api": { "type": "object", "description": "Whether Apple answers.", "properties": { "ok": { "type": "boolean" }, "error": { "type": "string" } } },
+          "devices": { "type": "array", "items": { "type": "string" } },
+          "storage": { "type": "object", "properties": { "library_bytes": { "type": "integer" }, "free_bytes": { "type": "integer" }, "total_bytes": { "type": "integer" } } },
+          "checked": { "type": "number" }
+        }
+      },
+      "Health": {
+        "type": "object", "required": ["ok", "version", "busy"],
+        "properties": { "ok": { "type": "boolean" }, "version": { "type": "string" }, "busy": { "type": "boolean", "description": "Whether an app is being signed." } }
+      }
+    }
+  }
+}

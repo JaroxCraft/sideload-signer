@@ -2,11 +2,11 @@
 
 use std::time::Duration;
 
-use sha1::{Digest, Sha1};
-use x509_parser::prelude::{FromDer, GeneralName, ParsedExtension, X509Certificate};
+use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, digest};
 
 use super::der::{self, Reader, SEQUENCE, context, oid, sequence, tlv};
 use super::identity::SigningIdentity;
+use super::x509::Certificate;
 
 const LARGEST_ANSWER: u64 = 64 * 1024;
 
@@ -29,33 +29,22 @@ pub fn check(identity: &SigningIdentity) -> Revocation {
 }
 
 fn ask(identity: &SigningIdentity) -> Option<Revocation> {
-    let (_, ours) = X509Certificate::from_der(identity.certificate()).ok()?;
-    let (_, issuer) = X509Certificate::from_der(identity.issuer_certificate()?).ok()?;
-    let url = responder(&ours)?;
+    let ours = Certificate::parse(identity.certificate())?;
+    let issuer = Certificate::parse(identity.issuer_certificate()?)?;
+    let sha1 = |data| tlv(der::OCTET_STRING, digest(&SHA1_FOR_LEGACY_USE_ONLY, data).as_ref());
     let id = sequence(&[
         &sequence(&[&oid("1.3.14.3.2.26"), &tlv(der::NULL, &[])]),
-        &tlv(der::OCTET_STRING, &Sha1::digest(issuer.subject().as_raw())),
-        &tlv(der::OCTET_STRING, &Sha1::digest(&issuer.public_key().subject_public_key.data)),
-        &tlv(der::INTEGER, ours.raw_serial()),
+        &sha1(issuer.subject),
+        &sha1(issuer.public_key),
+        &tlv(der::INTEGER, ours.serial),
     ]);
     let request = sequence(&[&sequence(&[&sequence(&[&sequence(&[&id])])])]);
     let agent: ureq::Agent =
         ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(15))).max_redirects(0).build().into();
-    let mut response = agent.post(&url).header("Content-Type", "application/ocsp-request").send(&request).ok()?;
+    let mut response =
+        agent.post(ours.ocsp_url?).header("Content-Type", "application/ocsp-request").send(&request).ok()?;
     let answer = response.body_mut().with_config().limit(LARGEST_ANSWER).read_to_vec().ok()?;
-    read_answer(&answer, ours.raw_serial())
-}
-
-fn responder(certificate: &X509Certificate) -> Option<String> {
-    certificate.extensions().iter().find_map(|extension| {
-        let ParsedExtension::AuthorityInfoAccess(access) = extension.parsed_extension() else { return None };
-        access.accessdescs.iter().find_map(|entry| match &entry.access_location {
-            GeneralName::URI(url) if entry.access_method.to_id_string() == "1.3.6.1.5.5.7.48.1" => {
-                Some((*url).to_owned())
-            }
-            _ => None,
-        })
-    })
+    read_answer(&answer, ours.serial)
 }
 
 fn read_answer(answer: &[u8], serial: &[u8]) -> Option<Revocation> {

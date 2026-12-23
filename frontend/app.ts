@@ -3,31 +3,27 @@
 //   data-confirm             ask first (with data-explain, data-yes, data-no)
 //   data-go                  then open this page, unless the answer names one
 //   data-copy                copy the text of the element with this id
-import * as Turbo from "@hotwired/turbo";
+//   data-token               make a new API token and show it
 import { message, send } from "./api";
-import { ask, tell } from "./dialog";
+import { ask, showToken, tell } from "./dialog";
+import { tryCall } from "./docs";
 import { attach, followJob, saveSettings, submitOptions } from "./job";
+import { visit } from "./navigate";
 import { bindUpload } from "./upload";
 
-Turbo.config.forms.mode = "off"; // forms are handled below; login and logout are plain
 const BUSY_REFRESH = 2000;
 
 /** Switch on controls that need this script, and complete what the server could not know. */
 function ready(part: ParentNode) {
-  for (const control of part.querySelectorAll<
-    HTMLButtonElement | HTMLInputElement
-  >("[data-ready]"))
+  for (const control of part.querySelectorAll<HTMLButtonElement | HTMLInputElement>("[data-ready]"))
     control.disabled = false;
   // iOS does not know .ipa or .p8 and would offer photos. Naming a type it knows opens Files.
   if (document.documentElement.classList.contains("on-ios"))
-    for (const input of part.querySelectorAll<HTMLInputElement>(
-      "[data-ios-accept]",
-    )) {
+    for (const input of part.querySelectorAll<HTMLInputElement>("[data-ios-accept]")) {
       input.accept += "," + input.dataset.iosAccept;
       delete input.dataset.iosAccept;
     }
-  for (const box of part.querySelectorAll<HTMLElement>("[data-load]"))
-    void load(box);
+  for (const box of part.querySelectorAll<HTMLElement>("[data-load]")) void load(box);
   tick();
 }
 
@@ -48,9 +44,7 @@ function tick() {
   for (const node of document.querySelectorAll<HTMLElement>("[data-since]")) {
     const seconds = Math.max(0, Date.now() / 1000 - Number(node.dataset.since));
     node.textContent =
-      seconds < 60
-        ? `${Math.floor(seconds)} s`
-        : `${Math.floor(seconds / 60)} min ${Math.floor(seconds % 60)} s`;
+      seconds < 60 ? `${Math.floor(seconds)} s` : `${Math.floor(seconds / 60)} min ${Math.floor(seconds % 60)} s`;
   }
 }
 setInterval(tick, 1000);
@@ -87,15 +81,18 @@ async function copy(button: HTMLElement) {
 }
 
 async function act(button: HTMLButtonElement) {
-  const { confirm, explain, yes, no, go } = button.dataset;
+  const { confirm, explain, yes, no, go, post, delete: remove } = button.dataset;
   if (confirm && !(await ask(confirm, explain, yes, no))) return;
   button.disabled = true;
   try {
-    const answer = button.dataset.delete
-      ? await send<{ url?: string }>("DELETE", button.dataset.delete)
-      : await send<{ url?: string }>("POST", button.dataset.post!);
+    if ("token" in button.dataset) {
+      const { token } = await send<{ token: string }>("POST", "/api/token");
+      await showToken(token);
+      return await visit("/settings", "replace");
+    }
+    const answer = await send<{ url?: string }>(remove ? "DELETE" : "POST", remove ?? post!);
     const target = answer.url ?? go;
-    if (target) Turbo.visit(target);
+    if (target) await visit(target, "push");
   } catch (error) {
     button.disabled = false;
     void tell("That didn't work", message(error));
@@ -104,41 +101,29 @@ async function act(button: HTMLButtonElement) {
 
 document.addEventListener("click", (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>(
-    "[data-copy], [data-post], [data-delete]",
+    "[data-copy], [data-post], [data-delete], [data-token]",
   );
   if (button) void (button.dataset.copy ? copy(button) : act(button));
 });
 document.addEventListener("submit", (event) => {
   const form = event.target as HTMLFormElement;
-  if (form.id !== "options" && form.id !== "settings") return;
+  const known = form.matches("#options, #settings, .try");
+  if (!known) return; // login, logout and dialogs
   event.preventDefault();
   if (form.id === "options") void submitOptions(form);
-  else
-    void saveSettings(form, () =>
-      ask(
-        "Remove the credentials?",
-        "Nothing can be signed without them.",
-        "Remove",
-      ),
-    );
+  else if (form.id === "settings") void saveSettings(form);
+  else void tryCall(form);
 });
 document.addEventListener("change", (event) => {
   const input = event.target as HTMLInputElement;
   if (input.matches("[data-attach]")) void attach(input);
-  if (input.id === "log-debug")
-    document.getElementById("log")!.classList.toggle("all", input.checked);
+  if (input.id === "log-debug") document.getElementById("log")!.classList.toggle("all", input.checked);
 });
 
-// The list keeps its place while the page beside it changes.
-let position = 0;
-document.addEventListener("turbo:before-render", () => {
-  position = document.getElementById("list")?.scrollTop ?? position;
-});
-document.addEventListener("turbo:render", () => {
-  document.getElementById("list")?.scrollTo(0, position);
-});
-document.addEventListener("turbo:load", () => {
+function pageReady() {
   ready(document);
   bindUpload();
   void followJob(ready);
-});
+}
+document.addEventListener("page-ready", pageReady);
+pageReady();

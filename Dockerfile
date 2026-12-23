@@ -2,7 +2,7 @@
 
 # Browser assets from the TypeScript and CSS in frontend/.
 # compose.dev.yaml runs this stage to rebuild them while you edit.
-FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS frontend
+FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS frontend
 WORKDIR /build
 COPY package.json bun.lock bunfig.toml tsconfig.json ./
 RUN bun install --frozen-lockfile
@@ -54,15 +54,16 @@ HEALTHCHECK CMD ["/target/debug/sideload-signer", "healthcheck"]
 CMD ["develop"]
 
 FROM rust AS build
-# Dependencies change rarely, so they get a layer of their own.
+# Dependencies change rarely, so they get a layer of their own. The empty program uses none of them,
+# which is the only thing cargo could warn about here.
 COPY Cargo.toml Cargo.lock ./
 RUN mkdir src && echo 'fn main() {}' > src/main.rs && touch src/lib.rs \
-    && cargo build --release --locked && rm -r src
+    && CARGO_BUILD_WARNINGS=allow cargo build --release --locked && rm -r src
 COPY src/ ./src/
 COPY certs/ ./certs/
 COPY --from=frontend-build /build/static/ ./static/
 COPY static/favicon.svg ./static/
-RUN touch src/main.rs src/lib.rs && cargo build --release --locked
+RUN touch src/main.rs src/lib.rs && CARGO_BUILD_WARNINGS=deny cargo build --release --locked
 
 # Production
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS runtime

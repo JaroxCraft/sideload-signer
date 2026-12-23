@@ -3,11 +3,10 @@
 use jiff::Timestamp;
 use ring::rand::SystemRandom;
 use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, RSA_PKCS1_SHA256, RsaKeyPair};
-use sha2::{Digest, Sha256};
-use x509_parser::prelude::{FromDer, X509Certificate};
 
 use super::der::{self, context, oid, sequence, set, tlv};
 use super::pkcs12;
+use super::x509::Certificate;
 
 /// Apple's own certificates, which complete the chain when the .p12 holds only ours.
 const APPLE_CERTIFICATES: [&str; 7] = [
@@ -47,10 +46,6 @@ pub fn pem_content(text: &str, label: &str) -> Option<Vec<u8>> {
     base64::engine::general_purpose::STANDARD.decode(compact).ok()
 }
 
-fn parse(certificate: &[u8]) -> Result<X509Certificate<'_>, String> {
-    X509Certificate::from_der(certificate).map(|(_, parsed)| parsed).map_err(|_| "Unreadable certificate".into())
-}
-
 impl SigningIdentity {
     pub fn from_p12(data: &[u8], password: &str) -> Result<SigningIdentity, String> {
         let file = pkcs12::read(data, password)?;
@@ -58,13 +53,10 @@ impl SigningIdentity {
         let ours = file
             .certificates
             .iter()
-            .find(|certificate| parse(certificate).is_ok_and(|parsed| key_matches(&key, &parsed)))
+            .find(|der| Certificate::parse(der).is_some_and(|parsed| key.matches(&parsed)))
             .ok_or("The .p12 holds no certificate for its private key")?;
-        let parsed = parse(ours)?;
-        let first_text = |mut values: Box<dyn Iterator<Item = &x509_parser::x509::AttributeTypeAndValue> + '_>| {
-            values.next().and_then(|value| value.as_str().ok()).unwrap_or_default().to_owned()
-        };
-        let team_id = first_text(Box::new(parsed.subject().iter_organizational_unit()));
+        let parsed = Certificate::parse(ours).ok_or("Unreadable certificate")?;
+        let team_id = parsed.name("2.5.4.11"); // organizational unit
         // The team ID becomes part of App IDs and file names.
         if team_id.is_empty() || !team_id.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
             return Err("The certificate has no team identifier (OU); is it an Apple signing certificate?".into());
@@ -72,11 +64,11 @@ impl SigningIdentity {
         let chain = complete_chain(ours, &file.certificates);
         Ok(SigningIdentity {
             team_id,
-            serial_hex: parsed.serial.to_str_radix(16).to_uppercase(),
-            common_name: first_text(Box::new(parsed.subject().iter_common_name())),
-            expires: Timestamp::from_second(parsed.validity().not_after.timestamp()).unwrap_or(Timestamp::MIN),
-            issuer: parsed.issuer().as_raw().to_vec(),
-            serial: tlv(der::INTEGER, parsed.raw_serial()),
+            serial_hex: hex::encode_upper(parsed.serial),
+            common_name: parsed.name("2.5.4.3"),
+            expires: parsed.expires,
+            issuer: parsed.issuer.to_vec(),
+            serial: tlv(der::INTEGER, parsed.serial),
             chain,
             key,
         })
@@ -111,7 +103,7 @@ impl SigningIdentity {
     /// The signature block (CMS SignedData) over a program's code directory.
     ///
     /// The directory's hash is tied in twice more, in the two forms iOS looks for.
-    pub fn sign_code(&self, directory: &[u8], hashes_plist: &[u8], hash: &[u8]) -> Result<Vec<u8>, String> {
+    pub fn sign_code(&self, hashes_plist: &[u8], hash: &[u8]) -> Result<Vec<u8>, String> {
         if self.chain.len() < 2 {
             return Err("No Apple intermediate certificate matches the signing certificate. \
                         Export the .p12 again with its certificate chain."
@@ -124,7 +116,7 @@ impl SigningIdentity {
         let attributes = set(vec![
             attribute("1.2.840.113549.1.9.3", data.clone()),
             attribute("1.2.840.113549.1.9.5", tlv(der::UTC_TIME, now.as_bytes())),
-            attribute("1.2.840.113549.1.9.4", tlv(der::OCTET_STRING, &Sha256::digest(directory))),
+            attribute("1.2.840.113549.1.9.4", tlv(der::OCTET_STRING, hash)),
             attribute("1.2.840.113635.100.9.1", tlv(der::OCTET_STRING, hashes_plist)),
             attribute("1.2.840.113635.100.9.2", sequence(&[&sha256, &tlv(der::OCTET_STRING, hash)])),
         ]);
@@ -167,13 +159,15 @@ fn load_key(pkcs8: &[u8]) -> Result<Key, String> {
         .map_err(|_| "The .p12 needs an RSA (2048 bits or more) or P-256 private key".into())
 }
 
-fn key_matches(key: &Key, certificate: &X509Certificate) -> bool {
-    use ring::signature::KeyPair;
-    let public: &[u8] = match key {
-        Key::Rsa(key) => key.public_key().as_ref(),
-        Key::P256(key) => key.public_key().as_ref(),
-    };
-    certificate.public_key().subject_public_key.data.as_ref() == public
+impl Key {
+    fn matches(&self, certificate: &Certificate) -> bool {
+        use ring::signature::KeyPair;
+        certificate.public_key
+            == match self {
+                Key::Rsa(key) => key.public_key().as_ref(),
+                Key::P256(key) => key.public_key().as_ref(),
+            }
+    }
 }
 
 /// Follow the issuers from our certificate up to a root, preferring certificates from the .p12.
@@ -182,14 +176,12 @@ fn complete_chain(ours: &[u8], from_file: &[Vec<u8>]) -> Vec<Vec<u8>> {
     let known: Vec<Vec<u8>> = from_file.iter().cloned().chain(apple).collect();
     let mut chain = vec![ours.to_vec()];
     while chain.len() < LONGEST_CHAIN {
-        let Ok(last) = parse(chain.last().unwrap()) else { break };
-        if last.issuer().as_raw() == last.subject().as_raw() {
+        let Some(last) = Certificate::parse(chain.last().unwrap()) else { break };
+        if last.issuer == last.subject {
             break;
         }
-        let issuer = known.iter().find(|candidate| {
-            !chain.contains(candidate)
-                && parse(candidate).is_ok_and(|parsed| parsed.subject().as_raw() == last.issuer().as_raw())
-        });
+        let issues = |der: &Vec<u8>| Certificate::parse(der).is_some_and(|parsed| parsed.subject == last.issuer);
+        let issuer = known.iter().find(|der| !chain.contains(der) && issues(der));
         match issuer {
             Some(issuer) => chain.push(issuer.clone()),
             None => break,

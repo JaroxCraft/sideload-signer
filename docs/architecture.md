@@ -21,6 +21,7 @@ src/
 │   ├── provisioning.rs  App IDs, capabilities, Ad Hoc profiles
 │   ├── identity.rs      the certificate and the CMS signatures made with it
 │   ├── pkcs12.rs        reading .p12 files
+│   ├── x509.rs          reading certificates
 │   ├── ocsp.rs          asking Apple whether the certificate was revoked
 │   └── der.rs           reading and writing DER
 ├── ipa/
@@ -39,8 +40,11 @@ src/
 │   ├── verify.rs        reading the result again
 │   └── fixes.rs         instructions for what only the owner can do
 └── web/
-    ├── pages.rs, views.rs, job_view.rs   pages
-    ├── api.rs, uploads.rs, settings.rs   JSON API and resumable uploads
+    ├── pages/           one module per page, plus the frame and pieces they share
+    ├── api.rs           JSON API
+    ├── openapi.json     its description, which also makes the page /docs
+    ├── uploads.rs       resumable uploads
+    ├── settings.rs      reading the settings form
     ├── install.rs       public install links
     ├── auth.rs          login and session cookie
     └── assets.rs        files built from frontend/, packed into the program
@@ -59,16 +63,16 @@ src/
    app itself end the job.
 4. The signed IPA, its icon and `meta.json` go to `DATA_DIR/apps/<bundle id>/<build id>/`.
 
-An open job page asks `GET /api/jobs/<id>/live?revision=<n>&log=<n>`. The answer comes as soon as
+An open job page asks `GET /partials/jobs/<id>?revision=<n>&log=<n>`. The answer comes as soon as
 something changes and holds the changed parts of the page and the new log lines.
 
 ## Why signing is fast
 
-- **Nothing is unpacked to disk.** The upload is mapped into memory; `ipa::tree` is a list of its files
+* **Nothing is unpacked to disk.** The upload is mapped into memory; `ipa::tree` is a list of its files
   with changes on top. This also means links and odd paths in an archive cannot reach anything outside.
-- **Compressed data is reused.** Unchanged files are copied as they are. Of a program, only its first
+* **Compressed data is reused.** Unchanged files are copied as they are. Of a program, only its first
   blocks and the signature at the end are compressed again.
-- **Programs stream by.** Each one is unpacked, hashed and written in one pass, several at a time.
+* **Programs stream by.** Each one is unpacked, hashed and written in one pass, several at a time.
 
 ## Persistence
 
@@ -85,10 +89,12 @@ On start, jobs that were running are marked as failed. Jobs waiting for settings
 
 ## Decisions
 
-- **One job at a time.** Signing uses every core, and provisioning changes the developer account.
-- **Existing App IDs only ever get Push.** Changing capabilities invalidates every profile of that App
+* **One job at a time.** Signing uses every core, and provisioning changes the developer account.
+* **Few dependencies.** Small formats such as DER, certificates and `.p12` are read by a few lines here instead
+  of a library. The browser code has no dependencies at all.
+* **Existing App IDs only ever get Push.** Changing capabilities invalidates every profile of that App
   ID, which would break other installs. New App IDs get what the app needs.
-- **Entitlements come from the signature.** Many apps also carry their original ones as plain data.
+* **Entitlements come from the signature.** Many apps also carry their original ones as plain data.
 
 ## Docker images
 

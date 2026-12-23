@@ -24,10 +24,10 @@ fn everything_private_needs_a_login() {
     let folder = tempfile::tempdir().unwrap();
     let server = instance(folder.path(), &[]);
     let visitor = server.visitor();
-    for page in ["/", "/jobs", "/jobs/x", "/builds/x", "/settings", "/status"] {
+    for page in ["/", "/jobs", "/jobs/x", "/builds/x", "/settings", "/status", "/docs"] {
         assert_eq!(visitor.get(page).status, 303, "{page}");
     }
-    for address in ["/api/status", "/api/jobs/x", "/api/jobs/x/live", "/api/builds/x/download", "/partials/list"] {
+    for address in ["/api/status", "/api/jobs/x", "/partials/jobs/x", "/api/builds/x/download", "/partials/list"] {
         assert_eq!(visitor.get(address).status, 401, "{address}");
     }
     assert_eq!(visitor.get("/jobs/abc").header("location"), "/login?next=%2Fjobs%2Fabc");

@@ -39,4 +39,4 @@ commands are rewritten to `@rpath/CydiaSubstrate.framework/CydiaSubstrate`. Othe
 that the tweak will most likely crash on launch.
 
 Rootless packages (`/var/jb/...`) and `TweakInject` folders are supported. `.deb` packages may
-be compressed with gzip, xz, bzip2, lzma or zstd.
+be compressed with gzip, xz, lzma or zstd.

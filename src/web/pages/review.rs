@@ -1,137 +1,17 @@
-//! The page of one job: reading, checking the settings, signing, result. The open page fetches the
-//! two parts below again whenever the job changes.
+//! The form in which the settings of an uploaded app are checked before it is signed.
 
 use std::collections::HashSet;
-use std::sync::Arc;
 
-use maud::{Markup, html};
+use maud::{Html, html};
 use serde_json::Value;
 
-use super::Site;
-use super::views;
-use super::views::{bytes, duration, job_icon, provisioning_table, text, verification_table, warnings};
+use super::format::bytes;
+use super::job::head;
+use super::parts::{text, warnings};
 use crate::ipa::model::{file_name, stem};
-use crate::jobs::{Job, JobState, StageState};
+use crate::jobs::Job;
 use crate::signing::options::{BundleIdMode, SigningOptions, has_ending};
-
-pub fn page_title(job: &Job) -> String {
-    match job.state {
-        JobState::Running => format!("{:.0}% {}", job.progress() * 100.0, job.title()),
-        _ => job.title().to_owned(),
-    }
-}
-
-pub fn page(site: &Arc<Site>, job: &Job, revision: u64, show_log: bool) -> Markup {
-    html! {
-        div id="job" data-id=(job.id) data-revision=(revision) data-state=(job.state.class()) {
-            div id="job-main" { (main(site, job)) }
-            details class="more" open[show_log] {
-                summary { "Technical details" }
-                div id="job-tech" { (technical(job)) }
-                div class="heading" {
-                    h3 { "Log" }
-                    label class="check" { input type="checkbox" id="log-debug"; span { "Show every step" } }
-                    a class="button" data-turbo="false" href={ "/api/jobs/" (job.id) "/log.txt" } { "Download" }
-                }
-                div id="log" class="log" role="log" tabindex="0" aria-label="Log" {}
-            }
-        }
-    }
-}
-
-fn head(job: &Job, note: Markup) -> Markup {
-    let version = job.app_text("version");
-    html! {
-        div class="title" {
-            (job_icon(&job.id, job.has_icon, job.title(), "big"))
-            div { h1 { (job.title()) } p { @if version.is_empty() { (job.filename) } @else { "Version " (version) } } (note) }
-        }
-    }
-}
-
-pub fn main(site: &Arc<Site>, job: &Job) -> Markup {
-    match job.state {
-        JobState::Review => review(site, job),
-        JobState::Queued | JobState::Running => working(site, job),
-        JobState::Done => match site.services.library.get(&job.build_id) {
-            Some(build) => views::build(site, &build),
-            None => html! {
-                (head(job, html! {}))
-                p class="notice" { "This version was signed and has since been deleted." }
-                (delete(job))
-            },
-        },
-        JobState::Failed | JobState::Cancelled => html! {
-            (head(job, html! {}))
-            @if job.state == JobState::Failed {
-                section class="notice wrong" {
-                    h2 { "This didn't work" }
-                    p { (job.error) }
-                    p class="muted" { "Once that is solved, add the IPA again. The log below shows every step." }
-                }
-            } @else { p class="notice" { "Cancelled. Nothing was signed." } }
-            (steps(job))
-            (warnings(&job.warnings))
-            (delete(job))
-        },
-    }
-}
-
-fn delete(job: &Job) -> Markup {
-    html! {
-        button type="button" class="button danger" data-delete={ "/api/jobs/" (job.id) } data-go="/jobs"
-            data-confirm="Delete this entry?" data-explain="Its log is deleted too. Signed apps stay." data-yes="Delete" { "Delete entry" }
-    }
-}
-
-fn working(site: &Site, job: &Job) -> Markup {
-    let ahead = site.services.runner.queue_position(&job.id).saturating_sub(1);
-    let running = job.running_stage();
-    let reading = job.review_requested;
-    html! {
-        (head(job, html! {}))
-        section class="working" {
-            p class="now" role="status" {
-                @if ahead > 0 { "Waiting for " (crate::count(ahead, "other app")) }
-                @else if reading { "Reading the app" }
-                @else if let Some(stage) = running { (stage.label) }
-                @else { "Starting" }
-            }
-            @if reading { p class="muted" { "Next you can check the settings." } } @else {
-                progress max="1" value=(format!("{:.3}", job.progress())) aria-label="Progress" {}
-                p class="muted" { (running.map(|stage| stage.detail.as_str()).filter(|detail| !detail.is_empty()).unwrap_or("\u{a0}")) }
-            }
-        }
-        @if !reading { (steps(job)) }
-        button type="button" class="button" data-post={ "/api/jobs/" (job.id) "/cancel" } data-confirm="Stop signing this app?" data-yes="Stop" data-no="Keep going" { "Cancel" }
-    }
-}
-
-fn steps(job: &Job) -> Markup {
-    html! {
-        ol class="stages" { @for stage in &job.stages {
-            @let (class, word) = match stage.state {
-                StageState::Pending => ("pending", ""),
-                StageState::Running => ("running", "now"),
-                StageState::Done => ("done", "done"),
-                StageState::Skipped => ("skipped", "skipped"),
-                StageState::Failed => ("failed", "failed"),
-            };
-            li class=(class) {
-                span { (stage.label) }
-                span class="time" {
-                    @match (stage.state, stage.started) {
-                        (StageState::Running, Some(started)) => span data-since=(started) {},
-                        (StageState::Done, _) => (duration(stage.seconds().unwrap_or(0.0))),
-                        _ => (word),
-                    }
-                }
-            }
-        } }
-    }
-}
-
-// Checking the settings
+use crate::web::Site;
 
 /// What an extension does, in words anyone understands.
 fn extension_purpose(point: &str, name: &str) -> Option<&'static str> {
@@ -167,7 +47,7 @@ fn extension_purpose(point: &str, name: &str) -> Option<&'static str> {
     })
 }
 
-fn check(name: Option<&str>, data: Option<(&str, &str)>, on: bool, label: &str, note: &str) -> Markup {
+fn check(name: Option<&str>, data: Option<(&str, &str)>, on: bool, label: &str, note: &str) -> Html {
     let (kind, value) = data.unzip();
     html! {
         label class="check" {
@@ -177,7 +57,7 @@ fn check(name: Option<&str>, data: Option<(&str, &str)>, on: bool, label: &str, 
     }
 }
 
-fn review(site: &Site, job: &Job) -> Markup {
+pub fn review(site: &Site, job: &Job) -> Html {
     let app = Value::Object(job.app.clone());
     let name = job.title();
     let list = |key: &str| app[key].as_array().map(Vec::as_slice).unwrap_or_default();
@@ -270,47 +150,5 @@ fn review(site: &Site, job: &Job) -> Markup {
                 p class="bad" role="alert" {}
             }
         }
-    }
-}
-
-// Technical details
-
-pub fn technical(job: &Job) -> Markup {
-    let app = Value::Object(job.app.clone());
-    // Until the app is read, only its name and version are known.
-    let bundles = app["bundles"].as_array().map(Vec::as_slice).unwrap_or_default();
-    let size = job.upload.get("bytes").and_then(Value::as_u64);
-    let or_dash = |value: String| if value.is_empty() { "–".to_owned() } else { value };
-    let joined = |value: &Value| {
-        value.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>()
-    };
-    html! {
-        dl {
-            dt { "File" } dd { (job.filename) }
-            @if let Some(size) = size { dt { "Upload" } dd {
-                (bytes(size))
-                @if job.upload.get("reused").is_some() { ", stored original" }
-                @else if let Some(seconds) = job.upload.get("seconds").and_then(Value::as_f64) { " in " (duration(seconds)) }
-            } }
-            @if !bundles.is_empty() {
-                dt { "Libraries" } dd { (or_dash(joined(&app["injected_dylibs"]).iter().map(|path| file_name(path)).collect::<Vec<_>>().join(", "))) }
-            }
-            @if app["redirects_app_groups"] == true { dt { "Shared data" } dd { "Moved into one app group by a tweak" } }
-            @if !job.changes.is_empty() { dt { "Changes" } dd { @for change in &job.changes { p { (change) } } } }
-        }
-        @if !bundles.is_empty() {
-            h3 { "Parts of the app" }
-            div class="scroll" { table {
-                thead { tr { th { "Part" } th { "Bundle ID" } th { "App groups" } } }
-                tbody { @for bundle in bundles { tr {
-                    @let problems = joined(&bundle["problems"]).join("; ");
-                    td { (Some(text(bundle, "relpath")).filter(|path| !path.is_empty()).unwrap_or("App")) @if !problems.is_empty() { span class="bad" { " " (problems) } } }
-                    td class="code" { (text(bundle, "bundle_id")) }
-                    td class="code" { (or_dash(joined(&bundle["app_groups"]).join(", "))) }
-                } } }
-            } }
-        }
-        (provisioning_table(&job.provisioning))
-        (verification_table(&job.verify))
     }
 }

@@ -93,11 +93,12 @@ impl Services {
 
     /// Check new settings and switch to them only when they work.
     pub fn configure(&self, changes: Values, uploads: BTreeMap<String, Vec<u8>>) -> Result<(), String> {
-        let only_password = uploads.is_empty() && changes.keys().eq(["password_hash"]);
+        let is_access = |name: &String| matches!(name.as_str(), "password_hash" | "api_token");
+        let only_access = uploads.is_empty() && changes.keys().all(is_access);
         let before = self.active();
         let pending = before.settings.change(changes, uploads)?;
         // Reading a certificate can take a moment, so nothing is locked yet.
-        let (identity, provisioner) = if only_password {
+        let (identity, provisioner) = if only_access {
             (before.identity.clone(), before.provisioner.clone())
         } else {
             signing_services(&pending.settings, &self.api_root)?
@@ -107,7 +108,7 @@ impl Services {
         if !Arc::ptr_eq(&before, &self.active()) {
             return Err("The settings were changed somewhere else. Reload the page and try again.".into());
         }
-        if !only_password && self.store.all().iter().any(|job| !job.state().finished()) {
+        if !only_access && self.store.all().iter().any(|job| !job.state().finished()) {
             return Err("Finish or cancel pending jobs before changing settings.".into());
         }
         let settings = pending.commit()?;
@@ -168,6 +169,7 @@ impl Services {
         });
         let folder = &active.settings.data_dir;
         json!({
+            "configured": true,
             "version": crate::VERSION,
             "certificate": {
                 "name": identity.common_name,

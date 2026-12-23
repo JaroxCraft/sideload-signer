@@ -5,19 +5,18 @@ mod assets;
 mod auth;
 mod error;
 mod install;
-mod job_view;
+mod openapi;
 mod pages;
 mod settings;
 mod uploads;
-mod views;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, RwLock};
 
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::{HeaderMap, HeaderValue, header};
+use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use tower_http::compression::CompressionLayer;
@@ -109,11 +108,35 @@ pub fn app(services: Arc<Services>, development: bool) -> std::io::Result<Router
         .layer(CompressionLayer::new())
         // Apps are compressed already, and iOS asks for parts of them.
         .merge(install::routes(&site))
-        .fallback(|| async { Error::not_found("There is no page at this address.") })
+        .fallback(unknown_address)
+        .layer(middleware::from_fn(explain_errors))
         .layer(middleware::from_fn(security_headers))
         .with_state(site.clone());
     uploads::sweep_regularly(site);
     Ok(router)
+}
+
+async fn unknown_address(State(site): State<Shared>, uri: Uri) -> Response {
+    const DETAIL: &str = "There is nothing at this address.";
+    if uri.path().starts_with("/api/") {
+        return Error::not_found(DETAIL).into_response();
+    }
+    (StatusCode::NOT_FOUND, pages::public::missing(&site, "Not here", DETAIL)).into_response()
+}
+
+/// The framework reports unreadable requests as plain text. The API answers every error the same way.
+async fn explain_errors(request: Request, next: Next) -> Response {
+    let is_api = request.uri().path().starts_with("/api/");
+    let response = next.run(request).await;
+    let kind = response.headers().get(header::CONTENT_TYPE).and_then(|kind| kind.to_str().ok()).unwrap_or("text/plain");
+    let failed = response.status().is_client_error() || response.status().is_server_error();
+    if !is_api || !failed || !kind.starts_with("text/plain") {
+        return response;
+    }
+    let status = response.status();
+    let text = axum::body::to_bytes(response.into_body(), 4096).await.unwrap_or_default();
+    let reason = status.canonical_reason().unwrap_or("Failed");
+    Error::new(status, if text.is_empty() { reason.into() } else { String::from_utf8_lossy(&text) }).into_response()
 }
 
 async fn health(State(site): State<Shared>) -> Json<Value> {
@@ -141,8 +164,8 @@ async fn security_headers(request: Request, next: Next) -> Response {
     response
 }
 
-fn peer(request: &Request) -> IpAddr {
-    let peer = request.extensions().get::<ConnectInfo<SocketAddr>>();
+fn peer(extensions: &Extensions) -> IpAddr {
+    let peer = extensions.get::<ConnectInfo<SocketAddr>>();
     peer.map_or(IpAddr::from([127, 0, 0, 1]), |ConnectInfo(address)| address.ip())
 }
 

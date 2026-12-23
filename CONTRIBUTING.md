@@ -78,7 +78,7 @@ a stand-in for Apple's server (`tests/suite/support.rs`). To run the service its
 
 ## Frontend
 
-Edit the TypeScript and CSS in `frontend/`; the HTML is in `src/web/views.rs` and `src/web/job_view.rs`.
+Edit the TypeScript and CSS in `frontend/`; the HTML is in `src/web/pages/`.
 `make build` checks types and writes the browser files to `static/`, together with the Onest typeface.
 They are not committed: the Docker image builds them, and release builds of the program contain them.
 Debug builds read them from disk. `bun run dev` rebuilds them on every change.
@@ -101,16 +101,16 @@ runtime image. To build that image locally, run `make docker-build`.
 
 ## Conventions
 
-- **Commits** follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`,
+* **Commits** follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`,
   `docs:`, `refactor:`, `test:`, `chore:`).
-- **Code, comments, docs and UI text are in English.**
-- Keep the defaults safe: a change must never make an IPA fail that signed before. Prefer repairing
+* **Code, comments, docs and UI text are in English.**
+* Keep the defaults safe: a change must never make an IPA fail that signed before. Prefer repairing
   or removing a broken extension (with a warning) over failing the job.
-- New options go into `SigningOptions` (with validation and a label in `summary()`), the form in
-  `src/web/job_view.rs`, `options()` in `frontend/job.ts` and `docs/advanced-options.md`.
-- Anything read from an IPA, tweak or certificate needs a bound in `src/limits.rs` and a test in
+* New options go into `SigningOptions` (with validation and a label in `summary()`), the form in
+  `src/web/pages/review.rs`, `src/web/openapi.json`, `options()` in `frontend/job.ts` and `docs/advanced-options.md`.
+* Anything read from an IPA, tweak or certificate needs a bound in `src/limits.rs` and a test in
   `tests/suite/hostile.rs`.
-- Messages for the user go through `JobHandle::info()` and `warn()`, so they appear in the page and
+* Messages for the user go through `JobHandle::info()` and `warn()`, so they appear in the page and
   the service log. Never log secrets.
 
 ## Architecture

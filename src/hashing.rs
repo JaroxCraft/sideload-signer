@@ -3,7 +3,8 @@
 //! A signature holds the SHA-256 hash of every 4 KB page of a program. Pages do not depend on each
 //! other, so on processors without SHA instructions eight are hashed at once in vector registers.
 
-use sha1::{Digest, Sha1};
+use rayon::prelude::*;
+use ring::digest::{Context, SHA1_FOR_LEGACY_USE_ONLY, SHA256, digest};
 
 pub const PAGE: usize = 4096;
 const LANES: usize = 8;
@@ -25,14 +26,14 @@ impl Hashes {
 /// Both hashes of data that arrives in pieces.
 #[derive(Clone)]
 pub struct Hasher {
-    sha1: Sha1,
-    sha256: ring::digest::Context,
+    sha1: Context,
+    sha256: Context,
 }
 
 impl Hasher {
     #[allow(clippy::new_without_default)]
     pub fn new() -> Hasher {
-        Hasher { sha1: Sha1::new(), sha256: ring::digest::Context::new(&ring::digest::SHA256) }
+        Hasher { sha1: Context::new(&SHA1_FOR_LEGACY_USE_ONLY), sha256: Context::new(&SHA256) }
     }
 
     pub fn update(&mut self, data: &[u8]) {
@@ -41,9 +42,24 @@ impl Hasher {
     }
 
     pub fn finish(self) -> Hashes {
-        let sha256 = self.sha256.finish();
-        Hashes { sha1: self.sha1.finalize().into(), sha256: sha256.as_ref().try_into().expect("SHA-256 has 32 bytes") }
+        const SIZES: &str = "SHA-1 has 20 bytes, SHA-256 has 32";
+        Hashes {
+            sha1: self.sha1.finish().as_ref().try_into().expect(SIZES),
+            sha256: self.sha256.finish().as_ref().try_into().expect(SIZES),
+        }
     }
+}
+
+const PAGES_PER_TASK: usize = 256;
+
+/// The hash of every page, computed on all cores.
+pub fn hash_pages(code: &[u8]) -> Vec<u8> {
+    let hash = |pages: &[u8]| {
+        let mut hasher = PageHasher::with_capacity(pages.len());
+        hasher.update(pages);
+        hasher.finish()
+    };
+    code.par_chunks(PAGE * PAGES_PER_TASK).map(hash).collect::<Vec<_>>().concat()
 }
 
 /// The hashes of every page of a program that arrives in pieces.
@@ -85,7 +101,7 @@ impl PageHasher {
     }
 
     fn single(&mut self, page: &[u8]) {
-        self.hashes.extend_from_slice(ring::digest::digest(&ring::digest::SHA256, page).as_ref());
+        self.hashes.extend_from_slice(digest(&SHA256, page).as_ref());
     }
 
     /// Eight whole pages.

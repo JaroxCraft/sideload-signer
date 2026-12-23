@@ -1,32 +1,31 @@
 //! The JSON API behind the pages.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::Json;
-use axum::Router;
 use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, Request, State};
-use axum::http::{HeaderMap, header};
+use axum::http::{Extensions, HeaderMap, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::io::AsyncWriteExt;
 
 use super::error::{Error, Result};
-use super::install::{install_url, send_file};
+use super::install::{install_url, page_url, send_file};
 use super::uploads::safe_file_name;
-use super::{Client, Shared, auth, blocking, client, job_view, settings};
+use super::{Shared, auth, blocking, client, settings};
+use crate::config::Values;
 use crate::jobs::{Job, JobHandle, JobState, StageState, new_id, now};
 use crate::library::Build;
 use crate::limits;
 use crate::logging::one_line;
 use crate::signing::options::{SigningOptions, has_ending};
 
-/// How long a page waits for news before it asks again.
-const LONGEST_WAIT: Duration = Duration::from_secs(25);
-/// Changes that follow each other quickly are reported together.
-const SHORTEST_GAP: Duration = Duration::from_millis(120);
+/// The longest `wait` of a request; proxies give up on longer ones.
+const LONGEST_WAIT: u64 = 50;
 const MOST_ATTACHMENTS: usize = 32;
 const LARGEST_OPTIONS: usize = 256 * 1024;
 
@@ -34,14 +33,17 @@ pub fn routes() -> Router<Shared> {
     let attachment_limit = limits::TWEAK_FILE_BYTES as usize + 64 * 1024;
     Router::new()
         .route("/api/settings", post(update_settings).layer(DefaultBodyLimit::max(settings::LARGEST_FORM)))
+        .route("/api/openapi.json", get(|| async { Json(&*super::openapi::SPEC) }))
+        .route("/api/token", post(create_token).delete(delete_token))
+        .route("/api/jobs", get(jobs))
         .route("/api/jobs/{id}", get(job).delete(delete_job))
-        .route("/api/jobs/{id}/live", get(live))
         .route("/api/jobs/{id}/icon.png", get(job_icon))
         .route("/api/jobs/{id}/log.txt", get(job_log))
         .route("/api/jobs/{id}/options", post(options).layer(DefaultBodyLimit::max(LARGEST_OPTIONS)))
         .route("/api/jobs/{id}/attachments", post(attach).layer(DefaultBodyLimit::max(attachment_limit)))
         .route("/api/jobs/{id}/cancel", post(cancel))
-        .route("/api/builds/{id}", axum::routing::delete(delete_build))
+        .route("/api/builds", get(builds))
+        .route("/api/builds/{id}", get(build).delete(delete_build))
         .route("/api/builds/{id}/resign", post(resign))
         .route("/api/status", get(status))
 }
@@ -59,79 +61,74 @@ fn done() -> Json<Value> {
 }
 
 async fn update_settings(
-    State(site): State<Shared>, headers: HeaderMap, extensions: axum::http::Extensions, form: Multipart,
+    State(site): State<Shared>, headers: HeaderMap, extensions: Extensions, form: Multipart,
 ) -> Result<Response> {
     let (changes, files) = settings::read(form).await?;
     auth::save_settings(&site, changes, files).await?;
-    let peer = extensions.get::<axum::extract::ConnectInfo<std::net::SocketAddr>>();
-    let peer = peer.map_or([127, 0, 0, 1].into(), |peer| peer.0.ip());
-    let Client { https, .. } = client(&site, &headers, peer);
     // Stay logged in, even with a new password.
+    let https = client(&site, &headers, super::peer(&extensions)).https;
     Ok(([(header::SET_COOKIE, site.auth().cookie(https))], done()).into_response())
 }
 
-fn job_json(site: &Shared, job: &JobHandle, since: usize) -> Value {
-    let mut data = job.lock().to_json(since);
-    data["queue_position"] = site.services.runner.queue_position(&job.id).into();
-    if let Some(build) = data["build_id"].as_str().and_then(|id| site.services.library.get(id)) {
-        let mut view = serde_json::to_value(&*build).expect("builds are plain data");
-        view["install_url"] = install_url(site, &build).into();
-        view["page_url"] = format!("{}/i/{}", site.services.active().settings.public_url, build.token).into();
-        view["icon_url"] = if build.has_icon { format!("/i/{}/icon.png", build.token).into() } else { "".into() };
-        data["build"] = view;
-    }
+/// Make a token, which replaces the previous one. It is shown this once; only its hash is kept.
+async fn create_token(State(site): State<Shared>) -> Result<Json<Value>> {
+    let (token, hash) = auth::new_token();
+    auth::save_settings(&site, Values::from([("api_token".into(), hash)]), BTreeMap::new()).await?;
+    Ok(Json(json!({"token": token})))
+}
+
+async fn delete_token(State(site): State<Shared>) -> Result<Json<Value>> {
+    auth::save_settings(&site, Values::from([("api_token".into(), String::new())]), BTreeMap::new()).await?;
+    Ok(done())
+}
+
+fn build_json(site: &Shared, build: &Build) -> Value {
+    let mut data = serde_json::to_value(build).expect("builds are plain data");
+    data["install_url"] = install_url(site, build).into();
+    data["page_url"] = page_url(site, build).into();
+    data["icon_url"] = if build.has_icon { format!("/i/{}/icon.png", build.token) } else { String::new() }.into();
     data
 }
 
-#[derive(Deserialize)]
-struct Since {
-    #[serde(default)]
-    since: usize,
+/// The job with its log lines from `since` on.
+fn job_json(site: &Shared, job: &JobHandle, since: usize) -> Value {
+    let mut data = job.lock().to_json(since);
+    data["queue_position"] = site.services.runner.queue_position(&job.id).into();
+    let build = data["build_id"].as_str().and_then(|id| site.services.library.get(id));
+    data["build"] = build.map_or(Value::Null, |build| build_json(site, &build));
+    data
 }
 
-async fn job(State(site): State<Shared>, Path(id): Path<String>, Query(query): Query<Since>) -> Result<Json<Value>> {
+/// Every job, newest first, without the logs.
+async fn jobs(State(site): State<Shared>) -> Json<Value> {
+    Json(site.services.store.all().iter().map(|job| job_json(&site, job, usize::MAX)).collect())
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct JobQuery {
+    since: usize,
+    /// Seconds to wait for the job to finish or to need its settings.
+    wait: u64,
+}
+
+async fn job(State(site): State<Shared>, Path(id): Path<String>, Query(query): Query<JobQuery>) -> Result<Json<Value>> {
     let job = find_job(&site, &id)?;
+    let settled = |state: JobState| state.finished() || state == JobState::Review;
+    let limit = Duration::from_secs(query.wait.min(LONGEST_WAIT));
+    let _ = tokio::time::timeout(limit, job.watch().wait_for(|_| settled(job.state()))).await;
     Ok(Json(job_json(&site, &job, query.since)))
 }
 
-#[derive(Deserialize)]
-struct Live {
-    /// The last change the page knows.
-    #[serde(default)]
-    revision: u64,
-    /// How many log lines it has.
-    #[serde(default)]
-    log: usize,
+/// Every signed app, newest first.
+async fn builds(State(site): State<Shared>) -> Json<Value> {
+    let mut builds = site.services.library.apps().concat();
+    builds.sort_by(|a, b| b.created.total_cmp(&a.created));
+    Json(builds.iter().map(|build| build_json(&site, build)).collect())
 }
 
-/// Answers as soon as the job changes: the parts of its page and the new log lines.
-async fn live(State(site): State<Shared>, Path(id): Path<String>, Query(query): Query<Live>) -> Result<Json<Value>> {
-    let job = find_job(&site, &id)?;
-    let mut changes = job.watch();
-    let _ = tokio::time::timeout(LONGEST_WAIT, changes.wait_for(|revision| *revision != query.revision)).await;
-    if query.revision != 0 {
-        tokio::time::sleep(SHORTEST_GAP).await;
-    }
-    // Read before the job, so a change in between is reported next time instead of being lost.
-    let revision = *changes.borrow_and_update();
-    let snapshot = job.lock().clone();
-    let entries: Vec<Value> = snapshot
-        .log_since(query.log)
-        .iter()
-        .map(|entry| json!({"t": entry.t, "level": entry.level, "message": entry.message}))
-        .collect();
-    Ok(Json(json!({
-        "revision": revision,
-        "state": snapshot.state,
-        "title": job_view::page_title(&snapshot),
-        "parts": {
-            "job-main": job_view::main(&site, &snapshot).into_string(),
-            "job-tech": job_view::technical(&snapshot).into_string(),
-        },
-        "log": entries,
-        "log_total": snapshot.log_total(),
-        "finished": snapshot.state.finished(),
-    })))
+async fn build(State(site): State<Shared>, Path(id): Path<String>) -> Result<Json<Value>> {
+    Ok(Json(build_json(&site, &*find_build(&site, &id)?)))
 }
 
 async fn job_icon(State(site): State<Shared>, Path(id): Path<String>, request: Request) -> Result<Response> {
@@ -146,8 +143,9 @@ async fn job_log(State(site): State<Shared>, Path(id): Path<String>) -> Result<R
     let zone = jiff::tz::TimeZone::system();
     let mut text = String::new();
     for entry in &job.lock().log {
-        let moment =
-            jiff::Timestamp::from_microsecond((entry.t * 1e6) as i64).unwrap_or_default().to_zoned(zone.clone());
+        let moment = jiff::Timestamp::from_microsecond((entry.t * 1e6) as i64)
+            .unwrap_or_default()
+            .to_zoned_datetime(zone.clone());
         let time = moment.strftime("%Y-%m-%d %H:%M:%S");
         let level = entry.level.to_uppercase();
         text.push_str(&format!("{time} {level:7} {:9} {}\n", entry.stage, one_line(&entry.message)));
@@ -242,9 +240,9 @@ async fn delete_job(State(site): State<Shared>, Path(id): Path<String>) -> Resul
     Ok(done())
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
+#[serde(default)]
 struct Review {
-    #[serde(default)]
     review: u8,
 }
 
@@ -296,9 +294,9 @@ async fn delete_build(State(site): State<Shared>, Path(id): Path<String>) -> Res
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
+#[serde(default)]
 struct Refresh {
-    #[serde(default)]
     refresh: u8,
 }
 

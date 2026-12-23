@@ -3,9 +3,9 @@
 //! The file itself says how often the password must be scrambled. A crafted one could ask for
 //! billions of rounds, so every request is checked against a budget before the work starts.
 
-use aes::cipher::{BlockDecryptMut, InnerIvInit, KeyIvInit, block_padding::Pkcs7};
+use aes::cipher::{BlockModeDecrypt, InnerIvInit, KeyIvInit, block_padding::Pkcs7};
+use ring::digest::{self, digest};
 use ring::{hmac, pbkdf2};
-use sha1::Digest;
 
 use super::der::{self, Item, OCTET_STRING, OID, Reader, SEQUENCE, context};
 use crate::limits;
@@ -114,8 +114,10 @@ impl Password<'_> {
     }
 
     /// The key derivation of PKCS#12 itself (RFC 7292, appendix B). `purpose`: 1 key, 2 IV, 3 MAC.
-    fn derive<D: Digest>(&mut self, salt: &[u8], rounds: u64, purpose: u8, length: usize) -> Result<Vec<u8>, String> {
-        let block = if <D as Digest>::output_size() > 32 { 128 } else { 64 };
+    fn derive(
+        &mut self, hash: &'static digest::Algorithm, salt: &[u8], rounds: u64, purpose: u8, length: usize,
+    ) -> Result<Vec<u8>, String> {
+        let block = hash.block_len();
         let fill = |source: &[u8]| -> Vec<u8> {
             source.iter().copied().cycle().take(source.len().div_ceil(block) * block).collect()
         };
@@ -128,12 +130,12 @@ impl Password<'_> {
         let mut output = Vec::new();
         while output.len() < length {
             let rounds = self.spend(rounds)?;
-            let mut hash = D::new().chain_update(vec![purpose; block]).chain_update(&input).finalize();
+            let mut result = digest(hash, &[&vec![purpose; block][..], &input].concat());
             for _ in 1..rounds {
-                hash = D::digest(&hash);
+                result = digest(hash, result.as_ref());
             }
-            output.extend_from_slice(&hash);
-            let addend: Vec<u8> = hash.iter().copied().cycle().take(block).collect();
+            output.extend_from_slice(result.as_ref());
+            let addend: Vec<u8> = result.as_ref().iter().copied().cycle().take(block).collect();
             for chunk in input.chunks_mut(block) {
                 let mut carry = 1u16;
                 for (byte, add) in chunk.iter_mut().zip(&addend).rev() {
@@ -159,13 +161,13 @@ fn check_mac(mac: Item, data: &[u8], password: &mut Password) -> Result<(), Stri
         None => 1,
     };
     let (algorithm, key) = if kind == der::oid("1.3.14.3.2.26") {
-        (hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, password.derive::<sha1::Sha1>(salt, rounds, 3, 20)?)
+        (hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, password.derive(&digest::SHA1_FOR_LEGACY_USE_ONLY, salt, rounds, 3, 20)?)
     } else if kind == der::oid("2.16.840.1.101.3.4.2.1") {
-        (hmac::HMAC_SHA256, password.derive::<sha2::Sha256>(salt, rounds, 3, 32)?)
+        (hmac::HMAC_SHA256, password.derive(&digest::SHA256, salt, rounds, 3, 32)?)
     } else if kind == der::oid("2.16.840.1.101.3.4.2.2") {
-        (hmac::HMAC_SHA384, password.derive::<sha2::Sha384>(salt, rounds, 3, 48)?)
+        (hmac::HMAC_SHA384, password.derive(&digest::SHA384, salt, rounds, 3, 48)?)
     } else if kind == der::oid("2.16.840.1.101.3.4.2.3") {
-        (hmac::HMAC_SHA512, password.derive::<sha2::Sha512>(salt, rounds, 3, 64)?)
+        (hmac::HMAC_SHA512, password.derive(&digest::SHA512, salt, rounds, 3, 64)?)
     } else {
         return Err("The .p12 uses an unsupported password check".into());
     };
@@ -181,7 +183,8 @@ fn decrypt(algorithm: Item, data: &[u8], password: &mut Password) -> Result<Vec<
     }
     let salt = parameters.expect(OCTET_STRING).ok_or(DAMAGED)?.content;
     let rounds = parameters.next().and_then(|rounds| rounds.number()).ok_or(DAMAGED)?;
-    let mut derive = |purpose, length| password.derive::<sha1::Sha1>(salt, rounds, purpose, length);
+    let mut derive =
+        |purpose, length| password.derive(&digest::SHA1_FOR_LEGACY_USE_ONLY, salt, rounds, purpose, length);
     let iv = derive(2, 8)?;
     // The old ciphers "openssl pkcs12 -legacy" and older macOS versions use.
     if kind == der::oid("1.2.840.113549.1.12.1.3") {
@@ -191,7 +194,7 @@ fn decrypt(algorithm: Item, data: &[u8], password: &mut Password) -> Result<Vec<
     } else if kind == der::oid("1.2.840.113549.1.12.1.5") || kind == der::oid("1.2.840.113549.1.12.1.6") {
         let length = if kind == der::oid("1.2.840.113549.1.12.1.5") { 16 } else { 5 };
         let cipher = rc2::Rc2::new_with_eff_key_len(&derive(1, length)?, length * 8);
-        unpad(Ok::<_, ()>(cbc::Decryptor::<rc2::Rc2>::inner_iv_init(cipher, iv.as_slice().into())), data)
+        unpad(cbc::Decryptor::<rc2::Rc2>::inner_iv_slice_init(cipher, &iv), data)
     } else {
         Err("The .p12 uses an unsupported encryption".into())
     }
@@ -238,7 +241,7 @@ fn decrypt_modern(mut parameters: Reader, data: &[u8], password: &mut Password) 
     }
 }
 
-fn unpad<C: BlockDecryptMut, E>(cipher: Result<C, E>, data: &[u8]) -> Result<Vec<u8>, String> {
+fn unpad<C: BlockModeDecrypt, E>(cipher: Result<C, E>, data: &[u8]) -> Result<Vec<u8>, String> {
     let cipher = cipher.map_err(|_| DAMAGED)?;
-    cipher.decrypt_padded_vec_mut::<Pkcs7>(data).map_err(|_| WRONG_PASSWORD.into())
+    cipher.decrypt_padded_vec::<Pkcs7>(data).map_err(|_| WRONG_PASSWORD.into())
 }

@@ -24,7 +24,8 @@ pub fn random_hex(bytes: usize) -> String {
 
 pub fn random_bytes(count: usize) -> Vec<u8> {
     let mut bytes = vec![0; count];
-    getrandom::fill(&mut bytes).expect("the operating system provides random numbers");
+    let random = ring::rand::SystemRandom::new();
+    ring::rand::SecureRandom::fill(&random, &mut bytes).expect("the operating system provides random numbers");
     bytes
 }
 

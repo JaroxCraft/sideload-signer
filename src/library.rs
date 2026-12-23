@@ -102,7 +102,7 @@ impl Build {
     /// When the app stops opening.
     pub fn expires(&self) -> Option<jiff::Timestamp> {
         let moment: jiff::civil::DateTime = self.profile_expires.parse().ok()?;
-        moment.to_zoned(jiff::tz::TimeZone::UTC).ok().map(|moment| moment.timestamp())
+        moment.to_zoned_datetime(jiff::tz::TimeZone::UTC).ok().map(|moment| moment.timestamp())
     }
 
     pub fn days_left(&self) -> Option<i64> {

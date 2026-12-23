@@ -6,13 +6,11 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use rayon::prelude::*;
 use serde::Serialize;
 use serde_json::{Value, json};
-use sha1::Sha1;
-use sha2::{Digest, Sha256};
 
 use crate::archive::Archive;
+use crate::hashing::hash_pages;
 use crate::ipa::inspect::{find_app, read_info};
 use crate::ipa::macho::{self, Program};
 use crate::ipa::plists;
@@ -152,34 +150,17 @@ fn check_push_and_groups(check: &mut BundleCheck, program: &Program, main_group:
     }
 }
 
-/// Recompute the page hashes and compare them with both code directories.
+/// Recompute the page hashes and compare them with the ones in the signature.
 fn hashes_match(data: &[u8]) -> bool {
     let check = |slice: &[u8]| -> Option<bool> {
         let (_, commands) = macho::commands(slice)?;
         let command = commands.iter().find(|command| command.kind == macho::LC_CODE_SIGNATURE)?;
         let start = macho::u32_le(slice, command.at + 8)? as usize;
         let parts = macho::signature_parts(slice.get(start..)?)?;
-        let number = |part: &[u8], at: usize| Some(macho::u32_le(part, at)?.swap_bytes() as usize);
-        let mut directories = 0;
-        for (_, part) in parts.iter().filter(|(kind, _)| matches!(kind, 0 | 0x1000)) {
-            let (hashes_at, count, limit) = (number(part, 16)?, number(part, 28)?, number(part, 32)?);
-            let (size, kind) = (*part.get(36)? as usize, *part.get(37)?);
-            let hashes = part.get(hashes_at..hashes_at.checked_add(count.checked_mul(size)?)?)?;
-            let code = slice.get(..limit)?;
-            if limit != start || code.len().div_ceil(4096) != count {
-                return Some(false);
-            }
-            let good = code.par_chunks(4096).zip(hashes.par_chunks(size.max(1))).all(|(page, hash)| match kind {
-                1 => Sha1::digest(page).as_slice() == hash,
-                2 => Sha256::digest(page).as_slice() == hash,
-                _ => false,
-            });
-            if !good {
-                return Some(false);
-            }
-            directories += 1;
-        }
-        Some(directories > 0)
+        let (_, directory) = parts.iter().find(|(kind, _)| *kind == 0)?;
+        let number = |at: usize| Some(macho::u32_le(directory, at)?.swap_bytes() as usize);
+        let (hashes_at, limit) = (number(16)?, number(32)?);
+        Some(limit == start && directory.get(hashes_at..)? == hash_pages(slice.get(..limit)?))
     };
     let slices = macho::slices(data);
     !slices.is_empty() && slices.into_iter().all(|range| check(&data[range]) == Some(true))

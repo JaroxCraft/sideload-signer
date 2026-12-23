@@ -182,7 +182,7 @@ fn an_open_page_hears_of_changes_at_once() {
     let job = owner.upload(&ipa(&demo_app(&[], &[])));
     owner.wait_for(&job, &["review"]);
     let live =
-        |revision: u64, log: u64| owner.get(&format!("/api/jobs/{job}/live?revision={revision}&log={log}")).json();
+        |revision: u64, log: u64| owner.get(&format!("/partials/jobs/{job}?revision={revision}&log={log}")).json();
     let known = live(0, 0);
     assert_eq!(known["state"], "review");
     assert!(known["parts"]["job-main"].as_str().unwrap().contains("Sign Demo"));

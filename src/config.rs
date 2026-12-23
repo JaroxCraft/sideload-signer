@@ -81,6 +81,8 @@ pub struct Settings {
     pub app_password: String,
     /// The scrambled login password, when it was set in the page.
     pub password_hash: String,
+    /// SHA-256 of the API token; empty without one.
+    pub api_token: String,
     /// Signed builds kept per app; -1 keeps all.
     pub keep_builds: i64,
     pub max_upload_mb: u64,
@@ -213,6 +215,7 @@ impl Settings {
             asc_key_file: path("ASC_KEY_FILE"),
             app_password: read_secret(&values, "APP_PASSWORD")?.unwrap_or_default(),
             password_hash: text("password_hash"),
+            api_token: text("api_token"),
             keep_builds,
             max_upload_mb: read_number(&values, "MAX_UPLOAD_MB", 4096, 1)? as u64,
             zip_level: read_number(&values, "ZIP_LEVEL", 6, 0)?.min(HIGHEST_ZIP_LEVEL as i64) as u32,

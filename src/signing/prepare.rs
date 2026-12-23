@@ -5,10 +5,8 @@
 //! * **User options** from [`SigningOptions`].
 
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
 
 use plist::Dictionary;
-use regex::{Captures, Regex};
 
 use super::options::{BundleIdMode, SigningOptions};
 use crate::ipa::inspect::read_info;
@@ -17,9 +15,6 @@ use crate::ipa::plists;
 use crate::ipa::tree::Tree;
 use crate::limits;
 
-/// The name line in a .strings text file; group 1 is everything up to the value.
-static DISPLAY_NAME: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"("?CFBundleDisplayName"?\s*=\s*)"(?:[^"\\]|\\.)*""#).unwrap());
 /// Leftovers from the App Store and packaging tools that must not be signed along.
 const LEFTOVERS: [&str; 4] = ["SC_Info", "iTunesMetadata.plist", "iTunesArtwork", "META-INF"];
 
@@ -256,9 +251,35 @@ fn with_display_name(data: &[u8], name: &str) -> Option<Vec<u8>> {
         None => String::from_utf8_lossy(data).into_owned(),
     };
     let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
-    let changed = DISPLAY_NAME.replace_all(&text, |found: &Captures| format!("{}\"{escaped}\"", &found[1]));
+    let changed = replace_value(&text, "CFBundleDisplayName", &escaped);
     (changed != text).then(|| match wide {
         Some((_, write)) => changed.encode_utf16().flat_map(write).collect(),
-        None => changed.into_owned().into_bytes(),
+        None => changed.into_bytes(),
     })
+}
+
+/// Replace the value of every `key = "value"`, with or without quotes around the key.
+fn replace_value(text: &str, key: &str, new: &str) -> String {
+    let (mut output, mut rest) = (String::with_capacity(text.len() + new.len()), text);
+    while let Some(at) = rest.find(key) {
+        let after = &rest[at + key.len()..];
+        let equals = after.strip_prefix('"').unwrap_or(after).trim_start().strip_prefix('=');
+        let value = equals.and_then(|value| value.trim_start().strip_prefix('"'));
+        let mut escaped = false;
+        let end = value.and_then(|value| {
+            value.find(|character| {
+                let ends = character == '"' && !escaped;
+                escaped = character == '\\' && !escaped;
+                ends
+            })
+        });
+        let (kept, next) = match (value, end) {
+            (Some(value), Some(end)) => (rest.len() - value.len(), &value[end..]),
+            _ => (at + key.len(), after),
+        };
+        output.push_str(&rest[..kept]);
+        output.push_str(if end.is_some() { new } else { "" });
+        rest = next;
+    }
+    output + rest
 }

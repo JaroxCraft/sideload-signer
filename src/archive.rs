@@ -385,7 +385,7 @@ pub struct ArchiveWriter<W: Write> {
 
 impl<W: Write> ArchiveWriter<W> {
     pub fn new(output: W) -> Self {
-        let now = jiff::Zoned::now();
+        let now = jiff::ZonedDateTime::now();
         let year = (now.year() - 1980).clamp(0, 127) as u16;
         ArchiveWriter {
             output,

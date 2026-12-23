@@ -184,13 +184,11 @@ fn unpack_tar(name: &str, data: &[u8]) -> Result<Package, String> {
     let plain: Box<dyn Read> = if name.ends_with(".gz") {
         Box::new(flate2::read::MultiGzDecoder::new(data))
     } else if name.ends_with(".xz") {
-        Box::new(lzma_rust2::XzReader::new(data, true))
+        Box::new(lzma_rust2::XzReader::new_mem_limit(data, true, DECODER_MEMORY_KB))
     } else if name.ends_with(".lzma") {
         Box::new(
             lzma_rust2::LzmaReader::new_mem_limit(data, DECODER_MEMORY_KB, None).map_err(|error| unreadable(&error))?,
         )
-    } else if name.ends_with(".bz2") {
-        Box::new(bzip2::read::MultiBzDecoder::new(data))
     } else if name.ends_with(".zst") {
         Box::new(ruzstd::decoding::StreamingDecoder::new(data).map_err(|error| unreadable(&error))?)
     } else {

@@ -2,50 +2,39 @@
 name = "sideload-signer"
 version = "3.0.0"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.100"
 description = "Self-hosted iOS app re-signing with working push notifications and over-the-air install."
 repository = "https://github.com/JaroxCraft/sideload-signer"
 publish = false
 
 [dependencies]
+aes = "0.9"
 axum = { version = "0.8", features = ["multipart"] }
-base64 = "0.22"
-bzip2 = "0.6"
+base64 = "0.23"
+cbc = { version = "0.2", features = ["alloc"] }
 crc32fast = "1"
+des = "0.9"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
-fs4 = "0.13"
-getrandom = "0.3"
+fs4 = "1"
 hex = "0.4"
-http-body-util = "0.1"
-jiff = "0.2"
+jiff = "1"
 libz-rs-sys = { version = "0.6", default-features = false, features = ["std", "rust-allocator"] }
 log = { version = "0.4", features = ["kv", "std"] }
-lzma-rust2 = "0.15"
-maud = { version = "0.27", features = ["axum"] }
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "xz", "optimization"] }
+maud = { version = "0.28", features = ["axum"] }
 memmap2 = "0.9"
-mime_guess = "2"
-aes = "0.8"
-cbc = { version = "0.1", features = ["alloc"] }
-des = "0.8"
-rc2 = "0.8"
 plist = "1"
-qrcode = { version = "0.14", default-features = false }
+qrcode = { version = "0.15", default-features = false }
 rayon = "1"
-regex = "1"
+rc2 = "0.9"
 ring = "0.17"
-rust-embed = "8"
-ruzstd = "0.8"
+ruzstd = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-serde_urlencoded = "0.7"
-sha1 = "0.10"
-sha2 = "0.10"
 tar = { version = "0.4", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "signal", "sync", "time", "io-util"] }
-tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.6", features = ["fs", "compression-br", "compression-gzip"] }
-ureq = "3"
-x509-parser = "0.17"
+tower-http = { version = "0.7", features = ["fs", "compression-gzip"] }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [dev-dependencies]
 p12-keystore = "0.4"
