@@ -11,3 +11,6 @@ node_modules/
 # Built from frontend/ (bun run build). Docker and CI build them; they are not committed.
 /static/*
 !/static/favicon.svg
+# Built website
+/website/dist/
+/website/.astro/

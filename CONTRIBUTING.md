@@ -17,13 +17,8 @@ make dev
 again or `make open` to launch your default browser. To start the stack and open the
 browser in one step, run `make dev open`. On Linux, opening the browser requires `xdg-open`.
 
-For your first login, retrieve the one-time setup code from the running container.
-
-```sh
-make setup-code
-```
-
-Open the printed URL and enter the setup code to create your login. Set `DEV_PORT`
+Open the printed URL and choose a password. If `./data-dev/` already holds credentials or apps but no
+password, the page asks for a code, which `make setup-code` prints. Set `DEV_PORT`
 in `.env` to change the host port. Keep development on localhost. Use `make logs` to
 follow output and `make stop` to shut down the stack.
 
@@ -84,6 +79,18 @@ and the [Lucide](https://lucide.dev) icons listed in `frontend/build.mjs`.
 They are not committed: the Docker image builds them, and release builds of the program contain them.
 Debug builds read them from disk. `bun run dev` rebuilds them on every change.
 
+## Website and documentation
+
+The landing page and the documentation live in `website/`, an Astro project with its own dependencies.
+The pages are Markdown files in `website/src/content/docs/docs/`.
+
+```sh
+cd website
+bun install
+bun run dev    # preview with live reload
+bun run build  # build the site and check internal links
+```
+
 ## Checks
 
 Feature branch pushes without an open pull request do not start CI. Opening, reopening or
@@ -112,7 +119,8 @@ testing. Pull requests from forks are checked but not published, as GitHub gives
 * Keep the defaults safe: a change must never make an IPA fail that signed before. Prefer repairing
   or removing a broken extension (with a warning) over failing the job.
 * New options go into `SigningOptions` (with validation and a label in `summary()`), the form in
-  `src/web/pages/review.rs`, `options()` in `frontend/review.ts` and `docs/advanced-options.md`.
+  `src/web/pages/review.rs`, `options()` in `frontend/review.ts` and
+  `website/src/content/docs/docs/signing-options.md`.
 * The API documentation comes from the code: `#[utoipa::path]` and the comment on a handler, `ToSchema` and
   the comments on the fields of its answer. Register handlers with `routes!`; a test compares the result
   with real answers. [Scalar](https://scalar.com) shows it at `/api`.
@@ -123,4 +131,4 @@ testing. Pull requests from forks are checked but not published, as GitHub gives
 
 ## Architecture
 
-See [docs/architecture.md](docs/architecture.md) for the module layout and the job pipeline.
+See [Architecture](website/src/content/docs/docs/architecture.md) for the module layout and the job pipeline.

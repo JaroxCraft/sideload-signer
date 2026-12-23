@@ -1,0 +1,44 @@
+/* The colours, type and radii of the app (frontend/style/base.css), shared by the docs and the landing page. */
+:root {
+  --bg: #f6f6f7;
+  --surface: #ffffff;
+  --sunken: #f4f4f5;
+  --active: #e8e8eb;
+  --text: #161618;
+  --text-2: #45454b;
+  --muted: #5c5c62;
+  --line: #e3e3e6;
+  --edge: #87878d;
+  --accent: #a83a00;
+  --accent-soft: #fff0e9;
+  --primary-bg: #ff6a2b;
+  --primary-hover: #f25a18;
+  --primary-text: #140700;
+  --ok: #1b7547;
+  --bad: #c0201b;
+  --warn: #8a5a00;
+
+  --sans: "Onest Variable", system-ui, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0e0e0f;
+  --surface: #18181a;
+  --sunken: #111113;
+  --active: #252528;
+  --text: #f4f4f5;
+  --text-2: #c4c4c9;
+  --muted: #a9a9af;
+  --line: #29292c;
+  --edge: #77777d;
+  --accent: #ff9a66;
+  --accent-soft: #2a1a13;
+  --primary-hover: #ff7f47;
+  --ok: #56c991;
+  --bad: #ff8078;
+  --warn: #ffc46b;
+  color-scheme: dark;
+}

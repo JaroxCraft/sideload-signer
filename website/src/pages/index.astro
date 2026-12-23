@@ -1,0 +1,194 @@
+---
+import "../styles/font.css";
+import "../styles/tokens.css";
+import "../styles/landing.css";
+import seal from "../assets/seal.svg?raw";
+
+const repo = "https://github.com/JaroxCraft/sideload-signer";
+const title = "Sideload Signer: sign iOS apps on your own server";
+const description =
+  "Self-hosted iOS app signing. Upload an IPA, scan the QR code and install the app on your iPhone, with working push notifications.";
+
+---
+
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={Astro.site} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={Astro.site} />
+    <script is:inline>
+      // The theme chosen in the docs, otherwise the one of the system.
+      document.documentElement.dataset.theme =
+        localStorage.getItem("starlight-theme") ||
+        (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    </script>
+  </head>
+  <body>
+    <header class="wrap bar">
+      <a class="wordmark" href="/"
+        ><Fragment set:html={seal} />Sideload Signer</a
+      >
+      <nav aria-label="Main">
+        <a href="/docs/">Docs</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="wrap hero">
+        <div class="hero-text">
+          <h1>Sign iOS apps on your own server</h1>
+          <p class="lead">
+            Upload an IPA, scan the QR code, tap Install.<br />No Mac, no cable,
+            no weekly refresh.
+          </p>
+          <div class="actions">
+            <a class="button" href="/docs/install/">Set up your server</a>
+            <a class="text-link" href="#requirements">What you need</a>
+          </div>
+        </div>
+
+        <figure class="hero-visual">
+          <div
+            class="phone"
+            role="img"
+            aria-label="iPhone lock screen with a notification from an app called Field Notes"
+          >
+            <div class="screen">
+              <span class="day">Wednesday, 14 October</span>
+              <span class="time">9:41</span>
+              <div class="notification">
+                <svg class="app-icon" viewBox="0 0 72 72">
+                  <rect width="72" height="72" rx="16" fill="#2f6f5e"></rect>
+                  <rect x="19" y="14" width="36" height="44" rx="4" fill="#fdfaf0"
+                  ></rect>
+                  <rect x="19" y="14" width="8" height="44" rx="4" fill="#173a31"
+                  ></rect>
+                  <path
+                    d="M33 26h15M33 34h15M33 42h9"
+                    stroke="#173a31"
+                    stroke-width="3"
+                    stroke-linecap="round"></path>
+                </svg>
+                <div>
+                  <b>Field Notes</b>
+                  <span>Anna added three photos to “Lake trail”</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <figcaption>A signed app on an iPhone, with its notifications</figcaption>
+        </figure>
+      </section>
+
+      <section class="wrap beside">
+        <h2>Change what you want, or nothing</h2>
+        <div class="text">
+          <p>
+            Sideload Signer reads the app and shows you every setting before it
+            signs anything. The standard ones work for almost every app.
+          </p>
+          <ul>
+            <li>Rename the app or give it another icon</li>
+            <li>Remove widgets and extensions you don't need</li>
+            <li>Add tweaks as <code>.dylib</code> or <code>.deb</code> files</li>
+            <li>Install a second copy next to the original</li>
+          </ul>
+          <a class="text-link" href="/docs/signing-options/"
+            >See all signing options</a
+          >
+        </div>
+      </section>
+
+      <section class="band">
+        <div class="wrap beside">
+          <h2>Notifications still arrive</h2>
+          <div class="text">
+            <p>
+              Many signing tools change an app's bundle ID, and its push
+              notifications stop. Sideload Signer keeps the ID, signs for
+              production push and checks every part before you install it.
+            </p>
+            <a class="text-link" href="/docs/signing/">How signing works</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap split" id="requirements">
+        <div class="text">
+          <h2>What you need</h2>
+          <ul>
+            <li>A paid Apple Developer account</li>
+            <li>An iPhone or iPad registered in that account</li>
+            <li>An x86-64 server with Docker Compose</li>
+            <li>An HTTPS address your iPhone can open</li>
+          </ul>
+          <p>
+            Start one container and open it in your browser. The setup there leads
+            you through everything, and creates the certificate for you.
+          </p>
+          <a class="button" href="/docs/install/">Read the setup guide</a>
+        </div>
+        <pre class="panel code"><code>mkdir sideload-signer && cd sideload-signer
+curl -LO {repo.replace("github.com", "raw.githubusercontent.com")}/main/compose.yaml
+docker compose up -d --wait</code></pre>
+      </section>
+
+      <section class="wrap beside questions">
+        <h2>Good to know</h2>
+        <dl>
+          <div>
+            <dt>How long does an app last?</dt>
+            <dd>
+              Usually a year. After that, sign it again without another upload.
+            </dd>
+          </div>
+          <div>
+            <dt>Does a free Apple account work?</dt>
+            <dd>
+              No. Apple only offers the certificate and the API with a paid
+              membership.
+            </dd>
+          </div>
+          <div>
+            <dt>Who can install my apps?</dt>
+            <dd>
+              Only devices registered in your developer account can run them.
+            </dd>
+          </div>
+          <div>
+            <dt>Where are my credentials?</dt>
+            <dd>
+              On your server, in one folder. Keep the service private or behind
+              a VPN. <a href="/docs/security/">Read about security</a>
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </main>
+
+    <footer class="wrap foot">
+      <a class="wordmark" href="/"
+        ><Fragment set:html={seal} />Sideload Signer</a
+      >
+      <nav aria-label="Footer">
+        <a href="/docs/">Docs</a>
+        <a href="/docs/troubleshooting/">Troubleshooting</a>
+        <a href={`${repo}/blob/main/CHANGELOG.md`}>Changelog</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+      <p>
+        Only sign apps you are allowed to modify and install. Not affiliated
+        with Apple.
+      </p>
+    </footer>
+  </body>
+</html>

@@ -4,6 +4,7 @@
   "packages": {
     ".": {
       "release-type": "rust",
+      "exclude-paths": ["website"],
       "include-component-in-tag": false
     }
   }
