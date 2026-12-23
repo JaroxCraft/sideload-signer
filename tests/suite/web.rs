@@ -405,6 +405,115 @@ fn the_setup_leads_from_a_key_to_a_signed_app() {
 }
 
 #[test]
+fn only_one_first_password_wins() {
+    for _ in 0..5 {
+        let folder = tempfile::tempdir().unwrap();
+        let server = Server::start(Services::build(settings(folder.path(), &[])).unwrap(), false);
+        let code = std::fs::read_to_string(folder.path().join("private/setup-code")).unwrap().trim().to_owned();
+        let choose = |password: &str| {
+            let answer = server.visitor().login(&[("password", &code), ("new_password", password)]);
+            answer.header("location") == "/"
+        };
+        let (first, second) = std::thread::scope(|scope| {
+            let other = scope.spawn(|| choose("second password"));
+            (choose("first password"), other.join().unwrap())
+        });
+        assert!(first != second, "{first} {second}");
+        let works = |password: &str| server.visitor().login(&[("password", password)]).header("location") == "/";
+        assert_eq!((works("first password"), works("second password")), (first, second));
+    }
+}
+
+/// A server whose settings hold a team key, but no certificate yet.
+fn with_team_key(folder: &std::path::Path, more: &[(&str, &str)]) -> (Server, Apple) {
+    let apple = Apple::start(1);
+    let values = settings(folder, &[&[("APP_PASSWORD", LOGIN)], more].concat());
+    let server = Server::start(Services::with_api_root(values, &apple.root).unwrap(), false);
+    let ids = [("ASC_KEY_ID", "KEY"), ("ASC_ISSUER_ID", "ISSUER")];
+    let answer = save(&server.owner(), &ids, &[("ASC_KEY_FILE", "key.p8", &credentials(TEAM).p8)]);
+    assert_eq!(answer.status, 200, "{}", answer.text());
+    (server, apple)
+}
+
+fn change(services: &std::sync::Arc<Services>, fields: &[(&str, &str)], files: Vec<(&str, Vec<u8>)>) {
+    let fields = fields.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect();
+    services.configure(fields, files.into_iter().map(|(name, data)| (name.to_owned(), data)).collect()).unwrap();
+}
+
+#[test]
+fn a_new_certificate_never_replaces_newer_settings_and_is_not_lost() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, apple) = with_team_key(folder.path(), &[]);
+    let owner = server.owner();
+    let services = server.services.clone();
+    let uploaded = credentials("OTHER").p12;
+    let upload = move || change(&services, &[("CERT_P12_PASSWORD", EXPORT_PASSWORD)], vec![("CERT_P12", uploaded)]);
+    apple.account.lock().unwrap().meanwhile = Some(("POST /v1/certificates".into(), Box::new(upload)));
+    let answer = owner.post("/api/setup/certificate");
+    assert_eq!((answer.status, answer.text().contains("changed somewhere else")), (400, true));
+    assert_eq!(server.services.active().identity.as_ref().unwrap().team_id, "OTHER");
+
+    // Once there is room for it, the one Apple already made is used.
+    assert_eq!(save(&owner, &[("remove_CERT_P12", "on")], &[]).status, 200);
+    let answer = owner.post("/api/setup/certificate");
+    assert_eq!(answer.status, 200, "{}", answer.text());
+    assert_eq!(server.services.active().identity.as_ref().unwrap().team_id, TEAM);
+    let made =
+        apple.account.lock().unwrap().requests.iter().filter(|request| *request == "POST /v1/certificates").count();
+    assert_eq!(made, 1);
+}
+
+#[test]
+fn devices_of_another_account_do_not_finish_the_setup() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, apple) = with_team_key(folder.path(), &[("PUBLIC_URL", "https://sign.example")]);
+    assert_eq!(server.owner().post("/api/setup/certificate").status, 200);
+    server.services.devices().unwrap();
+    assert!(server.services.is_set_up());
+    // Other settings keep what is known, another account does not.
+    change(&server.services, &[("KEEP_BUILDS", "3")], vec![]);
+    assert!(server.services.is_set_up());
+    let services = server.services.clone();
+    let switch = move || change(&services, &[("ASC_ISSUER_ID", "ANOTHER")], vec![]);
+    apple.account.lock().unwrap().meanwhile = Some(("GET /v1/devices".into(), Box::new(switch)));
+    server.services.devices().unwrap();
+    assert!(!server.services.is_set_up());
+}
+
+#[test]
+fn a_broken_certificate_can_be_removed() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, apple) = with_team_key(folder.path(), &[]);
+    assert_eq!(server.owner().post("/api/setup/certificate").status, 200);
+    let file = server.services.active().settings.cert_p12.clone().unwrap();
+    drop(server);
+    std::fs::remove_file(file).unwrap();
+    let values = settings(folder.path(), &[("APP_PASSWORD", LOGIN)]);
+    let server = Server::start(Services::with_api_root(values, &apple.root).unwrap(), false);
+    let owner = server.owner();
+    for page in ["/", "/settings"] {
+        let page = owner.get(page).text();
+        assert!(page.contains("certificate cannot be used") && !page.contains("Create a certificate"));
+    }
+    assert!(owner.get("/settings").text().contains("Remove certificate"));
+    assert_eq!(save(&owner, &[("remove_CERT_P12", "on")], &[]).status, 200);
+    assert!(owner.get("/").text().contains("Create a certificate"));
+    assert_eq!(owner.post("/api/setup/certificate").status, 200);
+}
+
+#[test]
+fn the_setup_respects_a_certificate_password_from_the_environment() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, _apple) = with_team_key(folder.path(), &[("CERT_P12_PASSWORD", EXPORT_PASSWORD)]);
+    let owner = server.owner();
+    let page = owner.get("/").text();
+    assert!(page.contains("<code>CERT_P12_PASSWORD</code>") && !page.contains("Create a certificate"));
+    assert!(!owner.get("/settings").text().contains("Create a certificate"));
+    assert_eq!(save(&owner, &[], &[("CERT_P12", "cert.p12", &credentials(TEAM).p12)]).status, 200);
+    assert!(server.services.ready());
+}
+
+#[test]
 fn the_environment_locks_settings() {
     let folder = tempfile::tempdir().unwrap();
     let server = instance(folder.path(), &[("ASC_KEY_ID", "locked")]);

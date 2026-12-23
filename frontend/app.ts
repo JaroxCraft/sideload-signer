@@ -12,7 +12,7 @@ import { morphInside } from "./morph";
 import { visit } from "./navigate";
 import { attach, backToStandard, submitOptions, updateOverview } from "./review";
 import { discard, removeCredential, saveSettings, updateSaveBar, useStandard } from "./settings";
-import { checkAddress, nameAddressButton, readKeyId, showChosen, submitStep } from "./setup";
+import { checkAddress, nameAddressButton, readKeyId, showChosen, submitStep, warnIfInsecure } from "./setup";
 import { bindUpload } from "./upload";
 
 const BUSY_REFRESH = 2000;
@@ -158,6 +158,7 @@ function pageReady() {
   bindUpload();
   updateSaveBar();
   checkAddress();
+  warnIfInsecure();
   void followJob(ready);
 }
 document.addEventListener("page-ready", pageReady);

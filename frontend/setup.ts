@@ -65,3 +65,8 @@ export function nameAddressButton(field: HTMLInputElement) {
   const isHere = URL.canParse(field.value) && new URL(field.value).origin === location.origin;
   field.form!.querySelector("button.primary")!.textContent = isHere ? "Use this address" : "Open this address";
 }
+
+/** Warn where others on the network can read along. Browsers trust HTTPS and this computer. */
+export function warnIfInsecure() {
+  for (const note of document.querySelectorAll<HTMLElement>("[data-insecure]")) note.hidden = isSecureContext;
+}

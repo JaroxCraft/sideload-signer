@@ -11,6 +11,7 @@
 
 use std::io;
 use std::num::NonZeroU32;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{DefaultBodyLimit, Query, Request, State};
@@ -26,7 +27,7 @@ use serde::Deserialize;
 
 use super::error::Error;
 use super::pages::public;
-use super::{Shared, blocking};
+use super::{Shared, Site, blocking};
 use crate::config::{MINIMUM_PASSWORD_LENGTH, Settings, Values, write_private};
 use crate::same_secret;
 
@@ -46,8 +47,8 @@ fn scramble(secret: &[u8], salt: &[u8]) -> [u8; 32] {
 
 /// `<random salt>:<scrambled password>`, both in hexadecimal. Takes a moment on purpose.
 pub fn hash_password(password: &str) -> String {
-    let salt = crate::random_bytes(16);
-    format!("{}:{}", hex::encode(&salt), hex::encode(scramble(password.as_bytes(), &salt)))
+    let salt = crate::random_bytes::<16>();
+    format!("{}:{}", hex::encode(salt), hex::encode(scramble(password.as_bytes(), &salt)))
 }
 
 pub struct Auth {
@@ -72,10 +73,10 @@ impl Auth {
         let setup = password.is_empty() && hash.is_empty();
         let setup_file = settings.private_dir().join("setup-code");
         let key = if setup {
-            password = URL_SAFE_NO_PAD.encode(crate::random_bytes(18));
+            password = URL_SAFE_NO_PAD.encode(crate::random_bytes::<18>());
             write_private(&setup_file, format!("{password}\n").as_bytes())?;
             log::info!("No password is set yet. Open this service in a browser to set it up.");
-            crate::random_bytes(32)
+            crate::random_bytes::<32>().to_vec()
         } else {
             let _ = std::fs::remove_file(&setup_file);
             // The salt keeps sessions valid across restarts, but not between instances sharing a password.
@@ -83,7 +84,7 @@ impl Auth {
             let salt = match std::fs::read(&salt_file) {
                 Ok(salt) => salt,
                 Err(_) => {
-                    let salt = crate::random_bytes(32);
+                    let salt = crate::random_bytes::<32>().to_vec();
                     write_private(&salt_file, &salt)?;
                     salt
                 }
@@ -148,7 +149,7 @@ const TOKEN_PREFIX: &str = "sls_";
 
 /// A new API token and what is stored of it. Tokens are long and random, so one round of hashing is enough.
 pub fn new_token() -> (String, String) {
-    let token = TOKEN_PREFIX.to_owned() + &URL_SAFE_NO_PAD.encode(crate::random_bytes(32));
+    let token = TOKEN_PREFIX.to_owned() + &URL_SAFE_NO_PAD.encode(crate::random_bytes::<32>());
     let hash = token_hash(&token);
     (token, hash)
 }
@@ -252,13 +253,10 @@ async fn login(
         }
         let password = form.new_password;
         let hash = blocking(move || hash_password(&password)).await;
-        // Someone else may have been faster.
-        if !std::sync::Arc::ptr_eq(&auth, &site.auth()) {
-            return Redirect::to("/login").into_response();
-        }
-        let changes = Values::from([("password_hash".to_owned(), hash)]);
-        if let Err(error) = save_settings(&site, changes, Default::default()).await {
-            return error.into_response();
+        match save_first_password(&site, auth, hash).await {
+            Ok(true) => {}
+            Ok(false) => return Redirect::to("/login").into_response(), // someone else was faster
+            Err(error) => return error.into_response(),
         }
         target = "/".into(); // shows what is left to set up
     }
@@ -277,10 +275,29 @@ pub async fn save_settings(
 ) -> Result<(), Error> {
     let site = site.clone();
     blocking(move || {
-        site.services.configure(changes, uploads).map_err(Error::bad_request)?;
-        let auth = Auth::new(&site.services.active().settings)?;
-        *site.auth.write().unwrap() = std::sync::Arc::new(auth);
-        Ok(())
+        let _turn = site.saving.lock().unwrap();
+        save(&site, changes, uploads)
     })
     .await
+}
+
+/// Returns false if a password was set since `auth` was read, which then stays.
+async fn save_first_password(site: &Shared, auth: Arc<Auth>, hash: String) -> Result<bool, Error> {
+    let site = site.clone();
+    blocking(move || {
+        let _turn = site.saving.lock().unwrap();
+        if !Arc::ptr_eq(&auth, &site.auth()) {
+            return Ok(false);
+        }
+        save(&site, Values::from([("password_hash".to_owned(), hash)]), Default::default())?;
+        Ok(true)
+    })
+    .await
+}
+
+fn save(site: &Site, changes: Values, uploads: std::collections::BTreeMap<String, Vec<u8>>) -> Result<(), Error> {
+    site.services.configure(changes, uploads).map_err(Error::bad_request)?;
+    let auth = Auth::new(&site.services.active().settings)?;
+    *site.auth.write().unwrap() = Arc::new(auth);
+    Ok(())
 }

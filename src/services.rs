@@ -28,6 +28,17 @@ pub struct Active {
     pub identity: Option<Arc<SigningIdentity>>,
     /// None until the certificate and Apple's key are set up.
     pub provisioner: Option<Arc<Provisioner>>,
+    /// Apple has named at least one device of this account. Asking takes too long for the start page.
+    /// Another account gets a flag of its own, so a late answer about the old one changes nothing.
+    has_devices: Arc<AtomicBool>,
+}
+
+/// A certificate Apple made that is not saved yet, with its key.
+struct Issued {
+    /// The account it belongs to.
+    issuer: String,
+    p12: Vec<u8>,
+    password: String,
 }
 
 /// The certificate, the Apple account and this service. Without credentials only `configured` is there.
@@ -110,10 +121,9 @@ pub struct Services {
     refreshing: AtomicBool,
     /// Held for writing while settings change, and for reading while a job is handed over.
     gate: RwLock<()>,
-    /// Held while a certificate is made, so a second click does not make another one.
-    certificate: Mutex<()>,
-    /// Apple has named at least one device since the key was set. Asking takes too long for the start page.
-    has_devices: AtomicBool,
+    /// Held while a certificate is made, so a second click does not make another one. Keeps one that could
+    /// not be saved for the next try, as an account only has room for a few.
+    certificate: Mutex<Option<Issued>>,
 }
 
 impl Services {
@@ -134,7 +144,8 @@ impl Services {
             log::warn!("Signing disabled until credentials are corrected in Settings: {error}");
             (None, None)
         });
-        let active = Arc::new(RwLock::new(Arc::new(Active { settings, identity, provisioner })));
+        let active =
+            Arc::new(RwLock::new(Arc::new(Active { settings, identity, provisioner, has_devices: Arc::default() })));
         let runner = Arc::new(Runner::new(active.clone(), store.clone(), library.clone(), work));
         Ok(Arc::new(Services {
             active,
@@ -146,7 +157,6 @@ impl Services {
             refreshing: AtomicBool::new(false),
             gate: RwLock::new(()),
             certificate: Mutex::default(),
-            has_devices: AtomicBool::new(false),
         }))
     }
 
@@ -166,10 +176,13 @@ impl Services {
 
     /// Check new settings and switch to them only when they work.
     pub fn configure(&self, changes: Values, uploads: BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+        self.change(&self.active(), changes, uploads)
+    }
+
+    /// Like [`Self::configure`], but only if the settings are still the ones from `before`.
+    fn change(&self, before: &Arc<Active>, changes: Values, uploads: BTreeMap<String, Vec<u8>>) -> Result<(), String> {
         let is_access = |name: &String| matches!(name.as_str(), "password_hash" | "api_token");
         let only_access = uploads.is_empty() && changes.keys().all(is_access);
-        let new_account = uploads.contains_key("ASC_KEY_FILE");
-        let before = self.active();
         let pending = before.settings.change(changes, uploads)?;
         // Reading a certificate can take a moment, so nothing is locked yet.
         let (identity, provisioner) = if only_access {
@@ -179,7 +192,7 @@ impl Services {
         };
 
         let _gate = self.gate.write().unwrap();
-        if !Arc::ptr_eq(&before, &self.active()) {
+        if !Arc::ptr_eq(before, &self.active()) {
             return Err("The settings were changed somewhere else. Reload the page and try again.".into());
         }
         if !only_access && self.has_unfinished_jobs() {
@@ -187,24 +200,25 @@ impl Services {
         }
         let settings = pending.commit()?;
         self.library.set_keep_per_app(settings.keep_builds);
-        *self.active.write().unwrap() = Arc::new(Active { settings, identity, provisioner });
+        let same_account = account(&settings) == account(&before.settings);
+        let has_devices = if same_account { before.has_devices.clone() } else { Arc::default() };
+        *self.active.write().unwrap() = Arc::new(Active { settings, identity, provisioner, has_devices });
         *self.status.lock().unwrap() = Status::default();
-        if new_account {
-            self.has_devices.store(false, Ordering::Release);
-        }
         Ok(())
     }
 
     /// Nothing is left to set up: credentials, a device and an address iPhones accept.
     pub fn is_set_up(&self) -> bool {
-        let has_address = self.active().settings.public_url.starts_with("https://");
-        self.ready() && has_address && self.has_devices.load(Ordering::Acquire)
+        let active = self.active();
+        let has_address = active.settings.public_url.starts_with("https://");
+        active.provisioner.is_some() && has_address && active.has_devices.load(Ordering::Acquire)
     }
 
     /// The devices Apple knows, possibly none. Takes a moment.
     pub fn devices(&self) -> Result<Vec<Value>, String> {
-        let devices = self.apple()?.devices().map_err(|error| error.detail)?;
-        self.has_devices.store(!devices.is_empty(), Ordering::Release);
+        let active = self.active();
+        let devices = self.apple(&active)?.devices().map_err(|error| error.detail)?;
+        active.has_devices.store(!devices.is_empty(), Ordering::Release);
         Ok(devices)
     }
 
@@ -213,13 +227,14 @@ impl Services {
     }
 
     /// Apple's server with the stored team key. Works before there is a certificate.
-    pub fn apple(&self) -> Result<AppStoreConnect, String> {
-        connect(&self.active().settings, &self.api_root)?.ok_or_else(|| "Add the team key first.".into())
+    fn apple(&self, active: &Active) -> Result<AppStoreConnect, String> {
+        connect(&active.settings, &self.api_root)?.ok_or_else(|| "Add the team key first.".into())
     }
 
     /// Store a team key once Apple has accepted it.
     pub fn connect_apple(&self, changes: Values, uploads: BTreeMap<String, Vec<u8>>) -> Result<(), String> {
-        let trial = self.active().settings.change(changes.clone(), uploads.clone())?;
+        let before = self.active();
+        let trial = before.settings.change(changes.clone(), uploads.clone())?;
         let apple = connect(&trial.settings, &self.api_root)?;
         let apple = apple.ok_or("Choose the team key and enter both IDs.")?;
         apple.certificates().map_err(|error| match error.status {
@@ -230,13 +245,14 @@ impl Services {
             _ => error.detail,
         })?;
         drop(trial); // deletes its copy of the key
-        self.configure(changes, uploads)
+        self.change(&before, changes, uploads)
     }
 
     /// Have Apple make a certificate for a new key, and use it.
     pub fn create_certificate(&self) -> Result<(), String> {
-        let _turn = self.certificate.lock().unwrap();
-        let settings = &self.active().settings;
+        let mut issued = self.certificate.lock().unwrap();
+        let before = self.active();
+        let settings = &before.settings;
         if settings.cert_p12.is_some() {
             return Err("There already is a certificate. Remove it in Settings first.".into());
         }
@@ -247,7 +263,20 @@ impl Services {
         if self.has_unfinished_jobs() {
             return Err(UNFINISHED_JOBS.into());
         }
-        let apple = self.apple()?;
+        let made = match issued.take().filter(|issued| issued.issuer == settings.asc_issuer_id) {
+            Some(made) => made,
+            None => self.request_certificate(&before)?,
+        };
+        let changes = Values::from([("CERT_P12_PASSWORD".into(), made.password.clone())]);
+        let saved = self.change(&before, changes, BTreeMap::from([("CERT_P12".into(), made.p12.clone())]));
+        if saved.is_err() {
+            *issued = Some(made);
+        }
+        saved
+    }
+
+    fn request_certificate(&self, active: &Active) -> Result<Issued, String> {
+        let apple = self.apple(active)?;
         let (key, request) = new_certificate_request()?;
         let certificate = apple.create_certificate(&request).map_err(|error: ApiError| match error.status {
             409 => format!(
@@ -256,15 +285,15 @@ impl Services {
             ),
             _ => error.detail,
         })?;
-        let password = crate::random_hex(16);
-        let file = pkcs12::write(&key, &certificate, &password)?;
-        let changes = Values::from([("CERT_P12_PASSWORD".into(), password)]);
-        self.configure(changes, BTreeMap::from([("CERT_P12".into(), file)]))
+        let password = crate::random_hex::<16>();
+        let p12 = pkcs12::write(&key, &certificate, &password)?;
+        Ok(Issued { issuer: active.settings.asc_issuer_id.clone(), p12, password })
     }
 
     pub fn add_device(&self, name: &str, udid: &str) -> Result<(), String> {
-        self.apple()?.add_device(name, udid).map_err(|error| error.detail)?;
-        self.has_devices.store(true, Ordering::Release);
+        let active = self.active();
+        self.apple(&active)?.add_device(name, udid).map_err(|error| error.detail)?;
+        active.has_devices.store(true, Ordering::Release);
         *self.status.lock().unwrap() = Status::default();
         Ok(())
     }
@@ -347,6 +376,11 @@ impl Services {
 
 fn read(path: &Option<std::path::PathBuf>) -> Option<Vec<u8>> {
     std::fs::read(path.as_ref()?).ok()
+}
+
+/// What decides which Apple account is asked. Every uploaded key gets a path of its own.
+fn account(settings: &Settings) -> (&Option<std::path::PathBuf>, &str, &str) {
+    (&settings.asc_key_file, &settings.asc_key_id, &settings.asc_issuer_id)
 }
 
 /// Apple's server, or None while the key or one of its IDs is missing.

@@ -249,6 +249,11 @@ impl Settings {
         self.overrides.contains_key(name) || self.overrides.contains_key(&format!("{name}_FILE"))
     }
 
+    /// Neither a certificate nor an environment variable is in the way of a new certificate.
+    pub fn can_create_certificate(&self) -> bool {
+        self.cert_p12.is_none() && !self.is_locked("CERT_P12") && !self.is_locked("CERT_P12_PASSWORD")
+    }
+
     /// The settings with `changes` applied. New files are written, but nothing is in effect until
     /// [`PendingSettings::commit`]; dropping the result deletes the new files again.
     /// An empty upload means "remove this file".
@@ -271,7 +276,7 @@ impl Settings {
                 continue;
             }
             let ending = if name == "CERT_P12" { "p12" } else { "p8" };
-            let path = folder.join(format!("{}.{ending}", crate::random_hex(8)));
+            let path = folder.join(format!("{}.{ending}", crate::random_hex::<8>()));
             pending.new_files.push(path.clone());
             write_private(&path, &content).map_err(|error| format!("Cannot save settings: {error}"))?;
             saved.insert(name, path.to_string_lossy().into_owned());

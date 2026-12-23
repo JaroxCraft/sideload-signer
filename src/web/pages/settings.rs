@@ -126,6 +126,7 @@ pub fn signing(site: &Site) -> Html {
     let settings = &active.settings;
     let control = Control { site };
     let has_key = settings.asc_key_file.as_ref().is_some_and(|path| path.is_file());
+    let has_certificate = settings.cert_p12.is_some();
     let has_password = !settings.cert_password.is_empty();
     let removable = |name: &str| !control.locked(name);
     html! {
@@ -140,7 +141,10 @@ pub fn signing(site: &Site) -> Html {
                         p class=(urgency(Some(left))) { "Valid until " (date(identity.expires)) ", " (days(left)) }
                     }
                 }
-                @if active.identity.is_none() && has_key && !control.locked("CERT_P12") {
+                @if active.identity.is_none() && has_certificate {
+                    div class="current" { b { "The stored certificate cannot be used" } p { "Add another one, or remove it below to create a new one." } }
+                }
+                @if has_key && settings.can_create_certificate() {
                     div class="current" { b { "No certificate" } p { "This service can make one in your Apple account, or you add your own." } }
                     div class="actions" { button type="button" class="button" data-post="/api/setup/certificate" data-go="/settings" { "Create a certificate" } }
                 }
@@ -162,10 +166,10 @@ pub fn signing(site: &Site) -> Html {
                 }))
             }))
         }))
-        @if (active.identity.is_some() && removable("CERT_P12")) || (has_key && removable("ASC_KEY_FILE")) {
+        @if (has_certificate && removable("CERT_P12")) || (has_key && removable("ASC_KEY_FILE")) {
             (setting(html! { "Remove credentials" }, html! { p { "Deletes them from this server. Nothing can be signed until you add new ones. Installed apps and install links keep working." } }, html! {
                 div class="actions" {
-                    @if active.identity.is_some() && removable("CERT_P12") { button type="button" class="button danger" data-remove="CERT_P12" data-confirm="Remove the certificate?" { "Remove certificate" } }
+                    @if has_certificate && removable("CERT_P12") { button type="button" class="button danger" data-remove="CERT_P12" data-confirm="Remove the certificate?" { "Remove certificate" } }
                     @if has_key && removable("ASC_KEY_FILE") { button type="button" class="button danger" data-remove="ASC_KEY_FILE" data-confirm="Remove the team key?" { "Remove key" } }
                 }
             }))

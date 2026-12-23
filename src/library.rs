@@ -89,7 +89,7 @@ impl Default for Build {
             version: String::new(),
             build: String::new(),
             created: crate::jobs::now(),
-            token: URL_SAFE_NO_PAD.encode(crate::random_bytes(24)),
+            token: URL_SAFE_NO_PAD.encode(crate::random_bytes::<24>()),
             size: 0,
             job_id: String::new(),
             source: String::new(),

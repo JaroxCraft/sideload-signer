@@ -302,7 +302,7 @@ async fn attach_file(
     }
     let folder = site.services.runner.attachments_dir(&job.id);
     tokio::fs::create_dir_all(&folder).await?;
-    let temporary = folder.join(format!(".{}", crate::random_hex(8)));
+    let temporary = folder.join(format!(".{}", crate::random_hex::<8>()));
     let received = async {
         let mut output = tokio::fs::File::create(&temporary).await?;
         while let Some(chunk) = file.chunk().await.map_err(unreadable)? {
@@ -370,7 +370,7 @@ async fn sign_again(
     }
     let job = blocking(move || -> Result<String> {
         let filename = if build.source.is_empty() { "source.ipa".into() } else { build.source.clone() };
-        let mut job = Job::new(new_id(3), filename, query.review != 0);
+        let mut job = Job::new(new_id::<3>(), filename, query.review != 0);
         let id = job.id.clone();
         job.source_build = build.build_id.clone();
         let runner = &site.services.runner;

@@ -39,8 +39,8 @@ pub fn now() -> f64 {
 }
 
 /// Date, time and a few random characters: sortable and hard to guess.
-pub fn new_id(random: usize) -> String {
-    format!("{}-{}", jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S"), crate::random_hex(random))
+pub fn new_id<const RANDOM: usize>() -> String {
+    format!("{}-{}", jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S"), crate::random_hex::<RANDOM>())
 }
 
 /// `review` waits for its settings.

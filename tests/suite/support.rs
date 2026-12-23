@@ -284,6 +284,8 @@ pub struct Account {
     pub requests: Vec<String>,
     /// Answers given instead of the usual ones: how a request starts, status and body.
     pub refuse: Vec<(String, u16, Value)>,
+    /// Runs once while a request that starts like this waits for its answer.
+    pub meanwhile: Option<(String, Box<dyn FnOnce() + Send>)>,
     /// Until when new profiles are valid.
     pub expires: String,
     created: usize,
@@ -356,6 +358,9 @@ impl Apple {
 impl Account {
     fn answer(&mut self, request: &str, body: &Value) -> (u16, Value) {
         self.requests.push(request.to_owned());
+        if let Some((_, action)) = self.meanwhile.take_if(|(start, _)| request.starts_with(&**start)) {
+            action();
+        }
         if let Some(index) = self.refuse.iter().position(|(start, ..)| request.starts_with(start)) {
             let (_, status, body) = self.refuse.remove(index);
             return (status, body);

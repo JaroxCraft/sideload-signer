@@ -12,6 +12,7 @@ use maud::{Html, html};
 use serde_json::Value;
 
 use super::format::date_text;
+use super::settings::DOCS;
 use crate::library::Build;
 
 pub fn app_icon(url: Option<&str>, name: &str, size: &str) -> Html {
@@ -166,4 +167,14 @@ pub fn verification_table(verify: &serde_json::Map<String, Value>) -> Html {
 
 pub fn part_name(part: &Value) -> &str {
     Some(text(part, "relpath")).filter(|relpath| !relpath.is_empty()).unwrap_or("App")
+}
+
+/// Shown by `frontend/setup.ts` when others on the network could read what is entered.
+pub fn insecure_note() -> Html {
+    html! {
+        p class="notice" data-insecure hidden {
+            "This page is not encrypted. Others on this network could read your password and keys. If you don't trust everyone on it, "
+            a href={ (DOCS) "/install/#on-a-network-you-dont-trust" } target="_blank" rel="noopener" { "open the page securely first" } "."
+        }
+    }
 }

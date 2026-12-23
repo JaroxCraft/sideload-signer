@@ -282,7 +282,7 @@ function accepts(field: HTMLInputElement, dropped: File) {
 /** Put files into a field as if they were chosen there. */
 function fill(field: HTMLInputElement, files: File[]) {
   const list = new DataTransfer();
-  for (const dropped of field.multiple ? files : files.slice(0, 1)) list.items.add(dropped);
+  for (const dropped of files) list.items.add(dropped);
   field.files = list.files;
   // It may be folded away, like the one for replacing a certificate.
   const folded = field.closest("details");
@@ -299,12 +299,18 @@ function receive(target: Element, files: File[]) {
   const known = fields().sort((a, b) => Number(b === target) - Number(a === target));
   let rest = files;
   for (const field of known) {
-    const fitting = rest.filter((dropped) => accepts(field, dropped));
+    const matching = rest.filter((dropped) => accepts(field, dropped));
+    const fitting = field.multiple ? matching : matching.slice(0, 1);
     if (!fitting.length) continue;
     fill(field, fitting);
     rest = rest.filter((dropped) => !fitting.includes(dropped));
   }
-  if (rest.length) fail(known.length ? `Nothing on this page takes ${rest[0].name}.` : "Choose an .ipa file.");
+  if (!rest.length) return;
+  const [left] = rest;
+  if (!known.length) fail("Choose an .ipa file.");
+  else if (known.some((field) => accepts(field, left)))
+    fail(`There is no room for ${left.name}. Drop one file of its kind.`);
+  else fail(`Nothing on this page takes ${left.name}.`);
 }
 
 let inside = 0;

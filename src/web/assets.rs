@@ -81,6 +81,6 @@ async fn serve(State(site): State<Shared>, Path(name): Path<String>, uri: Uri) -
 
 /// What the development script compares to know when to reload.
 async fn revision() -> impl IntoResponse {
-    static STARTED: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| crate::random_hex(8));
+    static STARTED: std::sync::LazyLock<String> = std::sync::LazyLock::new(crate::random_hex::<8>);
     axum::Json(json!({"css": fingerprint(".css"), "code": format!("{}-{}", *STARTED, fingerprint(".js"))}))
 }

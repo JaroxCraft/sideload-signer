@@ -6,7 +6,7 @@ use maud::{Html, html};
 
 use super::format::{bytes, date, urgency};
 use super::layout::{alone, brand_mark};
-use super::parts::build_icon;
+use super::parts::{build_icon, insecure_note};
 use super::settings::DOCS;
 use crate::library::Build;
 use crate::web::Site;
@@ -24,6 +24,8 @@ pub fn login(site: &Site, setup: bool, code: Option<&str>, next: &str, failed: u
     } else {
         "docker compose exec -u app sideload-signer"
     };
+    let code_file = site.services.active().settings.private_dir().join("setup-code");
+    let code_file = code_file.display();
     let problem = match (failed, setup) {
         (0, _) => None,
         (2, _) => Some("Choose a different password with at least 8 characters."),
@@ -42,11 +44,12 @@ pub fn login(site: &Site, setup: bool, code: Option<&str>, next: &str, failed: u
                 p { "It protects this service. Then we set up signing together, step by step." }
             } @else if setup {
                 p { "To prove this is your server, read the one-time code on it:" }
-                (command("setup-command", &format!("{compose} cat /data/private/setup-code")))
+                (command("setup-command", &format!("{compose} cat {code_file}")))
                 p { "Or in the console of the container:" }
-                (command("console-command", "start cat /data/private/setup-code"))
+                (command("console-command", &format!("start cat {code_file}")))
                 p { a href={ (DOCS) "/install/#if-it-asks-for-a-setup-code" } target="_blank" rel="noopener" { "Why is there a code?" } }
             }
+            @if setup { (insecure_note()) }
             form method="post" action="/login" {
                 input type="hidden" name="next" value=(next);
                 @if let Some(code) = code { input type="hidden" name="password" value=(code); }

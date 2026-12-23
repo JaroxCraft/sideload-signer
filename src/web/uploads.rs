@@ -264,7 +264,7 @@ async fn open_session(site: &Shared, filename: &str, request: Request) -> Result
     if std::fs::read_dir(&site.uploads.root)?.count() >= MOST_SESSIONS {
         return Err(Error::conflict("Too many unfinished uploads. Cancel some or wait a day."));
     }
-    let id = new_id(3);
+    let id = new_id::<3>();
     let folder = site.uploads.root.join(&id);
     std::fs::create_dir(&folder)?;
     let details = Details { filename, length, started: now() };

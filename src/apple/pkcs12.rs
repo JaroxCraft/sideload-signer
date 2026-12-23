@@ -53,7 +53,7 @@ pub fn write(key: &[u8], certificate: &[u8], password: &str) -> Result<Vec<u8>, 
     ]);
     let safes = der::sequence(&[&data(&bags)]);
 
-    let salt = crate::random_bytes(16);
+    let salt = crate::random_bytes::<16>();
     let mut password = Password { text: password, absent: false, rounds_left: limits::KEY_DERIVATION_ROUNDS_TOTAL };
     let mac_key = password.derive(&digest::SHA256, &salt, ROUNDS.into(), 3, 32)?;
     let mac = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, &mac_key), &safes);

@@ -667,7 +667,7 @@ impl Attempt<'_> {
         let build = {
             let job = job.lock();
             Build {
-                build_id: new_id(2),
+                build_id: new_id::<2>(),
                 bundle_id: app.bundle_id.clone(),
                 name: app.name.clone(),
                 version: app.version.clone(),
