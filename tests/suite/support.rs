@@ -192,7 +192,7 @@ pub fn open(ipa: &[u8]) -> Result<(Tree, AppInfo), String> {
     std::fs::write(file.path(), ipa).unwrap();
     let readable = |error: std::io::Error| error.to_string();
     let mut tree = Tree::new(Archive::open(file.path()).map_err(readable)?).map_err(readable)?;
-    let app = inspect::inspect(&mut tree)?;
+    let app = inspect::inspect(&mut tree, &mut Vec::new())?;
     Ok((tree, app))
 }
 

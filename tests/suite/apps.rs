@@ -224,14 +224,14 @@ fn the_largest_icon_becomes_a_normal_picture() {
     files.insert(format!("{APP}/AppIcon60x60@2x.png"), iphone_picture(pixels));
     files.insert(format!("{APP}/AppIcon60x60.png"), b"\x89PNG\r\n\x1a\nbroken".to_vec());
     let (tree, app) = open(&ipa(&files)).unwrap();
-    let picture = icon::find(&tree, &app.folder, &info(&tree, "")).unwrap();
+    let picture = icon::find(&tree, &app.folder, &info(&tree, "")).unwrap().unwrap();
     let at = picture.windows(4).position(|kind| kind == b"IDAT").unwrap();
     let mut rows = Vec::new();
     flate2::read::ZlibDecoder::new(&picture[at + 4..]).read_to_end(&mut rows).unwrap();
     let found: Vec<&[u8]> = rows.chunks(9).flat_map(|row| row[1..].chunks(4)).collect();
     assert_eq!(found, pixels);
     let (tree, app) = open(&ipa(&demo_app(&[], &[]))).unwrap();
-    assert!(icon::find(&tree, &app.folder, &info(&tree, "")).is_none());
+    assert!(icon::find(&tree, &app.folder, &info(&tree, "")).unwrap().is_none());
 }
 
 const SUBSTRATE: &str = "/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate";
@@ -271,6 +271,7 @@ fn a_tweak_package_is_unpacked_and_pointed_to_the_apps_substrate() {
     assert_eq!(macho::inspect(&result.dylibs[0].1).dylibs, [SUBSTRATE_RPATH, "/usr/lib/libz.dylib"]);
     assert_eq!(result.dylibs[0].1.len(), library.len());
     assert!(tree.has_file(&format!("{APP}/Tweak.bundle/res.txt")));
+    assert!(result.notes.iter().any(|note| note.contains("Cydia Substrate")));
     assert!(result.warnings.is_empty());
 
     let (mut tree, _) = open(&ipa(&demo_app(&[], &[]))).unwrap();

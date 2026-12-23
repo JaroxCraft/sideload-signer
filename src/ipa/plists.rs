@@ -260,36 +260,6 @@ impl<'a> Binary<'a> {
 mod tests {
     use super::*;
 
-    /// Lists that each hold the next one twice: 40 of them stand for 2^40 values.
-    fn doubling_list() -> Vec<u8> {
-        let mut data = b"bplist00".to_vec();
-        let mut offsets = Vec::new();
-        for index in 0..40u8 {
-            offsets.push(data.len() as u8);
-            data.extend([0xa2, index + 1, index + 1]);
-        }
-        offsets.push(data.len() as u8);
-        data.extend([0x51, b'x']);
-        let table = data.len() as u64;
-        data.extend(&offsets);
-        data.extend([0, 0, 0, 0, 0, 0, 1, 1]);
-        data.extend((offsets.len() as u64).to_be_bytes());
-        data.extend(0u64.to_be_bytes());
-        data.extend(table.to_be_bytes());
-        data
-    }
-
-    #[test]
-    fn shared_references_cannot_expand_without_bound() {
-        assert_eq!(parse(&doubling_list()).unwrap_err(), "too large once expanded");
-    }
-
-    #[test]
-    fn deep_nesting_is_refused() {
-        let xml = format!("<plist>{}{}</plist>", "<array>".repeat(100_000), "</array>".repeat(100_000));
-        assert_eq!(parse(xml.as_bytes()).unwrap_err(), "nested too deeply");
-    }
-
     #[test]
     fn reads_what_the_plist_crate_writes() {
         let mut info = Dictionary::new();

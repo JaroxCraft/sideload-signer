@@ -129,14 +129,17 @@ pub fn review(site: &Site, job: &Job) -> Html {
                     }
                 })))
                 (section("Extensions", if extensions.is_empty() { "This app has none." } else { "Extra parts of the app. Turn off what you don't need." }, html! {
-                    @if !extensions.is_empty() { (item("item-extensions", "Extensions", html! { div class="pairs" {
-                        @for bundle in extensions {
-                            @let path = text(bundle, "relpath");
-                            @let file = stem(path);
-                            @let purpose = extension_purpose(text(bundle, "extension_point"), file);
-                            (switch(None, Some(("extension", path)), !saved.remove_all_extensions && !removed.contains(path), true, purpose.unwrap_or(file), if purpose.is_some() { file } else { "" }))
-                        }
-                    } })) }
+                    @if !extensions.is_empty() {
+                        (flag("remove_all_extensions", "Remove all extensions", saved.remove_all_extensions, false, "Leave out every extension at once"))
+                        (item("item-extensions", "Extensions", html! { div class="pairs" {
+                            @for bundle in extensions {
+                                @let path = text(bundle, "relpath");
+                                @let file = stem(path);
+                                @let purpose = extension_purpose(text(bundle, "extension_point"), file);
+                                (switch(None, Some(("extension", path)), !removed.contains(path), true, purpose.unwrap_or(file), if purpose.is_some() { file } else { "" }))
+                            }
+                        } }))
+                    }
                 }))
                 (section("Tweaks", "Add your own .dylib or .deb files, or remove ones that are already inside.", html! {
                     (item("item-tweaks", "Tweaks", html! {

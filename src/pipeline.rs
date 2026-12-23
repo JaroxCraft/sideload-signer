@@ -154,7 +154,7 @@ impl Runner {
     fn show_app_while_waiting(&self, job: &mut Job) {
         let mut peek = || -> Option<()> {
             let mut tree = Tree::new(Archive::open(&self.upload_path(&job.id)).ok()?).ok()?;
-            let app = inspect::find_app(&mut tree).ok()?;
+            let app = inspect::find_app(&mut tree, &mut Vec::new()).ok()?;
             let info = inspect::read_info(&tree, &app).ok()?;
             for (name, keys) in [
                 ("name", &["CFBundleDisplayName", "CFBundleName"][..]),
@@ -164,7 +164,7 @@ impl Runner {
             ] {
                 job.app.insert(name.into(), plists::text(&info, keys).into());
             }
-            let icon = icon::find(&tree, &app, &info)?;
+            let icon = icon::find(&tree, &app, &info).ok()??;
             job.has_icon = std::fs::write(self.store.icon_path(&job.id), icon).is_ok();
             Some(())
         };
@@ -294,7 +294,9 @@ impl Runner {
         job.finish_stage("extract", summary, StageState::Done);
 
         job.start_stage("inspect");
-        let app = inspect::inspect(&mut tree)?;
+        let mut warnings = Vec::new();
+        let app = inspect::inspect(&mut tree, &mut warnings)?;
+        warnings.into_iter().for_each(|warning| job.warn(warning));
         if app.main().encrypted {
             return Err(
                 "The app is still FairPlay-encrypted (downloaded from the App Store). Use a decrypted IPA.".into()
@@ -302,8 +304,10 @@ impl Runner {
         }
         if !job.lock().has_icon {
             let info = inspect::read_info(&tree, &app.folder).unwrap_or_default();
-            if let Some(icon) = icon::find(&tree, &app.folder, &info) {
-                job.lock().has_icon = std::fs::write(self.store.icon_path(&job.id), icon).is_ok();
+            match icon::find(&tree, &app.folder, &info) {
+                Ok(Some(icon)) => job.lock().has_icon = std::fs::write(self.store.icon_path(&job.id), icon).is_ok(),
+                Ok(None) => {}
+                Err(warning) => job.warn(warning),
             }
         }
         job.lock().app = as_map(serde_json::to_value(&app).expect("app details are plain data"));
@@ -447,6 +451,7 @@ impl Attempt<'_> {
                 files.map(|name| Ok(TweakFile { name: name.clone(), data: self.attachment(name)? })).collect();
             let tweaks = prepare_tweaks(files?, tree, &self.app.folder)?;
             tweaks.copied.iter().for_each(|item| job.info(format!("Added {item}")));
+            tweaks.notes.iter().for_each(|note| job.info(note.clone()));
             tweaks.warnings.into_iter().for_each(|warning| job.warn(warning));
             libraries = tweaks.dylibs;
             let names: Vec<&str> = libraries.iter().map(|(name, _)| name.as_str()).collect();
@@ -477,14 +482,21 @@ impl Attempt<'_> {
         let (next, done) = (AtomicUsize::new(0), AtomicUsize::new(0));
         let results: Vec<Mutex<Option<_>>> = bundles.iter().map(|_| Mutex::new(None)).collect();
         let say = |message: String| job.info(message);
+        let warn = |message: String| job.warn(message);
         std::thread::scope(|scope| {
             for _ in 0..PARALLEL_PROVISIONING.min(bundles.len()) {
                 scope.spawn(|| {
                     while self.context.check().is_ok() {
                         let index = next.fetch_add(1, Ordering::Relaxed);
                         let Some(bundle) = bundles.get(index) else { return };
-                        let result =
-                            self.provisioner.provision(bundle, &self.app.bundle_id, &self.app.name, &devices, &say);
+                        let result = self.provisioner.provision(
+                            bundle,
+                            &self.app.bundle_id,
+                            &self.app.name,
+                            &devices,
+                            &say,
+                            &warn,
+                        );
                         let fatal = result.as_ref().is_err_and(|error| error.fatal);
                         *results[index].lock().unwrap() = Some(result);
                         let finished = done.fetch_add(1, Ordering::Relaxed) + 1;

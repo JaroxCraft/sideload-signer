@@ -47,8 +47,11 @@ pub struct SigningOptions {
     pub icon: String,
     /// `relpath` of the extensions to leave out.
     pub remove_extensions: Vec<String>,
+    /// Leave out every extension.
     pub remove_all_extensions: bool,
+    /// Leave out Apple Watch apps, which cannot install with an Ad Hoc profile.
     pub remove_watch_apps: bool,
+    /// Leave out App Clips, which cannot install with an Ad Hoc profile.
     pub remove_app_clips: bool,
     /// Names of attached .dylib and .deb files.
     pub inject: Vec<String>,

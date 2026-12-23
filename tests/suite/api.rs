@@ -164,4 +164,39 @@ fn the_documentation_describes_the_real_answers() {
             }
         }
     }
+    let response_schema = |path: &str, method: &str, status: &str| {
+        &spec["paths"][path][method]["responses"][status]["content"]["application/json"]["schema"]
+    };
+    let error = owner.get("/api/jobs/x");
+    assert_eq!(error.status, 404);
+    check(&spec, response_schema("/api/jobs/{id}", "get", "4XX"), &error.json(), "GET /api/jobs/x");
+
+    let build_id = done["build"]["build_id"].as_str().unwrap();
+    let attached = owner.post_form(&format!("/api/jobs/{waiting}/attachments"), &[], &[("file", "T.dylib", b"x")]);
+    assert_eq!(attached.status, 200, "{}", attached.text());
+    check(&spec, response_schema("/api/jobs/{id}/attachments", "post", "200"), &attached.json(), "attach");
+
+    let cancelled = owner.post(&format!("/api/jobs/{waiting}/cancel"));
+    assert_eq!(cancelled.status, 200, "{}", cancelled.text());
+    check(&spec, response_schema("/api/jobs/{id}/cancel", "post", "200"), &cancelled.json(), "cancel");
+
+    let resigned = owner.post(&format!("/api/builds/{build_id}/resign?review=1"));
+    assert_eq!(resigned.status, 200, "{}", resigned.text());
+    let resigned = resigned.json();
+    check(&spec, response_schema("/api/builds/{id}/resign", "post", "200"), &resigned, "resign");
+    let resigned_id = resigned["job"].as_str().unwrap();
+    owner.wait_for(resigned_id, &["review"]);
+
+    let submitted = owner.send("POST", &format!("/api/jobs/{resigned_id}/options"), &[OWN, JSON], b"{}");
+    assert_eq!(submitted.status, 200, "{}", submitted.text());
+    check(&spec, response_schema("/api/jobs/{id}/options", "post", "200"), &submitted.json(), "options");
+    owner.wait_for(resigned_id, &["done", "failed"]);
+
+    let deleted_job = owner.send("DELETE", &format!("/api/jobs/{broken}"), &[OWN], b"");
+    assert_eq!(deleted_job.status, 200, "{}", deleted_job.text());
+    check(&spec, response_schema("/api/jobs/{id}", "delete", "200"), &deleted_job.json(), "delete job");
+
+    let deleted_build = owner.send("DELETE", &format!("/api/builds/{build_id}"), &[OWN], b"");
+    assert_eq!(deleted_build.status, 200, "{}", deleted_build.text());
+    check(&spec, response_schema("/api/builds/{id}", "delete", "200"), &deleted_build.json(), "delete build");
 }

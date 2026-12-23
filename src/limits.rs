@@ -34,6 +34,8 @@ pub const TWEAK_FILE_BYTES: u64 = 256 * MB;
 /// Everything in one .deb together, once unpacked. It is held in memory.
 pub const TWEAK_UNPACKED_BYTES: u64 = 256 * MB;
 pub const TWEAK_ENTRIES: usize = 20_000;
+/// Memory limit for unpacking an xz- or lzma-compressed .deb package.
+pub const TWEAK_DECODER_MEMORY_KB: u32 = 128 * 1024;
 
 /// Password rounds a .p12 may ask for. Real files use 1 to a few 100,000.
 pub const KEY_DERIVATION_ROUNDS: u64 = 2_000_000;

@@ -13,6 +13,7 @@ its current value and marks what you changed; **Back to standard** resets all of
 | Bundle ID | Renames the app and all extensions (prefix replaced) | Lets you install a second copy, **but the vendor's push notifications stop working** |
 | Lowest iOS version | Sets `MinimumOSVersion` | Lowering it does not make the code run on older iOS |
 | Icon | Replaces the app icon with a PNG | |
+| Remove all extensions | Deletes every extension before signing | Fewer App IDs and profiles; widgets/sharing of extensions disappear |
 | Extensions | Extensions that are turned off are deleted before signing | Fewer App IDs and profiles; widgets/sharing of removed extensions disappear |
 | Remove Apple Watch app | Default **on** | Watch apps need profiles for a paired Apple Watch |
 | Remove App Clips | Default **on** | App Clips cannot be installed with Ad Hoc profiles |

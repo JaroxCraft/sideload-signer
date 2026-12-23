@@ -38,6 +38,7 @@ pub struct PreparedTweaks {
     /// Libraries to add: (file name, contents).
     pub dylibs: Vec<(String, Vec<u8>)>,
     pub copied: Vec<String>,
+    pub notes: Vec<String>,
     pub warnings: Vec<String>,
 }
 
@@ -59,8 +60,8 @@ pub fn prepare_tweaks(files: Vec<TweakFile>, tree: &mut Tree, app: &str) -> Resu
             return Err(format!("{name} is not a library for 64-bit iPhones"));
         }
         if has_substrate {
-            if rewrite_library_paths(&mut data, &SUBSTRATE_PATHS, SUBSTRATE_RPATH) > 0 {
-                log::info!("Pointed {name} to the app's own Cydia Substrate");
+            if rewrite_library_paths(&mut data, &SUBSTRATE_PATHS, SUBSTRATE_RPATH, &mut result.warnings) > 0 {
+                result.notes.push(format!("Pointed {name} to the app's own Cydia Substrate"));
             }
         } else if macho::inspect(&data).dylibs.iter().any(|library| SUBSTRATE_PATHS.contains(&library.as_str())) {
             result.warnings.push(format!(
@@ -119,7 +120,7 @@ fn add_package(
 
 /// Replace library paths a program loads. Each path sits in a fixed space inside its load command, so
 /// the new one is only written when it fits. Returns how many were replaced.
-pub fn rewrite_library_paths(data: &mut [u8], old: &[&str], new: &str) -> usize {
+pub fn rewrite_library_paths(data: &mut [u8], old: &[&str], new: &str, warnings: &mut Vec<String>) -> usize {
     let mut replaced = 0;
     for range in macho::slices(data) {
         let slice = &mut data[range];
@@ -130,7 +131,7 @@ pub fn rewrite_library_paths(data: &mut [u8], old: &[&str], new: &str) -> usize 
                 continue;
             }
             if new.len() + 1 > room.len() {
-                log::warn!("Cannot rewrite {current}: the new path is longer than the load command");
+                warnings.push(format!("Cannot rewrite {current}: the new path is longer than the load command"));
                 continue;
             }
             let room = &mut slice[room];
@@ -179,15 +180,15 @@ impl<R: Read> Read for Limited<R> {
 }
 
 fn unpack_tar(name: &str, data: &[u8]) -> Result<Package, String> {
-    const DECODER_MEMORY_KB: u32 = 128 * 1024;
     let unreadable = |error: &dyn std::fmt::Display| format!("unreadable package: {error}");
     let plain: Box<dyn Read> = if name.ends_with(".gz") {
         Box::new(flate2::read::MultiGzDecoder::new(data))
     } else if name.ends_with(".xz") {
-        Box::new(lzma_rust2::XzReader::new_mem_limit(data, true, DECODER_MEMORY_KB))
+        Box::new(lzma_rust2::XzReader::new_mem_limit(data, true, limits::TWEAK_DECODER_MEMORY_KB))
     } else if name.ends_with(".lzma") {
         Box::new(
-            lzma_rust2::LzmaReader::new_mem_limit(data, DECODER_MEMORY_KB, None).map_err(|error| unreadable(&error))?,
+            lzma_rust2::LzmaReader::new_mem_limit(data, limits::TWEAK_DECODER_MEMORY_KB, None)
+                .map_err(|error| unreadable(&error))?,
         )
     } else if name.ends_with(".zst") {
         Box::new(ruzstd::decoding::StreamingDecoder::new(data).map_err(|error| unreadable(&error))?)

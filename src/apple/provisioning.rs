@@ -185,9 +185,9 @@ impl Provisioner {
         Ok(devices.iter().map(|device| (id_of(device).to_owned(), name(device))).collect())
     }
 
-    /// Ensure App ID, capabilities and an active Ad Hoc profile. `say` reports progress for the job log.
+    /// Ensure App ID, capabilities and an active Ad Hoc profile. `say` and `warn` report progress for the job log.
     pub fn provision(
-        &self, bundle: &Bundle, main_id: &str, app_name: &str, devices: &BTreeSet<String>, say: Say,
+        &self, bundle: &Bundle, main_id: &str, app_name: &str, devices: &BTreeSet<String>, say: Say, warn: Say,
     ) -> Result<ProvisionedBundle, ProvisioningError> {
         let identifier = app_id_identifier(self.team_id(), main_id, &bundle.bundle_id);
         let certificate = self.certificate_id()?;
@@ -202,10 +202,10 @@ impl Provisioner {
         let enabled_capabilities =
             self.enable_missing_capabilities(bundle, &record_id, &identifier, created_app_id, say).map_err(refused)?;
         let (profile, created_profile) =
-            self.find_or_create_profile(&record_id, &identifier, certificate, devices, say).map_err(refused)?;
+            self.find_or_create_profile(&record_id, &identifier, certificate, devices, say, warn).map_err(refused)?;
         let content = self.profile_content(&profile).map_err(refused)?;
         let profile = ProfileInfo::parse(content).map_err(|error| failed(&error))?;
-        self.keep_copy(&identifier, &profile.data);
+        self.keep_copy(&identifier, &profile.data, warn);
         Ok(ProvisionedBundle {
             relpath: bundle.relpath.clone(),
             bundle_id: bundle.bundle_id.clone(),
@@ -268,7 +268,7 @@ impl Provisioner {
     /// ends soon is replaced, so signing an app again makes it last longer.
     /// Older profiles made by this tool for the same App ID are deleted afterwards.
     fn find_or_create_profile(
-        &self, record_id: &str, identifier: &str, certificate: &str, devices: &BTreeSet<String>, say: Say,
+        &self, record_id: &str, identifier: &str, certificate: &str, devices: &BTreeSet<String>, say: Say, warn: Say,
     ) -> Result<(Value, bool), ApiError> {
         let profiles = self.client.profiles(record_id)?;
         let mut usable: Option<&Value> = None;
@@ -285,7 +285,7 @@ impl Provisioner {
             Some(profile) if self.needs_renewal(profile) => match create() {
                 Ok(renewed) => (renewed, true),
                 Err(error) => {
-                    say(format!("The profile for {identifier} ends soon but could not be renewed: {error}"));
+                    warn(format!("The profile for {identifier} ends soon but could not be renewed: {error}"));
                     (profile.clone(), false)
                 }
             },
@@ -294,7 +294,7 @@ impl Provisioner {
                 (profile.clone(), false)
             }
         };
-        self.delete_stale(&profiles, id_of(&profile));
+        self.delete_stale(&profiles, id_of(&profile), say, warn);
         Ok((profile, created))
     }
 
@@ -341,21 +341,21 @@ impl Provisioner {
     }
 
     /// The last profile of every App ID stays on disk for inspection; signing does not need the file.
-    fn keep_copy(&self, identifier: &str, data: &[u8]) {
+    fn keep_copy(&self, identifier: &str, data: &[u8], warn: Say) {
         let path = self.cache_dir.join(format!("{identifier}.mobileprovision"));
         if let Err(error) = std::fs::write(&path, data) {
-            log::warn!("Could not store the profile for {identifier}: {error}");
+            warn(format!("Could not store the profile for {identifier}: {error}"));
         }
     }
 
     /// Remove older profiles this tool created for the same App ID (never touch others).
-    fn delete_stale(&self, profiles: &[Value], keep: &str) {
+    fn delete_stale(&self, profiles: &[Value], keep: &str, say: Say, warn: Say) {
         for profile in profiles {
             let name = attribute(profile, "name");
             if id_of(profile) != keep && name.starts_with(MANAGED_PROFILE_PREFIX) {
                 match self.client.delete_profile(id_of(profile)) {
-                    Ok(()) => log::info!("Deleted outdated profile {name}"),
-                    Err(error) => log::warn!("Could not delete outdated profile {name}: {error}"),
+                    Ok(()) => say(format!("Deleted outdated profile {name}")),
+                    Err(error) => warn(format!("Could not delete outdated profile {name}: {error}")),
                 }
             }
         }

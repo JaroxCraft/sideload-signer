@@ -78,7 +78,7 @@ impl Setup {
     fn run(&self) -> Result<ProvisionedBundle, ProvisioningError> {
         let app = open(&ipa(&demo_app(&[], &[]))).unwrap().1;
         let devices = BTreeSet::from(["PHONE".to_owned(), "TABLET".to_owned()]);
-        self.provisioner.provision(app.main(), &app.bundle_id, &app.name, &devices, &|_| {})
+        self.provisioner.provision(app.main(), &app.bundle_id, &app.name, &devices, &|_| {}, &|_| {})
     }
 
     fn requests(&self, start: &str) -> Vec<String> {

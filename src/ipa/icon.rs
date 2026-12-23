@@ -9,6 +9,7 @@ use std::io::Write;
 use flate2::{Compression, Decompress, FlushDecompress, Status, write::ZlibEncoder};
 use plist::{Dictionary, Value};
 
+use super::macho::u32_be;
 use super::plists;
 use super::tree::Tree;
 use crate::limits;
@@ -60,10 +61,6 @@ pub fn is_icon_file(file: &str, names: &[String]) -> bool {
     })
 }
 
-fn u32_be(data: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_be_bytes(data.get(at..at.checked_add(4)?)?.try_into().unwrap()))
-}
-
 /// Width and height of a PNG or CgBI picture, if it is one of a sensible size.
 fn dimensions(data: &[u8]) -> Option<(u32, u32)> {
     let mut at = data.starts_with(PNG_START).then_some(PNG_START.len())?;
@@ -79,25 +76,24 @@ fn dimensions(data: &[u8]) -> Option<(u32, u32)> {
 }
 
 /// The app's largest declared icon as a standard PNG.
-pub fn find(tree: &Tree, app_folder: &str, info: &Dictionary) -> Option<Vec<u8>> {
+pub fn find(tree: &Tree, app_folder: &str, info: &Dictionary) -> Result<Option<Vec<u8>>, String> {
     let mut names = icon_names(info);
     if names.is_empty() {
         names = vec!["AppIcon".into(), "Icon".into()];
     }
-    let (_, path) = tree
+    let Some((_, path)) = tree
         .directly_in(app_folder)
         .filter(|(name, _)| is_icon_file(name, &names))
         .filter_map(|(_, path)| {
             let (width, height) = dimensions(&tree.head(tree.node(path)?, HEAD_BYTES).ok()?)?;
             Some((width as u64 * height as u64, path))
         })
-        .max_by_key(|(pixels, _)| *pixels)?;
-    let data = tree.read(path, limits::ICON_FILE_BYTES).ok()?;
-    let icon = standard_png(&data);
-    if icon.is_none() {
-        log::warn!("Could not decode the icon {path}");
-    }
-    icon
+        .max_by_key(|(pixels, _)| *pixels)
+    else {
+        return Ok(None);
+    };
+    let Ok(data) = tree.read(path, limits::ICON_FILE_BYTES) else { return Ok(None) };
+    standard_png(&data).map(Some).ok_or_else(|| format!("Could not decode the icon {path}"))
 }
 
 /// `data` as a PNG every browser can show, or None when it is not a picture.

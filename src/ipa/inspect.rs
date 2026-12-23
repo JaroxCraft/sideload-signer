@@ -23,7 +23,7 @@ pub fn is_bundle_id(text: &str) -> bool {
 }
 
 /// The app's folder. Archives without a Payload folder are brought into the usual layout.
-pub fn find_app(tree: &mut Tree) -> Result<String, String> {
+pub fn find_app(tree: &mut Tree, warnings: &mut Vec<String>) -> Result<String, String> {
     let apps_in = |tree: &Tree, parent: &str| -> Vec<String> {
         let is_app = |path: &&String| {
             let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
@@ -41,7 +41,7 @@ pub fn find_app(tree: &mut Tree) -> Result<String, String> {
     }
     apps.retain(|app| tree.has_file(&format!("{app}/Info.plist")));
     if apps.len() > 1 {
-        log::warn!("The IPA contains {} apps, using {}", apps.len(), apps[0]);
+        warnings.push(format!("The IPA contains {} apps, using {}", apps.len(), apps[0]));
     }
     apps.into_iter()
         .next()
@@ -69,7 +69,7 @@ fn kind_of(relpath: &str) -> BundleKind {
 
 /// Every .appex and nested .app at any depth, except helpers inside Frameworks, which are not signed
 /// with a profile of their own.
-fn nested_bundles(tree: &Tree, app: &str) -> Vec<String> {
+pub fn nested_bundles(tree: &Tree, app: &str) -> Vec<String> {
     let prefix = format!("{app}/");
     let nested = tree.folders().filter_map(|path| path.strip_prefix(&prefix)).filter(|relpath| {
         let (parents, name) = relpath.rsplit_once('/').unwrap_or(("", relpath));
@@ -137,8 +137,8 @@ fn read_bundle(tree: &Tree, app: &str, relpath: &str, info: Result<Dictionary, S
     }
 }
 
-pub fn inspect(tree: &mut Tree) -> Result<AppInfo, String> {
-    let app = find_app(tree)?;
+pub fn inspect(tree: &mut Tree, warnings: &mut Vec<String>) -> Result<AppInfo, String> {
+    let app = find_app(tree, warnings)?;
     let tree = &*tree;
     let info = read_info(tree, &app);
     let main_info = info.clone().unwrap_or_default();

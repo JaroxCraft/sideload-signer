@@ -112,7 +112,7 @@ testing. Pull requests from forks are checked but not published, as GitHub gives
 * Keep the defaults safe: a change must never make an IPA fail that signed before. Prefer repairing
   or removing a broken extension (with a warning) over failing the job.
 * New options go into `SigningOptions` (with validation and a label in `summary()`), the form in
-  `src/web/pages/review.rs`, `options()` in `frontend/job.ts` and `docs/advanced-options.md`.
+  `src/web/pages/review.rs`, `options()` in `frontend/review.ts` and `docs/advanced-options.md`.
 * The API documentation comes from the code: `#[utoipa::path]` and the comment on a handler, `ToSchema` and
   the comments on the fields of its answer. Register handlers with `routes!`; a test compares the result
   with real answers. [Scalar](https://scalar.com) shows it at `/api`.

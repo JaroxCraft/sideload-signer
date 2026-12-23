@@ -39,7 +39,7 @@ pub fn u64_le(data: &[u8], at: usize) -> Option<u64> {
     Some(u64::from_le_bytes(data.get(at..at.checked_add(8)?)?.try_into().unwrap()))
 }
 
-fn u32_be(data: &[u8], at: usize) -> Option<u32> {
+pub fn u32_be(data: &[u8], at: usize) -> Option<u32> {
     u32_le(data, at).map(u32::swap_bytes)
 }
 

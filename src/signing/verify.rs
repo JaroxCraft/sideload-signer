@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 
 use crate::archive::Archive;
 use crate::hashing::hash_pages;
-use crate::ipa::inspect::{find_app, read_info};
+use crate::ipa::inspect::{find_app, nested_bundles, read_info};
 use crate::ipa::macho::{self, Program};
 use crate::ipa::plists;
 use crate::ipa::profile::{ProfileInfo, app_groups};
@@ -86,15 +86,13 @@ impl VerifyReport {
 pub fn verify(ipa: &Path, redirects_app_groups: bool) -> Result<VerifyReport, String> {
     let unreadable = |error: std::io::Error| format!("The signed IPA is unreadable: {error}");
     let mut tree = Tree::new(Archive::open(ipa).map_err(unreadable)?).map_err(unreadable)?;
-    let app = find_app(&mut tree)?;
+    let mut app_warnings = Vec::new();
+    let app = find_app(&mut tree, &mut app_warnings)?;
     let prefix = format!("{app}/");
-    let nested = tree.folders().filter_map(|folder| folder.strip_prefix(&prefix)).filter(|relpath| {
-        let (parents, name) = relpath.rsplit_once('/').unwrap_or(("", relpath));
-        (name.ends_with(".appex") || name.ends_with(".app")) && !parents.split('/').any(|part| part == "Frameworks")
-    });
+    let nested = nested_bundles(&tree, &app);
     let mut bundles = Vec::new();
     let mut main_group = String::new();
-    for relpath in std::iter::once("").chain(nested) {
+    for relpath in std::iter::once("").chain(nested.iter().map(String::as_str)) {
         let folder = if relpath.is_empty() { app.clone() } else { format!("{prefix}{relpath}") };
         let Ok(info) = read_info(&tree, &folder) else { continue };
         let mut check = BundleCheck {
@@ -102,6 +100,9 @@ pub fn verify(ipa: &Path, redirects_app_groups: bool) -> Result<VerifyReport, St
             bundle_id: plists::text(&info, &["CFBundleIdentifier"]),
             ..Default::default()
         };
+        if relpath.is_empty() {
+            check.warnings.extend(std::mem::take(&mut app_warnings));
+        }
         let path = format!("{folder}/{}", plists::text(&info, &["CFBundleExecutable"]));
         match tree.read(&path, limits::PROGRAM_BYTES + (64 << 20)) {
             Ok(data) if !macho::slices(&data).is_empty() => {
@@ -181,7 +182,7 @@ fn hashes_match(data: &[u8]) -> bool {
         let start = macho::u32_le(slice, command.at + 8)? as usize;
         let parts = macho::signature_parts(slice.get(start..)?)?;
         let (_, directory) = parts.iter().find(|(kind, _)| *kind == 0)?;
-        let number = |at: usize| Some(macho::u32_le(directory, at)?.swap_bytes() as usize);
+        let number = |at: usize| Some(macho::u32_be(directory, at)? as usize);
         let (hashes_at, limit) = (number(16)?, number(32)?);
         Some(limit == start && directory.get(hashes_at..)? == hash_pages(slice.get(..limit)?))
     };
