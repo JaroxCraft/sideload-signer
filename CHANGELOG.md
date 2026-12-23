@@ -4,6 +4,23 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org).
 
+## [4.0.0](https://github.com/JaroxCraft/sideload-signer/compare/v3.0.0...v4.0.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* The ZSIGN variable and the zsign field of /api/status are gone. X-Forwarded-For and X-Forwarded-Proto are only believed from addresses in TRUSTED_PROXIES. The data folder, settings and install links stay as they are.
+
+### Features
+
+* rewrite the service in Rust with a new interface ([#32](https://github.com/JaroxCraft/sideload-signer/issues/32)) ([6897345](https://github.com/JaroxCraft/sideload-signer/commit/6897345e9666d5041273b43cc0fc73f931f2f05c))
+
+
+### Bug Fixes
+
+* align the sign button and balance the Apps homepage layout ([#36](https://github.com/JaroxCraft/sideload-signer/issues/36)) ([97ac730](https://github.com/JaroxCraft/sideload-signer/commit/97ac7307f188362aaa012d08db49ed03d425163b))
+* default to a 4000 MB upload limit ([#35](https://github.com/JaroxCraft/sideload-signer/issues/35)) ([6cbefec](https://github.com/JaroxCraft/sideload-signer/commit/6cbefec61a75bc24c3d30252b69d635fbe220716))
+
 ## [3.0.0](https://github.com/JaroxCraft/sideload-signer/compare/v2.3.1...v3.0.0) (2026-12-20)
 
 

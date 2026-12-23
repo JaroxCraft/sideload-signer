@@ -1,6 +1,6 @@
 [package]
 name = "sideload-signer"
-version = "3.0.0"
+version = "4.0.0"
 edition = "2024"
 rust-version = "1.100"
 description = "Self-hosted iOS app re-signing with working push notifications and over-the-air install."
