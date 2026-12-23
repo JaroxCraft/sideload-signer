@@ -30,12 +30,11 @@ Everything the service stores is in the `data` folder. Stop the service so the f
 
 ```sh
 docker compose stop
-sudo rm -f sideload-signer-backup.tar.gz
-sudo sh -c 'umask 077; tar -czf sideload-signer-backup.tar.gz compose.yaml data'
+sudo sh -c 'umask 077; tar -czf new-backup.tar.gz compose.yaml data && mv new-backup.tar.gz sideload-signer-backup.tar.gz'
 docker compose start
 ```
 
-The second command deletes an older backup of that name. The new one can only be read by root.
+The second command replaces an older backup of that name, but only once the new one is complete. Only root can read it.
 
 If you have a `.env` file, back it up too. The same goes for files outside of `data` that `compose.yaml` refers to, such as [password files or mounted credentials](/docs/configuration/#docker-secrets). Without them the service does not start after a restore.
 
