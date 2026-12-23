@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sideload.jarox.dev/sitemap-index.xml

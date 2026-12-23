@@ -13,6 +13,7 @@ export default defineConfig({
       logo: { src: "./src/assets/seal.svg", alt: "" },
       favicon: "/favicon.svg",
       social: [{ icon: "github", label: "GitHub", href: repo }],
+      components: { Footer: "./src/components/Footer.astro" },
       editLink: { baseUrl: `${repo}/edit/main/website/` },
       customCss: [
         "./src/styles/font.css",
@@ -44,7 +45,7 @@ export default defineConfig({
           },
         },
       },
-      plugins: [linksValidator()],
+      plugins: [linksValidator({ exclude: ["/#*"] })],
       sidebar: [
         {
           label: "Start here",
@@ -66,7 +67,7 @@ export default defineConfig({
         },
         {
           label: "How it works",
-          items: ["docs/signing", "docs/security", "docs/architecture"],
+          items: ["docs/signing", "docs/security", "docs/architecture", "docs/benchmark"],
         },
         {
           label: "Help",

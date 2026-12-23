@@ -2,6 +2,8 @@
 :root {
   --bg: #f6f6f7;
   --surface: #ffffff;
+  /* Behind pictures of the app: its own background */
+  --stage: #f6f6f7;
   --sunken: #f4f4f5;
   --active: #e8e8eb;
   --text: #161618;
@@ -27,6 +29,7 @@
 :root[data-theme="dark"] {
   --bg: #0e0e0f;
   --surface: #18181a;
+  --stage: #0e0e0f;
   --sunken: #111113;
   --active: #252528;
   --text: #f4f4f5;
