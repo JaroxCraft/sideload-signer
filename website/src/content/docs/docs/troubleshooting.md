@@ -61,6 +61,10 @@ Every part of the app needs several requests to Apple. An app with many extensio
 - The iPhone may not be part of the build. Register it, then press **Sign again**.
 - The certificate may be revoked. Open **Settings → Status** and press **Check again**.
 
+### The app doesn't open the first time
+
+Connect the iPhone to the internet. If your Apple team was created after June 6, 2021, an Ad Hoc app has to reach `ppq.apple.com` when it is first launched, so a VPN, firewall or DNS blocker must not block that address. See [Apple's explanation](https://developer.apple.com/help/account/provisioning-profiles/provisioning-profile-updates).
+
 ### The app crashes when it opens
 
 This is usually a tweak that needs Cydia Substrate. See [If the app crashes](/docs/tweaks/#if-the-app-crashes).
