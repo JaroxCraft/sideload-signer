@@ -7,6 +7,7 @@ use maud::{Html, html};
 use super::format::{bytes, date, urgency};
 use super::layout::{alone, brand_mark};
 use super::parts::build_icon;
+use super::settings::DOCS;
 use crate::library::Build;
 use crate::web::Site;
 use crate::web::install::install_url;
@@ -44,6 +45,7 @@ pub fn login(site: &Site, setup: bool, code: Option<&str>, next: &str, failed: u
                 (command("setup-command", &format!("{compose} cat /data/private/setup-code")))
                 p { "Or in the console of the container:" }
                 (command("console-command", "start cat /data/private/setup-code"))
+                p { a href={ (DOCS) "/install/#if-it-asks-for-a-setup-code" } target="_blank" rel="noopener" { "Why is there a code?" } }
             }
             form method="post" action="/login" {
                 input type="hidden" name="next" value=(next);

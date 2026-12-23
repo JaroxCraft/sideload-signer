@@ -7,7 +7,7 @@ iOS only installs apps from an HTTPS address with a certificate it trusts. The a
 
 Use a hostname of its own, such as `signer.example.com`. A path such as `example.com/signer` does not work.
 
-Open Sideload Signer at its new address and confirm it in the setup. You can change it later as **Address of this site** in **Settings → Apps**.
+Then open Sideload Signer at its new address and confirm it in [the setup](/docs/setup/#set-the-address). You can change it later as **Address of this site** in **Settings → Apps**.
 
 ## Tailscale
 

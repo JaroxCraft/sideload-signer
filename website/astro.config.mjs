@@ -48,13 +48,13 @@ export default defineConfig({
       sidebar: [
         {
           label: "Start here",
-          items: ["docs", "docs/install", "docs/first-app"],
+          items: ["docs", "docs/install", "docs/setup", "docs/first-app"],
         },
         {
           label: "Guides",
           items: [
-            "docs/apple-credentials",
             "docs/https",
+            "docs/apple-credentials",
             "docs/updates-and-backups",
             "docs/tweaks",
             "docs/app-groups",

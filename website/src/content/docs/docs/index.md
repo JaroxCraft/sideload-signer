@@ -16,8 +16,9 @@ Signed apps usually stay valid for a year. You don't need a Mac or a cable, and 
 
 ## Set it up
 
-1. [Install Sideload Signer](/docs/install/). You start one container, and the setup in your browser does the rest.
-2. [Sign your first app](/docs/first-app/).
+1. [Install Sideload Signer](/docs/install/). You start one container and choose a password.
+2. [Follow the setup](/docs/setup/) in the app. It connects your Apple account and iPhone.
+3. [Sign your first app](/docs/first-app/).
 
 :::note
 Only sign apps you are allowed to modify and install. Sideload Signer is not affiliated with Apple.

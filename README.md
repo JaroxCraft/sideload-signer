@@ -64,7 +64,7 @@ your iPhone trusts.
 3. Follow the setup on the start page. It connects your Apple account, creates the certificate, registers
    your iPhone and ends with your first app.
 
-The [installation guide](https://sideload.jarox.dev/docs/install/) has the details, including HTTPS.
+Every step links to its explanation in [the setup guide](https://sideload.jarox.dev/docs/setup/).
 
 > [!IMPORTANT]
 > Keep the service on a private network or behind a VPN. iOS downloads builds without logging in,

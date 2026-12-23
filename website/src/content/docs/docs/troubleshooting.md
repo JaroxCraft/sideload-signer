@@ -11,13 +11,9 @@ Start with **Settings → Status**. It shows whether your certificate is valid a
 
 If you just started a new instance and never set a password, stop the container, delete the `data` folder and start again.
 
-### Apple does not know the key
+### A step of the setup fails
 
-Check the Key ID and the Issuer ID. Make sure the key is listed under **Team Keys** and has the **Admin** role.
-
-### Apple says I already have a certificate
-
-The number of distribution certificates per account is limited. [Use the one you have or revoke an old one](/docs/apple-credentials/#certificate).
+[The setup, step by step](/docs/setup/) explains the messages of every step.
 
 ### Signing stays disabled
 
@@ -41,11 +37,11 @@ The IPA comes straight from the App Store. You need a decrypted IPA.
 
 ### No device is registered
 
-Add your iPhone in the [developer portal](/docs/apple-credentials/#devices), then upload the IPA again.
+Add your iPhone in the [developer portal](/docs/apple-credentials/#add-another-iphone), then upload the IPA again.
 
 ### The certificate is not in the developer account anymore
 
-It was revoked or deleted. [Replace it](/docs/apple-credentials/#renew-it). Profiles are recreated the next time you sign.
+It was revoked or deleted. [Replace it](/docs/apple-credentials/#renew-the-certificate). Profiles are recreated the next time you sign.
 
 ### Getting permission from Apple is slow
 

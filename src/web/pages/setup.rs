@@ -10,11 +10,11 @@ use super::format::date;
 use super::home::add_tile;
 use super::layout::usable;
 use super::parts::icon;
+use super::settings::DOCS;
 use crate::count;
 use crate::web::Site;
 
 const TEAM_KEYS: &str = "https://appstoreconnect.apple.com/access/integrations/api";
-const HTTPS_GUIDE: &str = "https://sideload.jarox.dev/docs/https/";
 
 #[derive(Clone, Copy, PartialEq)]
 enum State {
@@ -23,13 +23,18 @@ enum State {
     Later,
 }
 
-fn step(state: State, title: &str, explain: &str, content: Html) -> Html {
+/// `guide` leads to the same step in the documentation (`website/src/content/docs/docs/setup.md`), whose
+/// headings are the titles used here.
+fn step(state: State, title: &str, explain: &str, guide: &str, content: Html) -> Html {
     let class = match state {
         State::Done => "done",
         State::Now => "",
         State::Later => "later",
     };
-    html! { li class=(class) { h2 { (title) } @if state != State::Done { p { (explain) } } (content) } }
+    html! { li class=(class) { h2 { (title) } @if state != State::Done {
+        @let heading = title.to_lowercase().replace(' ', "-");
+        p { (explain) " " (elsewhere(&format!("{DOCS}/setup/#{heading}"), guide)) }
+    } (content) } }
 }
 
 fn good(text: Html) -> Html {
@@ -79,10 +84,10 @@ pub fn setup(site: &Arc<Site>) -> Html {
     html! {
         header class="top" {
             h1 { @if ready { "Sign your first app" } @else { "Set up signing" } }
-            p { "You do this once. You can stop at any time and continue later." }
+            p { "You do this once. You can stop at any time and continue later. " (elsewhere(&format!("{DOCS}/setup/"), "Read the guide")) }
         }
         ol class="steps guide" {
-            (step(state(has_key, true), "Connect your Apple account", "This needs a paid Apple Developer account and a team key.", html! {
+            (step(state(has_key, true), "Connect your Apple account", "This needs a paid Apple Developer account and a team key.", "More about the team key", html! {
                 @if has_key { (good(html! { "Connected with key " (settings.asc_key_id) })) } @else {
                     ol class="how" {
                         li { "Open " (elsewhere(TEAM_KEYS, "Team Keys in App Store Connect")) "." }
@@ -96,7 +101,7 @@ pub fn setup(site: &Arc<Site>) -> Html {
                     } }, "Connect", "Asking Apple"))
                 }
             }))
-            (step(state(active.identity.is_some(), has_key), "Get a certificate", "Apple's proof that apps come from you. This service can make one in your account and keeps its key on this server.", html! {
+            (step(state(active.identity.is_some(), has_key), "Get a certificate", "Apple's proof that apps come from you. This service can make one in your account and keeps its key on this server.", "More about certificates", html! {
                 @if let Some(identity) = &active.identity { (good(html! { (identity.common_name) ", valid until " (date(identity.expires)) })) }
                 @else if has_key {
                     (form("/api/setup/certificate", false, html! {}, "Create a certificate", "Creating it at Apple"))
@@ -108,12 +113,12 @@ pub fn setup(site: &Arc<Site>) -> Html {
                     }
                 }
             }))
-            (step(state(false, has_key), "Register your iPhone", "Signed apps only install on devices that are registered in your Apple account.", html! {
+            (step(state(false, has_key), "Register your iPhone", "Signed apps only install on devices that are registered in your Apple account.", "How to find the UDID", html! {
                 @if has_key { div class="wide" data-load="/partials/devices" { p class="muted" { "Asking Apple" } } }
             }))
-            (step(state(has_address, true), "Set the address", "Your iPhone downloads apps from this address. iOS insists on HTTPS with a trusted certificate.", html! {
+            (step(state(has_address, true), "Set the address", "Your iPhone downloads apps from this address. iOS insists on HTTPS with a trusted certificate.", "How to get an HTTPS address", html! {
                 @if has_address { (good(html! { (settings.public_url) })) } @else {
-                    p { "Open this page at that address, log in and confirm it here. " (elsewhere(HTTPS_GUIDE, "How to get an HTTPS address")) }
+                    p { "Open this page at that address, log in and confirm it here." }
                     @if !settings.is_locked("PUBLIC_URL") {
                         (form("/api/settings", false, field("PUBLIC_URL", "HTTPS address of this service", html! {
                             input id="PUBLIC_URL" name="PUBLIC_URL" type="url" pattern="https://.+" title="An address that starts with https://" placeholder="https://signer.example.com" autocomplete="off" required data-address;
@@ -121,7 +126,7 @@ pub fn setup(site: &Arc<Site>) -> Html {
                     }
                 }
             }))
-            (step(state(false, usable(site)), "Sign your first app", "Add an IPA. You see every setting before anything is signed, then you scan a code to install it.", html! {
+            (step(state(false, usable(site)), "Sign your first app", "Add an IPA. You see every setting before anything is signed, then you scan a code to install it.", "What happens then", html! {
                 @if usable(site) { (add_tile(site)) }
             }))
         }

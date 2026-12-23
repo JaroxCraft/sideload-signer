@@ -9,6 +9,7 @@ use crate::jobs::JobState;
 use crate::web::Site;
 
 pub const PROJECT: &str = "https://github.com/JaroxCraft/sideload-signer";
+pub const DOCS: &str = "https://sideload.jarox.dev/docs";
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Area {
