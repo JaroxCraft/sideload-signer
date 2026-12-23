@@ -14,3 +14,4 @@ node_modules/
 # Built website
 /website/dist/
 /website/.astro/
+/website/.wrangler/

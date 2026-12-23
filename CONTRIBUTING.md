@@ -87,6 +87,9 @@ make website-build    # build the site and check internal links
 The steps of the setup in the app link to the headings in `setup.md`. When you rename one, rename the
 other. Changes in `website/` alone do not cause a release.
 
+Cloudflare builds and hosts the website, as set up in `website/wrangler.jsonc`. A push to `main` publishes it on
+[sideload.jarox.dev](https://sideload.jarox.dev). Other branches of this repository get a preview.
+
 ## Checks
 
 Feature branch pushes without an open pull request do not start CI. Opening, reopening or

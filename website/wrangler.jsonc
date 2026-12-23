@@ -1,0 +1,8 @@
+{
+  "name": "sideload-signer-website",
+  "compatibility_date": "2026-12-23",
+  "assets": { "directory": "./dist", "not_found_handling": "404-page" },
+  // Production on sideload.jarox.dev, Previews of other branches on <preview>.sideload.jarox.dev
+  "routes": [{ "pattern": "sideload.jarox.dev", "custom_domain": true, "previews_enabled": true }],
+  "previews": {},
+}

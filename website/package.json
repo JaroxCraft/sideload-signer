@@ -2,6 +2,7 @@
   "name": "sideload-signer-website",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
