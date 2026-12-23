@@ -8,7 +8,7 @@ use super::activity::entries;
 use super::app::lifetime;
 use super::format::{EXPIRES_SOON_DAYS, bytes, days, urgency};
 use super::layout::{upload_limit, usable};
-use super::parts::{build_icon, icon, resign_button};
+use super::parts::{build_icon, file_label, icon, resign_button};
 use super::status::summary;
 use crate::count;
 use crate::library::Build;
@@ -50,12 +50,13 @@ pub fn home(site: &Arc<Site>) -> Html {
             }
         }
         ul class="tiles" {
-            @if usable(site) { li { (add_tile(site)) } }
+            @if usable(site) { li class="add-tile" { (add_tile(site)) } }
             @for build in &newest { li class="tile" {
                 a href={ "/builds/" (build.build_id) } {
                     (build_icon(build, "big"))
                     b { (build.name) }
-                    small { @if build.fixes.is_empty() { (build.version) ", " (bytes(build.size)) } @else { span class="soon" { "One step left at Apple" } } }
+                    small { @if build.fixes.is_empty() { (build.version) span class="size" { ", " (bytes(build.size)) } } @else { span class="soon" { "One step left at Apple" } } }
+                    (file_label(&build.source))
                     @if let Some(left) = build.days_left() {
                         span class={ "life " (urgency(Some(left))) } { (lifetime(build)) (days(left)) @if left >= 0 { " left" } }
                     }

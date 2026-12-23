@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::app;
 use super::format::{bytes, duration};
-use super::parts::{back, icon, job_icon, provisioning_table, text, verification_table, warnings};
+use super::parts::{back, file_label, icon, job_icon, provisioning_table, text, verification_table, warnings};
 use super::review::review;
 use crate::ipa::model::file_name;
 use crate::jobs::{Job, JobState, StageState};
@@ -46,7 +46,8 @@ pub fn head(job: &Job, note: &str, actions: Html) -> Html {
             (job_icon(&job.id, job.has_icon, job.title(), "huge"))
             div {
                 h1 { (job.title()) }
-                p { @if version.is_empty() { (job.filename) } @else { "Version " (version) } @if !note.is_empty() { ", " (note) } }
+                @if !version.is_empty() { p { "Version " (version) @if !note.is_empty() { ", " (note) } } }
+                p { (file_label(&job.filename)) }
             }
             div class="actions" { (actions) }
         }
@@ -156,7 +157,6 @@ pub fn technical(job: &Job) -> Html {
     };
     html! {
         dl {
-            dt { "File" } dd { (job.filename) }
             @if let Some(size) = size { dt { "Upload" } dd {
                 (bytes(size))
                 @if job.upload.get("reused").is_some() { ", stored original" }

@@ -3,7 +3,7 @@
 use maud::{Html, html};
 
 use super::format::ago;
-use super::parts::job_icon;
+use super::parts::{file_label, job_icon};
 use crate::count;
 use crate::jobs::JobState;
 use crate::web::Site;
@@ -25,13 +25,14 @@ pub fn entries(site: &Site, most: usize) -> Html {
     let jobs = site.services.store.all();
     html! {
         @if jobs.is_empty() { p class="muted" { "Every app you sign leaves an entry here." } }
-        ul class="lines" { @for handle in jobs.iter().take(most) {
+        ul class="lines entries" { @for handle in jobs.iter().take(most) {
             @let job = handle.lock();
             li { a class="row" href={ "/jobs/" (job.id) } {
                 (job_icon(&job.id, job.has_icon, job.title(), "small"))
                 span class="what" {
                     b { (job.title()) " " span { (job.app_text("version")) } }
-                    @if job.state == JobState::Failed { small class="bad" { (job.error) } } @else { small { (job.filename) } }
+                    @if job.title() != job.filename { (file_label(&job.filename)) }
+                    @if job.state == JobState::Failed { small class="bad" { (job.error) } }
                 }
                 span class={ "state " (job.state.class()) } { (job.state.label()) }
                 span class="when" { (ago(job.created)) }

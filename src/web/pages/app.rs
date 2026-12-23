@@ -6,7 +6,7 @@ use maud::{Html, html};
 
 use super::format::{ago, bytes, date, date_of, days, duration, urgency, version_text};
 use super::parts::{
-    back, build_icon, fixes, icon, provisioning_table, resign_button, text, verification_table, warnings,
+    back, build_icon, file_label, fixes, icon, provisioning_table, resign_button, text, verification_table, warnings,
 };
 use crate::library::Build;
 use crate::web::Site;
@@ -50,7 +50,7 @@ pub fn content(site: &Arc<Site>, build: &Build) -> Html {
     html! {
         header class="hero" {
             (build_icon(build, "huge"))
-            div { h1 { (build.name) } p { "Version " (version_text(&build.version, &build.build)) ", " (bytes(build.size)) } }
+            div { h1 { (build.name) } p { "Version " (version_text(&build.version, &build.build)) ", " (bytes(build.size)) } p { (file_label(&build.source)) } }
             div class="actions" {
                 a class="button primary ios" href=(install_url(site, build)) { "Install" }
                 @if build.has_source {
@@ -78,7 +78,7 @@ pub fn content(site: &Arc<Site>, build: &Build) -> Html {
                         h2 { @if others.iter().all(|other| other.created < build.created) { "Earlier versions" } @else { "Other versions" } }
                         ul class="lines" { @for other in &others { li { a class="row" href={ "/builds/" (other.build_id) } {
                             b { (version_text(&other.version, &other.build)) }
-                            span class="what muted" { "Signed " (date_of(other.created)) }
+                            span class="what" { (file_label(&other.source)) small { "Signed " (date_of(other.created)) } }
                             span class="muted" { (bytes(other.size)) }
                             (icon!("chevron-right"))
                         } } } }
@@ -123,7 +123,6 @@ fn technical(site: &Site, build: &Build) -> Html {
         details class="card" {
             summary { "Technical details" }
             dl {
-                @if !build.source.is_empty() { dt { "Uploaded file" } dd { (build.source) } }
                 @if !build.changes.is_empty() { dt { "Changes" } dd { @for change in &build.changes { p { (change) } } } }
                 @if site.services.store.get(&build.job_id).is_some() { dt { "Log" } dd { a href={ "/jobs/" (build.job_id) "?log=1" } { "Show what happened" } } }
             }

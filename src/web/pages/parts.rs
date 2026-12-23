@@ -39,6 +39,19 @@ pub fn back(address: &str, name: &str) -> Html {
     html! { a class="back" href=(address) { (icon!("chevron-left")) (name) } }
 }
 
+/// The name of the uploaded file. Often the only place that tells which tweak is inside, and its version,
+/// so it is never cut off.
+pub fn file_label(name: &str) -> Html {
+    html! {
+        @if !name.is_empty() {
+            span class="file-name" {
+                // Names have no spaces; this lets them wrap where their parts meet.
+                @for part in name.split_inclusive(['_', '-', '+', ' ']) { (part) wbr; }
+            }
+        }
+    }
+}
+
 /// Text with `**bold**` parts.
 pub fn rich(text: &str) -> Html {
     html! {

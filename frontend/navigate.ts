@@ -2,6 +2,7 @@
 //
 // Tells the other scripts with two events: "page-leave" before and "page-ready" after a change.
 import { ask } from "./dialog";
+import { morph } from "./morph";
 
 const PAGES = /^\/($|jobs|builds|settings|status|api$)/;
 let loading: AbortController | undefined;
@@ -31,24 +32,82 @@ async function mayLeave() {
   return !form || ask("Leave this page?", form.dataset.leave, "Leave", "Stay");
 }
 
-/** Show another page. `history` is what happens to the address: "push", "replace" or nothing. */
-export async function visit(url: string, history?: "push" | "replace") {
+/** Pages that were left, to show them again at once when going back. */
+const left = new Map<string, { page: Element; title: string; tab?: string; scroll: number }>();
+const MOST_KEPT = 10;
+
+const page = () => document.querySelector(".page")!;
+const currentTab = () => document.querySelector(".tabs [aria-current]");
+
+function keep() {
+  left.delete(shown);
+  left.set(shown, {
+    page: page(),
+    title: document.title,
+    tab: currentTab()?.getAttribute("href") ?? undefined,
+    scroll: scrollY,
+  });
+  if (left.size > MOST_KEPT) left.delete(left.keys().next().value!);
+}
+
+/**
+ * Back and forward. Safari already shows the other page while it is swiped in, so it has to be there
+ * the moment the finger lifts: from memory, without an animation, and only then brought up to date.
+ */
+async function goBack() {
+  loading?.abort();
+  loading = new AbortController();
+  const { signal } = loading;
+  const known = left.get(location.pathname + location.search);
+  document.dispatchEvent(new Event("page-leave"));
+  keep();
+  shown = location.pathname + location.search;
+  if (known) {
+    for (const form of known.page.querySelectorAll<HTMLFormElement>("form[data-leave]")) {
+      form.reset();
+      form.classList.remove("changed");
+    }
+    document.title = known.title;
+    page().replaceWith(known.page);
+    currentTab()?.removeAttribute("aria-current");
+    document.querySelector(`.tabs a[href="${known.tab}"]`)?.setAttribute("aria-current", "page");
+    scrollTo({ top: known.scroll, behavior: "instant" });
+  }
+  try {
+    const response = await fetch(location.href, { signal });
+    const fresh = new DOMParser().parseFromString(await response.text(), "text/html");
+    const next = fresh.querySelector(".page");
+    if (!next || styleOf(fresh) !== styleOf(document)) return location.reload();
+    document.title = fresh.title;
+    morph(page(), next);
+    morph(document.querySelector(".tabs")!, fresh.querySelector(".tabs")!);
+  } catch {
+    if (signal.aborted) return;
+    // Without a connection the page from memory stays.
+    if (!known) return location.reload();
+  }
+  document.dispatchEvent(new Event("page-ready"));
+}
+
+/** Show another page. `history` is what happens to the address. */
+export async function visit(url: string, history: "push" | "replace") {
   loading?.abort();
   loading = new AbortController();
   const { signal } = loading;
   try {
     const response = await fetch(url, { signal });
-    const page = new DOMParser().parseFromString(await response.text(), "text/html");
+    const next = new DOMParser().parseFromString(await response.text(), "text/html");
     // The login, or a newer version with other files: load it like any browser would.
     const known = PAGES.test(new URL(response.url).pathname);
-    if (!known || styleOf(page) !== styleOf(document)) return location.assign(url);
+    if (!known || styleOf(next) !== styleOf(document)) return location.assign(url);
     document.dispatchEvent(new Event("page-leave"));
     const from = shown.split("?")[0];
     shareIcon(new URL(response.url).pathname);
     await animate(() => {
-      if (history) window.history[`${history}State`](null, "", response.url);
-      document.title = page.title;
-      document.body.replaceWith(page.body);
+      if (history === "push") keep();
+      window.history[`${history}State`](null, "", response.url);
+      document.title = next.title;
+      document.body.replaceWith(next.body);
       if (history === "push") scrollTo({ top: 0, behavior: "instant" });
       shareIcon(from);
       document.dispatchEvent(new Event("page-ready"));
@@ -75,8 +134,11 @@ document.addEventListener("page-ready", () => {
 addEventListener("popstate", async () => {
   // Jumping to a heading also ends up here, but the page stays the same.
   if (location.pathname + location.search === shown) return;
-  if (await mayLeave()) return visit(location.href);
+  if (!unsaved()) return goBack();
+  // Asking takes a moment, so the address goes back to the page that is still shown.
+  const wanted = location.href;
   history.pushState(null, "", shown);
+  if (await mayLeave()) void visit(wanted, "replace");
 });
 addEventListener("beforeunload", (event) => {
   if (unsaved()) event.preventDefault();
