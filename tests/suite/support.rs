@@ -299,7 +299,7 @@ impl Apple {
         let account = Arc::new(Mutex::new(Account {
             serial: format!("00{serial:X}"),
             devices: vec![("PHONE".into(), "Nico's iPhone".into()), ("TABLET".into(), "iPad mini".into())],
-            expires: "2027-12-19T10:00:00Z".into(),
+            expires: "2095-12-19T10:00:00Z".into(),
             ..Account::default()
         }));
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();

@@ -9,7 +9,8 @@
 3. **Provision**: for each bundle ensure an explicit App ID (`<bundle id>.<TEAMID>` for the app,
    `<app id>.<TEAMID>.<suffix>` for extensions – the same scheme Sideloadly uses, so existing IDs are
    reused), enable Push on the app and find or create an Ad Hoc profile with your Distribution
-   certificate and all registered devices.
+   certificate and all registered devices. A profile with less than 30 days left is replaced, unless the
+   certificate ends then too.
 4. **Sign** every program, library and bundle (see below).
 5. **Verify** every bundle: signature and embedded profile agree, the App ID belongs to the bundle,
    the app has production push. Failing extensions are removed and the app is signed again.

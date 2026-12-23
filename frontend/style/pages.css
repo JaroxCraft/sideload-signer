@@ -9,6 +9,10 @@
   margin-top: 8px;
 }
 
+.attention .lines small {
+  white-space: normal;
+}
+
 .tiles {
   display: grid;
   gap: 16px;
@@ -948,10 +952,6 @@
 
   .attention .lines .row {
     flex-wrap: nowrap;
-  }
-
-  .attention .lines small {
-    white-space: normal;
   }
 
   .save-bar {

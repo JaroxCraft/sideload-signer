@@ -18,7 +18,7 @@ const HEAD_BYTES: usize = 64;
 const RGB: u8 = 2;
 const RGBA: u8 = 6;
 
-/// Icon file name prefixes from Info.plist, in Apple's order of preference.
+/// Names of the icon from Info.plist without their variants, in Apple's order of preference.
 pub fn icon_names(info: &Dictionary) -> Vec<String> {
     let mut names = Vec::new();
     for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
@@ -42,6 +42,22 @@ pub fn icon_names(info: &Dictionary) -> Vec<String> {
         }
     }
     unique
+}
+
+/// Whether a file is one of the named icons: the name itself, or with the size, scale and device that
+/// Apple's tools add, as in `AppIcon83.5x83.5@2x~ipad.png`. `IconHelp.png` is not a variant of `Icon`.
+pub fn is_icon_file(file: &str, names: &[String]) -> bool {
+    let Some(full) = file.strip_suffix(".png") else { return false };
+    let any_device = full.strip_suffix("~ipad").or(full.strip_suffix("~iphone")).unwrap_or(full);
+    let any_scale = any_device.strip_suffix("@2x").or(any_device.strip_suffix("@3x")).unwrap_or(any_device);
+    let is_size = |text: &str| {
+        let number = |side: &str| side.starts_with(|first: char| first.is_ascii_digit()) && side.parse::<f32>().is_ok();
+        text.split_once('x').is_some_and(|(width, height)| number(width) && number(height))
+    };
+    names.iter().any(|name| {
+        [full, any_device, any_scale].contains(&name.as_str())
+            || any_scale.strip_prefix(name.as_str()).is_some_and(is_size)
+    })
 }
 
 fn u32_be(data: &[u8], at: usize) -> Option<u32> {
@@ -70,7 +86,7 @@ pub fn find(tree: &Tree, app_folder: &str, info: &Dictionary) -> Option<Vec<u8>>
     }
     let (_, path) = tree
         .directly_in(app_folder)
-        .filter(|(name, _)| name.ends_with(".png") && names.iter().any(|prefix| name.starts_with(prefix.as_str())))
+        .filter(|(name, _)| is_icon_file(name, &names))
         .filter_map(|(_, path)| {
             let (width, height) = dimensions(&tree.head(tree.node(path)?, HEAD_BYTES).ok()?)?;
             Some((width as u64 * height as u64, path))

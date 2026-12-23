@@ -8,7 +8,7 @@ use sideload_signer::apple::api::AppStoreConnect;
 use sideload_signer::apple::identity::SigningIdentity;
 use sideload_signer::apple::provisioning::{
     LONGEST_PROFILE_NAME, MANAGED_PROFILE_PREFIX, PROFILE_TYPE, ProvisionedBundle, Provisioner, ProvisioningError,
-    app_id_identifier,
+    app_id_identifier, can_be_extended,
 };
 use sideload_signer::pipeline::choose_primary_app_group;
 
@@ -67,7 +67,7 @@ impl Setup {
             app_id: "APP".into(),
             kind: PROFILE_TYPE.into(),
             state: "ACTIVE".into(),
-            expires: "2027-01-01T00:00:00Z".into(),
+            expires: "2095-01-01T00:00:00Z".into(),
             certificates: vec!["CERT".into()],
             devices: vec!["PHONE".into(), "TABLET".into()],
         };
@@ -112,6 +112,40 @@ fn a_fitting_profile_is_reused_and_only_promising_ones_are_checked() {
         setup.apple.account.lock().unwrap().profiles.iter().map(|profile| profile.id.clone()).collect();
     assert_eq!(left, ["good", "foreign"]);
     assert!(setup.folder.path().join(format!("{APP_ID}.mobileprovision")).is_file());
+}
+
+fn in_days(days: i64) -> String {
+    (jiff::Timestamp::now() + jiff::SignedDuration::from_hours(days * 24)).strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+#[test]
+fn a_profile_that_ends_soon_is_renewed() {
+    let setup = setup();
+    setup.profile("ending", |profile| profile.expires = in_days(5));
+    let result = setup.run().unwrap();
+    assert!(result.created_profile);
+    assert!(result.profile.expires_text() > in_days(30));
+    // Apple still knows the old one only if the new one could not be made.
+    assert_eq!(setup.apple.account.lock().unwrap().profiles.len(), 1);
+}
+
+#[test]
+fn a_profile_that_ends_soon_is_used_when_apple_refuses_a_new_one() {
+    let setup = setup();
+    setup.profile("ending", |profile| profile.expires = in_days(5));
+    let account = &setup.apple.account;
+    account.lock().unwrap().refuse.push(("POST /v1/profiles".into(), 409, refusal("Too many profiles")));
+    let result = setup.run().unwrap();
+    assert!(!result.created_profile && result.profile.name.ends_with("ending"));
+    assert_eq!(account.lock().unwrap().profiles.len(), 1);
+}
+
+#[test]
+fn no_profile_outlives_the_certificate() {
+    let moment = |days| in_days(days).parse().unwrap();
+    assert!(can_be_extended(moment(5), moment(200)));
+    // Asking Apple again would give a profile with the same end every time.
+    assert!(!can_be_extended(moment(5), moment(5)) && !can_be_extended(moment(5), moment(-1)));
 }
 
 fn refusal(detail: &str) -> serde_json::Value {

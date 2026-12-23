@@ -1,5 +1,6 @@
 //! From the uploaded IPA to the installable app, over HTTP and with a stand-in for Apple.
 
+use base64::Engine;
 use serde_json::{Value, json};
 use sideload_signer::ipa::macho;
 use sideload_signer::ipa::plists;
@@ -209,4 +210,57 @@ fn activity_does_not_offer_deleted_apps() {
     let build = job["build"]["build_id"].as_str().unwrap();
     assert_eq!(owner.send("DELETE", &format!("/api/builds/{build}"), &[OWN], b"").status, 200);
     assert!(shown("Deleted") && !shown("Ready to install"));
+}
+
+#[test]
+fn a_library_is_replaced_by_one_with_the_same_name() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, _apple) = signing_server(folder.path(), &[]);
+    let mut files = demo_app(&[], &[]);
+    let old = "@executable_path/Tweak.dylib";
+    files.insert("Payload/Demo.app/Demo".into(), Program { libraries: &[old], ..Default::default() }.build());
+    files.insert("Payload/Demo.app/Tweak.dylib".into(), program(&[]));
+    let owner = server.owner();
+    let job = owner.upload(&ipa(&files));
+    owner.wait_for(&job, &["review"]);
+    let new = Program { code: 9000, ..Default::default() }.build();
+    owner.post_form(&format!("/api/jobs/{job}/attachments"), &[], &[("file", "Tweak.dylib", &new)]);
+    let options = json!({"inject": ["Tweak.dylib"], "remove_dylibs": [old]});
+    assert_eq!(owner.post_json(&format!("/api/jobs/{job}/options"), options).status, 200);
+    let job = owner.wait_for(&job, &["done", "failed"]);
+    assert_eq!(job["state"], "done", "{}", job["error"]);
+    let (tree, app) = open(&installed(&server, &job)).unwrap();
+    assert_eq!(app.main().dylibs, [old]);
+    let node = tree.node("Payload/Demo.app/Tweak.dylib").expect("the new library is in the app");
+    assert!(tree.size(node) >= new.len() as u64);
+}
+
+#[test]
+fn a_new_icon_replaces_only_icons() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, _apple) = signing_server(folder.path(), &[]);
+    let mut files = demo_app(&[], &[]);
+    let icons = plist::Value::Array(vec!["Icon.png".into(), "AppIcon".into()]);
+    files.insert(
+        "Payload/Demo.app/Info.plist".into(),
+        info_plist("com.example.demo", "Demo", &[("CFBundleIconFiles", icons)]),
+    );
+    let icons = ["Icon.png", "Icon@2x.png", "Icon~ipad.png", "Icon@3x~iphone.png", "AppIcon83.5x83.5@2x~ipad.png"];
+    let others = ["IconHelp.png", "Icon2.png", "Icon@2x-old.png", "AppIconBackground.png", "Icon~other.png"];
+    for name in icons.iter().chain(&others) {
+        files.insert(format!("Payload/Demo.app/{name}"), b"old".to_vec());
+    }
+    let pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    let picture = base64::engine::general_purpose::STANDARD.decode(pixel).unwrap();
+    let owner = server.owner();
+    let job = owner.upload(&ipa(&files));
+    owner.wait_for(&job, &["review"]);
+    owner.post_form(&format!("/api/jobs/{job}/attachments"), &[], &[("file", "new.png", &picture)]);
+    assert_eq!(owner.post_json(&format!("/api/jobs/{job}/options"), json!({"icon": "new.png"})).status, 200);
+    let job = owner.wait_for(&job, &["done", "failed"]);
+    assert_eq!(job["state"], "done", "{}", job["error"]);
+    let (tree, _) = open(&installed(&server, &job)).unwrap();
+    let replaced = |name: &str| *tree.read(&format!("Payload/Demo.app/{name}"), 1000).unwrap() != *b"old";
+    assert_eq!(icons.map(replaced), [true; 5]);
+    assert_eq!(others.map(replaced), [false; 5]);
 }

@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use base64::Engine;
+use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 
 use super::api::{ApiError, AppStoreConnect};
@@ -24,6 +25,8 @@ use crate::ipa::profile::ProfileInfo;
 pub const PROFILE_TYPE: &str = "IOS_APP_ADHOC";
 /// Profiles whose name starts with this were made by us.
 pub const MANAGED_PROFILE_PREFIX: &str = "sideload-signer";
+/// From here on apps are said to end soon, and signing one again gets it a new profile.
+pub const ENDS_SOON_DAYS: i64 = 30;
 const LONGEST_APP_ID_NAME: usize = 50;
 pub const LONGEST_PROFILE_NAME: usize = 100;
 
@@ -100,6 +103,11 @@ fn attribute<'a>(item: &'a Value, name: &str) -> &'a str {
 
 fn id_of(item: &Value) -> &str {
     item["id"].as_str().unwrap_or_default()
+}
+
+/// Whether a new profile would last longer than one that ends at `end`. None outlives the certificate.
+pub fn can_be_extended(end: Timestamp, certificate_end: Timestamp) -> bool {
+    certificate_end.duration_since(end) > SignedDuration::from_hours(24)
 }
 
 pub struct Provisioner {
@@ -235,7 +243,8 @@ impl Provisioner {
         Ok(wanted.into_iter().map(str::to_owned).collect())
     }
 
-    /// An active profile for our certificate and every device, and whether it was just created.
+    /// An active profile for our certificate and every device, and whether it was just created. One that
+    /// ends soon is replaced, so signing an app again makes it last longer.
     /// Older profiles made by this tool for the same App ID are deleted afterwards.
     fn find_or_create_profile(
         &self, record_id: &str, identifier: &str, certificate: &str, devices: &BTreeSet<String>, say: Say,
@@ -249,12 +258,20 @@ impl Provisioner {
                 usable = Some(profile);
             }
         }
+        let create = || self.create_profile(record_id, identifier, certificate, devices, say);
         let (profile, created) = match usable {
+            None => (create()?, true),
+            Some(profile) if self.needs_renewal(profile) => match create() {
+                Ok(renewed) => (renewed, true),
+                Err(error) => {
+                    say(format!("The profile for {identifier} ends soon but could not be renewed: {error}"));
+                    (profile.clone(), false)
+                }
+            },
             Some(profile) => {
                 log::debug!("Reusing profile {} for {identifier}", attribute(profile, "name"));
                 (profile.clone(), false)
             }
-            None => (self.create_profile(record_id, identifier, certificate, devices, say)?, true),
         };
         self.delete_stale(&profiles, id_of(&profile));
         Ok((profile, created))
@@ -278,6 +295,12 @@ impl Provisioner {
             }
             result => result,
         }
+    }
+
+    fn needs_renewal(&self, profile: &Value) -> bool {
+        let Ok(end) = attribute(profile, "expirationDate").parse::<Timestamp>() else { return false };
+        end.duration_since(Timestamp::now()) < SignedDuration::from_hours(24 * ENDS_SOON_DAYS)
+            && can_be_extended(end, self.identity.expires)
     }
 
     /// Apple is only asked about certificates and devices when the cheaper checks pass.

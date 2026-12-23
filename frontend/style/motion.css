@@ -1,54 +1,28 @@
 /* Motion shows where something went or that something changed. Nothing moves for its own sake, and
    nothing takes longer than a third of a second to be usable. */
 
-/* Changing pages: only the page moves. The icon of an app travels to its place on the next page. */
+/* Changing pages: the new page rises in, and the icon of an app travels to its place on it. Browsers
+   deliver no clicks to anything in a view transition, so only the icon takes part. The rest is never
+   captured and can be used at once. */
 :root {
   view-transition-name: none;
 }
 
-.page {
-  view-transition-name: page;
-}
-
-.side {
-  view-transition-name: side;
+::view-transition {
+  pointer-events: none;
 }
 
 .hero .icon {
   view-transition-name: app-icon;
 }
 
-::view-transition-group(side) {
-  animation: none;
-  z-index: 1;
-}
-
-::view-transition-old(side) {
-  display: none;
-}
-
-::view-transition-new(side) {
-  animation: none;
-}
-
-::view-transition-old(page) {
-  animation: leave 0.09s linear both;
-}
-
-::view-transition-new(page) {
-  animation: arrive 0.28s var(--ease) both;
-}
-
 ::view-transition-group(app-icon) {
   animation-duration: 0.36s;
   animation-timing-function: var(--ease);
-  z-index: 2;
 }
 
-@keyframes leave {
-  to {
-    opacity: 0;
-  }
+.arriving .page {
+  animation: arrive 0.28s var(--ease);
 }
 
 @keyframes arrive {
@@ -190,8 +164,7 @@ details[open] > :not(summary) {
 /* Fewer and gentler: fades stay, movement goes. */
 @media (prefers-reduced-motion: reduce) {
   *,
-  ::view-transition-group(*),
-  ::view-transition-new(*) {
+  ::view-transition-group(*) {
     animation-name: appear !important;
     animation-iteration-count: 1 !important;
     transition-property: opacity, background-color, border-color, color !important;

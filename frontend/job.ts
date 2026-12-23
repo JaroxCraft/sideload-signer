@@ -44,8 +44,10 @@ export async function followJob(ready: (part: ParentNode) => void) {
           shown.set(id, html);
           if (same) continue;
           const part = document.getElementById(id)!;
-          if (changed) part.innerHTML = html;
-          else morphInside(part, html);
+          if (changed) {
+            part.innerHTML = html;
+            part.animate({ opacity: [0, 1] }, 250);
+          } else morphInside(part, html);
           ready(part);
         }
       };

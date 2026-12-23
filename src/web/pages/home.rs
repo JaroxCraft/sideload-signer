@@ -6,10 +6,11 @@ use maud::{Html, html};
 
 use super::activity::entries;
 use super::app::lifetime;
-use super::format::{EXPIRES_SOON_DAYS, bytes, days, urgency};
+use super::format::{ENDS_SOON_DAYS, bytes, days, urgency};
 use super::layout::{upload_limit, usable};
 use super::parts::{build_icon, file_label, icon, resign_button};
 use super::status::summary;
+use crate::apple::provisioning::can_be_extended;
 use crate::count;
 use crate::library::Build;
 use crate::web::Site;
@@ -27,8 +28,13 @@ pub fn home(site: &Arc<Site>) -> Html {
     let urgent: Vec<_> = newest
         .iter()
         .filter_map(|build| Some((build, build.days_left()?)))
-        .filter(|(_, left)| *left < EXPIRES_SOON_DAYS)
+        .filter(|(_, left)| *left < ENDS_SOON_DAYS)
         .collect();
+    let certificate = site.services.active().identity.clone();
+    let extendable = |build: &Build| match (&certificate, build.expires()) {
+        (Some(certificate), Some(end)) => can_be_extended(end, certificate.expires),
+        _ => true,
+    };
     html! {
         header class="top" {
             h1 { "Apps" }
@@ -41,11 +47,18 @@ pub fn home(site: &Arc<Site>) -> Html {
         }
         @if !urgent.is_empty() {
             section class="card attention" {
-                h2 { (icon!("triangle-alert")) "Sign again soon" }
+                h2 { (icon!("triangle-alert")) "Ending soon" }
                 ul class="lines" { @for (build, left) in urgent { li class="row" {
                     (build_icon(build, "small"))
-                    p class="what" { b { (build.name) } small { @if left < 0 { "Expired, it no longer opens" } @else { "Stops opening in " (days(left)) } } }
-                    @if build.has_source { (resign_button(build)) } @else { a class="button" href={ "/builds/" (build.build_id) } { "Show" } }
+                    p class="what" {
+                        b { (build.name) }
+                        small {
+                            @if left < 0 { "Expired, it no longer opens" } @else { "Stops opening in " (days(left)) }
+                            @if !extendable(build) { ". Signing again does not help, because your certificate ends then too." }
+                        }
+                    }
+                    @if !extendable(build) { a class="button" href="/settings" { "Replace the certificate" } }
+                    @else if build.has_source { (resign_button(build)) } @else { a class="button" href={ "/builds/" (build.build_id) } { "Show" } }
                 } } }
             }
         }

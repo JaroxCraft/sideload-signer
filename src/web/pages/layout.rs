@@ -145,7 +145,7 @@ pub fn health(site: &Arc<Site>) -> Html {
         () if text(certificate, "ocsp") == "revoked" => state("bad", "/status", "Certificate revoked"),
         () if left < 0 => state("bad", "/status", "Certificate expired"),
         () if status["api"]["ok"] != true => state("bad", "/status", "Apple not reachable"),
-        () if left < super::format::EXPIRES_SOON_DAYS => state("soon", "/status", "Certificate expires soon"),
+        () if left < super::format::ENDS_SOON_DAYS => state("soon", "/status", "Certificate expires soon"),
         () => state("good", "/status", "Ready to sign"),
     }
 }

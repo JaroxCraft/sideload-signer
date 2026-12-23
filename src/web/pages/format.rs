@@ -6,7 +6,7 @@ use jiff::tz::TimeZone;
 use crate::count;
 use crate::jobs::now;
 
-pub const EXPIRES_SOON_DAYS: i64 = 30;
+pub use crate::apple::provisioning::ENDS_SOON_DAYS;
 
 pub fn bytes(count: u64) -> String {
     const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
@@ -62,7 +62,7 @@ pub fn days(left: i64) -> String {
 pub fn urgency(left: Option<i64>) -> &'static str {
     match left {
         Some(left) if left < 0 => "bad",
-        Some(left) if left < EXPIRES_SOON_DAYS => "soon",
+        Some(left) if left < ENDS_SOON_DAYS => "soon",
         _ => "",
     }
 }

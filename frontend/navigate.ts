@@ -68,6 +68,7 @@ async function goBack() {
       form.classList.remove("changed");
     }
     document.title = known.title;
+    document.body.classList.remove("arriving");
     page().replaceWith(known.page);
     currentTab()?.removeAttribute("aria-current");
     document.querySelector(`.tabs a[href="${known.tab}"]`)?.setAttribute("aria-current", "page");
@@ -107,6 +108,7 @@ export async function visit(url: string, history: "push" | "replace") {
       if (history === "push") keep();
       window.history[`${history}State`](null, "", response.url);
       document.title = next.title;
+      next.body.classList.add("arriving");
       document.body.replaceWith(next.body);
       if (history === "push") scrollTo({ top: 0, behavior: "instant" });
       shareIcon(from);

@@ -33,6 +33,7 @@ function options(form: HTMLFormElement) {
 export async function submitOptions(form: HTMLFormElement) {
   const problem = form.querySelector<HTMLElement>("[role=alert]")!;
   const button = form.querySelector<HTMLButtonElement>("button.primary")!;
+  if (uploads.get(form)) return void (problem.textContent = "Wait until all files are uploaded.");
   problem.textContent = "";
   button.disabled = true;
   try {
@@ -45,16 +46,27 @@ export async function submitOptions(form: HTMLFormElement) {
   }
 }
 
+/** Files that are on their way, by form. Icon and tweaks can be chosen while others still upload. */
+const uploads = new WeakMap<HTMLFormElement, number>();
+
+/** Signing waits for every file. */
+function countUploads(form: HTMLFormElement, change: number) {
+  const running = (uploads.get(form) ?? 0) + change;
+  uploads.set(form, running);
+  const sign = form.querySelector<HTMLButtonElement>("button.primary")!;
+  sign.disabled = running > 0 || !("ready" in sign.dataset);
+  return running;
+}
+
 /** Tweaks and icons are uploaded as soon as they are chosen. */
 export async function attach(input: HTMLInputElement) {
   const form = input.form!;
   const problem = form.querySelector<HTMLElement>("[role=alert]")!;
   const icon = input.id === "icon";
   const list = document.getElementById(icon ? "attached-icon" : "attached")!;
-  const sign = form.querySelector<HTMLButtonElement>("button.primary")!;
-  const usable = !sign.disabled;
-  problem.textContent = "";
-  input.disabled = sign.disabled = true;
+  // What went wrong with a file stays visible while others are still on their way.
+  if (countUploads(form, 1) === 1) problem.textContent = "";
+  input.disabled = true;
   try {
     for (const file of input.files ?? []) {
       const body = new FormData();
@@ -70,7 +82,7 @@ export async function attach(input: HTMLInputElement) {
   } finally {
     input.value = "";
     input.disabled = false;
-    sign.disabled = !usable;
+    countUploads(form, -1);
     form.classList.add("changed");
     updateOverview();
   }

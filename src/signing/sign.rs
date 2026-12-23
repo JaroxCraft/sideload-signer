@@ -16,7 +16,7 @@ use super::codesign::{self, Entitlements, Layout, LibraryChanges, SignRequest};
 use crate::apple::identity::SigningIdentity;
 use crate::archive::{ArchiveWriter, DEFLATED, Packed, deflate_piece};
 use crate::hashing::{Hasher, Hashes, PageHasher};
-use crate::ipa::icon::icon_names;
+use crate::ipa::icon::{icon_names, is_icon_file};
 use crate::ipa::inspect::read_info;
 use crate::ipa::macho;
 use crate::ipa::model::{AppInfo, BundleKind, file_name};
@@ -140,14 +140,15 @@ pub fn sign(mut job: SignJob, output: &Path, progress: Progress) -> Result<usize
     if let Some(icon) = job.icon.take() {
         replace_icon(&mut job.tree, &job.app.folder, icon)?;
     }
-    let library_names: Vec<String> = job.add_libraries.iter().map(|(name, _)| name.clone()).collect();
-    for (name, data) in std::mem::take(&mut job.add_libraries) {
-        job.tree.write(&job.app.path(&name), data);
-    }
+    // Removed before the new ones are added: a newer version often has the same name.
     for library in &job.remove_libraries {
         if let Some(name) = library.strip_prefix("@executable_path/") {
             job.tree.remove_file(&job.app.path(name));
         }
+    }
+    let library_names: Vec<String> = job.add_libraries.iter().map(|(name, _)| name.clone()).collect();
+    for (name, data) in std::mem::take(&mut job.add_libraries) {
+        job.tree.write(&job.app.path(&name), data);
     }
     for (relpath, profile) in &job.profiles {
         job.tree.write(&format!("{}/embedded.mobileprovision", job.app.path(relpath)), profile.data.to_vec());
@@ -577,9 +578,8 @@ fn replace_icon(tree: &mut Tree, app: &str, icon: Vec<u8>) -> Result<(), String>
         info.insert("CFBundleIcons~ipad".into(), icons);
         names.push("AppIcon60x60".into());
     }
-    let is_icon = |name: &str| name.ends_with(".png") && names.iter().any(|prefix| name.starts_with(prefix.as_str()));
     let mut paths: Vec<String> =
-        tree.directly_in(app).filter(|(name, _)| is_icon(name)).map(|(_, path)| path.clone()).collect();
+        tree.directly_in(app).filter(|(name, _)| is_icon_file(name, &names)).map(|(_, path)| path.clone()).collect();
     if paths.is_empty() {
         paths.push(format!("{app}/{}@2x.png", names[0]));
     }
