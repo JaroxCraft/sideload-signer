@@ -269,12 +269,52 @@ export function bindUpload() {
   element("transfer-cancel")!.onclick = () => void cancel();
 }
 
-// A file can be dropped anywhere on the page.
+// A file can be dropped anywhere on the page. Its ending says where it belongs: an IPA is uploaded,
+// anything else goes into the field that asks for it. Browsers tell the name only once it is dropped, so
+// until then all fields light up. A page without any shows the big sign for IPAs.
+const fields = () => [...document.querySelectorAll<HTMLInputElement>(".page input[type=file]:not(:disabled)")];
+
+function accepts(field: HTMLInputElement, dropped: File) {
+  const name = dropped.name.toLowerCase();
+  return field.accept.split(",").some((ending) => ending.startsWith(".") && name.endsWith(ending));
+}
+
+/** Put files into a field as if they were chosen there. */
+function fill(field: HTMLInputElement, files: File[]) {
+  const list = new DataTransfer();
+  for (const dropped of field.multiple ? files : files.slice(0, 1)) list.items.add(dropped);
+  field.files = list.files;
+  // It may be folded away, like the one for replacing a certificate.
+  const folded = field.closest("details");
+  if (folded) folded.open = true;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function receive(target: Element, files: File[]) {
+  fail("");
+  const ipa = files.find((dropped) => dropped.name.toLowerCase().endsWith(".ipa"));
+  if (ipa) return choose(ipa);
+  // The field it was dropped on comes first.
+  const known = fields().sort((a, b) => Number(b === target) - Number(a === target));
+  let rest = files;
+  for (const field of known) {
+    const fitting = rest.filter((dropped) => accepts(field, dropped));
+    if (!fitting.length) continue;
+    fill(field, fitting);
+    rest = rest.filter((dropped) => !fitting.includes(dropped));
+  }
+  if (rest.length) fail(known.length ? `Nothing on this page takes ${rest[0].name}.` : "Choose an .ipa file.");
+}
+
 let inside = 0;
 function dragged(event: DragEvent, change: number) {
   if (!event.dataTransfer?.types.includes("Files") || !element("file")) return false;
   inside = change ? inside + change : 0;
-  document.body.classList.toggle("dropping", inside > 0);
+  const { classList } = document.body;
+  const own = fields().length > 0;
+  classList.toggle("dropping", inside > 0 && !own);
+  classList.toggle("dropping-into-fields", inside > 0 && own);
   return true;
 }
 addEventListener("dragenter", (event) => void dragged(event, 1));
@@ -283,10 +323,9 @@ addEventListener("dragover", (event) => {
   if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
 });
 addEventListener("drop", (event) => {
-  // Tweaks can be dropped on their own field.
-  if (!dragged(event, 0) || (event.target as Element).matches("input[type=file]")) return;
+  if (!dragged(event, 0)) return;
   event.preventDefault();
-  if (event.dataTransfer!.files.length) choose(event.dataTransfer!.files[0]);
+  receive(event.target as Element, [...event.dataTransfer!.files]);
 });
 addEventListener("beforeunload", (event) => {
   if (running) event.preventDefault();

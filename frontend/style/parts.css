@@ -598,6 +598,16 @@ input[type="file"]:not(.file input) {
     color 0.15s;
 }
 
+/* Something is being dragged over a page that has places for it. */
+.dropping-into-fields :is(.file, input[type="file"]:not(.file input)):not(:has(:disabled), :disabled),
+.dropping-into-fields details:not([open]):has(input[type="file"]:not(:disabled)) > summary {
+  background-color: var(--tint);
+  border-color: var(--accent);
+  color: var(--ink);
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+}
+
 #item-tweaks .file {
   justify-content: center;
   min-height: 72px;
