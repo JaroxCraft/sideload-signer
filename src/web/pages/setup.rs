@@ -78,6 +78,13 @@ pub fn setup(site: &Arc<Site>) -> Html {
             html! { input id=(name) name=(name) value=(value) autocomplete="off" autocapitalize="off" spellcheck="false" required disabled[locked]; },
         )
     };
+    let address = html! {
+        p { "Open this page at that address, log in and confirm it here." }
+        (form("/api/settings", false, field("PUBLIC_URL", "HTTPS address of this service", html! {
+            input id="PUBLIC_URL" name="PUBLIC_URL" type="url" value=[has_address.then_some(&settings.public_url)] pattern="https://.+" title="An address that starts with https://" placeholder="https://signer.example.com" autocomplete="off" required data-address;
+        }), "Use this address", "Saving"))
+    };
+    let address_locked = settings.is_locked("PUBLIC_URL");
     html! {
         header class="top" {
             h1 { "Set up signing" }
@@ -114,14 +121,11 @@ pub fn setup(site: &Arc<Site>) -> Html {
                 @if has_key { div class="wide" data-load="/partials/devices" { p class="muted" { "Asking Apple" } } }
             }))
             (step(state(has_address, true), "Set the address", "Your iPhone downloads apps from this address. iOS insists on HTTPS with a trusted certificate.", "How to get an HTTPS address", html! {
-                @if has_address { (good(html! { (settings.public_url) })) } @else {
-                    p { "Open this page at that address, log in and confirm it here." }
-                    @if !settings.is_locked("PUBLIC_URL") {
-                        (form("/api/settings", false, field("PUBLIC_URL", "HTTPS address of this service", html! {
-                            input id="PUBLIC_URL" name="PUBLIC_URL" type="url" pattern="https://.+" title="An address that starts with https://" placeholder="https://signer.example.com" autocomplete="off" required data-address;
-                        }), "Use this address", "Saving"))
-                    }
-                }
+                @if has_address {
+                    p class="good" data-saved-address=(settings.public_url) { (icon!("check")) (settings.public_url) }
+                    @if !address_locked { details { summary { "Change the address" } (address) } }
+                } @else if !address_locked { (address) }
+                @else { p { "It is set outside of this page, with " code { "PUBLIC_URL" } "." } }
             }))
         }
     }

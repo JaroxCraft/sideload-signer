@@ -72,6 +72,8 @@ Your iPhone downloads apps from this address. iOS only accepts HTTPS with a cert
 
 If the page doesn't open, nothing has been changed. Go back to the old address and check your reverse proxy.
 
+To use another address, open **Change the address** in this step. The step warns you if the saved address is not the one you opened the page with.
+
 ## After the setup
 
 The start page now shows your apps. It is still empty, so [sign your first app](/docs/first-app/).

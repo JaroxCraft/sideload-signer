@@ -44,10 +44,24 @@ export function readKeyId(input: HTMLInputElement) {
   field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-/** Whoever opens the page over HTTPS already has the right address. Others go there first. */
-export function fillAddress() {
+/** Warn if iPhones use another address than this page, and suggest this one if it is HTTPS. */
+export function checkAddress() {
+  const saved = document.querySelector<HTMLElement>("[data-saved-address]");
   const field = document.querySelector<HTMLInputElement>("[data-address]");
+  const differs = !!saved && new URL(saved.dataset.savedAddress!).origin !== location.origin;
+  if (differs) {
+    saved.className = "soon";
+    saved.closest("li")!.className = ""; // no longer done
+    saved.textContent = `iPhones download apps from ${saved.dataset.savedAddress}, but you opened this page at ${location.origin}.`;
+  }
   if (!field) return;
-  if (location.protocol === "https:") field.value ||= location.origin;
-  else field.form!.querySelector("button.primary")!.textContent = "Open this address";
+  if (differs) field.closest("details")!.open = true;
+  if (location.protocol === "https:" && (differs || !field.value)) field.value = location.origin;
+  nameAddressButton(field);
+}
+
+/** Another address than the one of this page is opened first, see `submitStep`. */
+export function nameAddressButton(field: HTMLInputElement) {
+  const isHere = URL.canParse(field.value) && new URL(field.value).origin === location.origin;
+  field.form!.querySelector("button.primary")!.textContent = isHere ? "Use this address" : "Open this address";
 }

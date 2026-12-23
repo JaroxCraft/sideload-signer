@@ -12,7 +12,7 @@ import { morphInside } from "./morph";
 import { visit } from "./navigate";
 import { attach, backToStandard, submitOptions, updateOverview } from "./review";
 import { discard, removeCredential, saveSettings, updateSaveBar, useStandard } from "./settings";
-import { fillAddress, readKeyId, showChosen, submitStep } from "./setup";
+import { checkAddress, nameAddressButton, readKeyId, showChosen, submitStep } from "./setup";
 import { bindUpload } from "./upload";
 
 const BUSY_REFRESH = 2000;
@@ -144,7 +144,9 @@ document.addEventListener("reset", (event) =>
   }),
 );
 document.addEventListener("input", (event) => {
-  const form = (event.target as HTMLInputElement).form;
+  const input = event.target as HTMLInputElement;
+  const form = input.form;
+  if ("address" in input.dataset) nameAddressButton(input);
   if (form?.id === "settings") updateSaveBar();
   if (form?.id !== "options") return;
   form.classList.add("changed");
@@ -155,7 +157,7 @@ function pageReady() {
   ready(document);
   bindUpload();
   updateSaveBar();
-  fillAddress();
+  checkAddress();
   void followJob(ready);
 }
 document.addEventListener("page-ready", pageReady);
