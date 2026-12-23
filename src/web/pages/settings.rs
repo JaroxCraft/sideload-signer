@@ -208,7 +208,7 @@ pub fn access(site: &Site) -> Html {
             }, control.choice("SESSION_DAYS", "Stay logged in", settings.session_days.into(), 30, &[1, 7, 30, 90, 365], |value| crate::count(value as usize, "day"))))
         }))
         (setting(html! { "API token" }, html! {
-            p { "Lets scripts and other programs sign apps. It cannot change these settings. " a href="/api" target="_blank" rel="noopener" { "How to use it" } }
+            p { "Lets scripts and other programs sign apps. It cannot change these settings. " a href="/api" target="_blank" rel="opener" { "How to use it" } }
             p class="effect" { "There is one at a time and it is shown once. A new one replaces it." }
         }, html! {
             div class="current" { b { @if has_token { "A token is active" } @else { "No token" } } p { @if has_token { "Only a fingerprint of it is stored" } @else { "Programs have no access" } } }

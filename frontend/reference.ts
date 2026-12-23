@@ -29,3 +29,15 @@ Scalar.createApiReference("#reference", {
     for (const [name, value] of Object.entries(OWN_PAGE)) requestBuilder.headers.set(name, value);
   },
 });
+
+// Opened from the app, "back" means its tab. Loading the app here would show it twice.
+if (window.opener) {
+  // The browser copied the app's memory of a running upload, which belongs to the other tab.
+  sessionStorage.clear();
+  document.querySelector(".bar-home")!.addEventListener("click", (event) => {
+    if (window.opener.closed) return;
+    event.preventDefault();
+    window.opener.focus();
+    window.close();
+  });
+}
