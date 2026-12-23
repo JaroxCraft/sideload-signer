@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - name: Test before publishing
-        run: make check
+        run: make check website-build
 
   release:
     needs: checks

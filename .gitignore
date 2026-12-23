@@ -8,9 +8,9 @@ secrets/
 *.ipa
 .env
 node_modules/
-# Built from frontend/ (bun run build). Docker and CI build them; they are not committed.
-/static/*
-!/static/favicon.svg
+.idea/
+# Built from frontend/ (make build). Docker and CI build them; they are not committed.
+/static/
 # Built website
 /website/dist/
 /website/.astro/

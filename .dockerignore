@@ -2,10 +2,8 @@
 !frontend
 !src
 !certs
-!static/favicon.svg
 !Cargo.toml
 !Cargo.lock
 !package.json
 !bun.lock
-!bunfig.toml
 !tsconfig.json

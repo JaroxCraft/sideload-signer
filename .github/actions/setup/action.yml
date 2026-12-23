@@ -1,5 +1,5 @@
 name: Set up Rust and Bun
-description: The tools for `make check`, with what earlier runs compiled.
+description: The tools for the checks, with what earlier runs compiled.
 
 runs:
   using: composite
@@ -10,5 +10,5 @@ runs:
     - run: rustup update stable --no-self-update && rustup component add clippy rustfmt
       shell: bash
     - uses: Swatinem/rust-cache@v2
-    - run: make install
+    - run: make install website-install
       shell: bash

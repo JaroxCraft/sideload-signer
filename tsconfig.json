@@ -9,5 +9,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["frontend/*.ts"]
+  "include": ["frontend/*.ts"],
+  "exclude": ["frontend/build.ts"]
 }

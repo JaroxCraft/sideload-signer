@@ -42,11 +42,8 @@ run this from the repository root. The first start compiles everything and takes
 make dev
 ```
 
-When the stack is ready, `make dev` prints the local URL. Use `make url` to print it again
-or `make open` to open it in your default browser. You can also start and open the app
-in one step with `make dev open`.
-
-Open the printed URL (default [localhost:8790](http://127.0.0.1:8790)) and choose a password. Without an Apple account you can inspect IPAs. Add credentials
+When the stack is ready, `make dev` prints its address. Open it
+(default [localhost:8790](http://127.0.0.1:8790)) and choose a password. Without an Apple account you can inspect IPAs. Add credentials
 in **Settings** to enable signing in the same container. Use `make stop` to shut down the local stack.
 
 ## Quick start

@@ -1,6 +1,6 @@
 //! Pieces that several pages use.
 
-/// A line icon by its name on lucide.dev. It has to be listed in `frontend/build.mjs`.
+/// A line icon by its name on lucide.dev. It has to be listed in `frontend/build.ts`.
 macro_rules! icon {
     ($name:literal) => {
         maud::Html::from_already_escaped(include_str!(concat!("../../../static/icons/", $name, ".svg")).to_owned())

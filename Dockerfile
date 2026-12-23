@@ -4,13 +4,13 @@
 # compose.dev.yaml runs this stage to rebuild them while you edit.
 FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS frontend
 WORKDIR /build
-COPY package.json bun.lock bunfig.toml tsconfig.json ./
+COPY package.json bun.lock tsconfig.json ./
 RUN bun install --frozen-lockfile
 COPY frontend/ ./frontend/
-CMD ["bun", "run", "dev"]
+CMD ["bun", "frontend/build.ts", "--watch"]
 
 FROM frontend AS frontend-build
-RUN bun run build
+RUN bun frontend/build.ts
 
 FROM rust:1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f AS rust
 WORKDIR /workspace
@@ -35,7 +35,7 @@ COPY --from=startup / /
 COPY --chmod=755 <<'SH' /usr/local/bin/develop
 #!/bin/sh
 # Compares times instead of waiting for file events, which Docker Desktop does not pass on reliably.
-changed() { find src certs static/favicon.svg Cargo.toml Cargo.lock -type f -printf '%T@ %p\n' | sort | md5sum; }
+changed() { find src certs Cargo.toml Cargo.lock -type f -printf '%T@ %p\n' | sort | md5sum; }
 stop() { kill "$server" 2>/dev/null; wait "$server" 2>/dev/null; }
 trap 'stop; exit 0' TERM INT
 while true; do
@@ -62,7 +62,6 @@ RUN mkdir src && echo 'fn main() {}' > src/main.rs && touch src/lib.rs \
 COPY src/ ./src/
 COPY certs/ ./certs/
 COPY --from=frontend-build /build/static/ ./static/
-COPY static/favicon.svg ./static/
 RUN touch src/main.rs src/lib.rs && CARGO_BUILD_WARNINGS=deny cargo build --release --locked
 
 # Production

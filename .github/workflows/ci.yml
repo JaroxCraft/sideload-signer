@@ -21,7 +21,7 @@ jobs:
       - name: Test
         run: make test
       - name: Build the website and check its links
-        run: make check-website
+        run: make website-build
 
   docker:
     runs-on: ubuntu-latest
