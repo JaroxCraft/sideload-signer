@@ -87,7 +87,7 @@ docker compose up -d --wait
 docker compose exec -u app sideload-signer cat /data/private/setup-code
 ```
 
-On Dockge, run `start cat /data/private/setup-code` in the container console.
+In the web console of a Docker manager, run `start cat /data/private/setup-code` instead.
 Open your HTTPS URL and enter the code to create your login password.
 In **Settings**, set the public HTTPS URL, upload the
 `.p12` and enter its password, then upload the `.p8` and enter both IDs. Save and check

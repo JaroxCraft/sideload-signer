@@ -2,7 +2,7 @@
 
 Start [compose.yaml](../compose.yaml) with `docker compose up -d`. All environment variables are optional.
 On first launch, run `docker compose exec -u app sideload-signer cat /data/private/setup-code`
-or use `start cat /data/private/setup-code` in the Dockge container console. Enter the code
+or use `start cat /data/private/setup-code` in the web console of a Docker manager. Enter the code
 in the browser to set your permanent password. Restarting before setup replaces the code.
 The service deletes the code once a login password is configured.
 
@@ -12,7 +12,7 @@ values. Complete or cancel pending jobs before saving. Changes apply immediately
 Use **Status** to verify Apple access after saving. Removing credentials disables new signing
 and leaves existing install links intact.
 
-Compose mounts `./data/` from the stack directory at `/data`. On Dockge, back up this folder
+Compose mounts `./data/` from the stack directory at `/data`. Back up this folder
 alongside the Compose file. The single container starts by assigning a root-owned
 `/data` folder to UID 1000, then drops privileges before starting the signer. It leaves files
 inside the folder untouched. If another UID owns the folder, ensure UID 1000 has write access.
@@ -45,4 +45,5 @@ saved value. Existing file mounts and password `_FILE` variables remain supporte
 | `HOST`, `PORT` | `0.0.0.0`, `8000` | Address the service listens on |
 
 The default deployment uses `latest` for stable releases. Set `SIGNER_VERSION` to a published
-version to pin it, or use `edge` to follow `main`.
+version to pin it, or use `edge` to follow `main`. Pull requests have test images such as `pr-32`;
+give those their own data folder.

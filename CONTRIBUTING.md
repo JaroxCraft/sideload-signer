@@ -99,6 +99,9 @@ make check    # formatting, clippy, types and all tests
 `make lint` and `make test` run parts of it. A separate CI job tests the development stack and the
 runtime image. To build that image locally, run `make docker-build`.
 
+Once these jobs pass, the image is published as `ghcr.io/jaroxcraft/sideload-signer:pr-<number>` for
+testing. Pull requests from forks are checked but not published, as GitHub gives them no write access.
+
 ## Conventions
 
 * **Commits** follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`,
