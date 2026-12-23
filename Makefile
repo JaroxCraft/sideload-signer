@@ -7,7 +7,7 @@ else
 OPEN = $(if $(filter Darwin,$(shell uname -s)),open,xdg-open)
 endif
 
-.PHONY: help install dev url open stop logs setup-code docker-build build test lint format check check-rust check-frontend
+.PHONY: help install dev url open stop logs setup-code docker-build build test lint format check check-rust check-frontend website check-website
 
 help:
 	@echo Docker development
@@ -19,12 +19,15 @@ help:
 	@echo   stop          Stop the development stack
 	@echo   docker-build  Build the local runtime image
 	@echo Native development with Rust and Bun
-	@echo   install       Install the frontend tools
+	@echo   install       Install the frontend and website tools
 	@echo   build         Build browser assets and the program
 	@echo   test          Build assets and run all tests
 	@echo   lint          Check formatting, types and common mistakes
 	@echo   format        Format all sources
 	@echo   check         Run all checks and tests
+	@echo Website and documentation with Bun
+	@echo   website       Preview the website with live reload
+	@echo   check-website Build the website and check its links
 
 dev:
 	$(COMPOSE) up --build --wait
@@ -55,6 +58,7 @@ docker-build:
 
 install:
 	bun install --frozen-lockfile
+	cd website && bun install --frozen-lockfile
 
 static/app.js: $(wildcard frontend/*) bun.lock
 	bun run build
@@ -78,4 +82,10 @@ format:
 	cargo fmt
 	bun run prettier --write frontend
 
-check: lint test
+website:
+	cd website && bun run dev
+
+check-website:
+	cd website && bun run build
+
+check: lint test check-website

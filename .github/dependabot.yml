@@ -23,6 +23,16 @@ updates:
       frontend:
         patterns: ["*"]
 
+  - package-ecosystem: bun
+    directory: /website
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      website:
+        patterns: ["*"]
+
   - package-ecosystem: docker
     directory: /
     schedule:

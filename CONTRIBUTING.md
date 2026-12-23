@@ -63,7 +63,7 @@ after checking data compatibility. Publishing an image does not restart a deploy
 Install GNU Make, [Rust](https://rustup.rs) and Bun.
 
 ```sh
-make install  # install the frontend tools
+make install  # install the frontend and website tools
 make test     # build browser assets and run all tests
 ```
 
@@ -85,11 +85,13 @@ The landing page and the documentation live in `website/`, an Astro project with
 The pages are Markdown files in `website/src/content/docs/docs/`.
 
 ```sh
-cd website
-bun install
-bun run dev    # preview with live reload
-bun run build  # build the site and check internal links
+make install        # once
+make website        # preview with live reload
+make check-website  # build the site and check internal links
 ```
+
+The steps of the setup in the app link to the headings in `setup.md`. When you rename one, rename the
+other. Changes in `website/` alone do not cause a release.
 
 ## Checks
 
@@ -101,10 +103,10 @@ With GNU Make, Rust and Bun installed, run the same checks as CI from the repo r
 
 ```sh
 make install
-make check    # formatting, clippy, types and all tests
+make check    # formatting, clippy, types, all tests and the website
 ```
 
-`make lint` and `make test` run parts of it. A second job builds and starts the runtime image. To build
+`make lint`, `make test` and `make check-website` run parts of it. A second job builds and starts the runtime image. To build
 that image locally, run `make docker-build`. The development stack has a workflow of its own
 (`development.yml`), which runs only when a file it depends on changes.
 
