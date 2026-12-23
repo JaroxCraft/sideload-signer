@@ -24,6 +24,14 @@ Open the page right after you start the container. Until a password is set, anyo
 
 The start page now leads you through the rest: your Apple account, a certificate, your iPhone and an HTTPS address. Each step in the app links to its explanation in [The setup, step by step](/docs/setup/).
 
+### On a network you don't trust
+
+The address above is not encrypted. Others on the same network could read your password and the Apple key you upload. At home that is usually fine. Otherwise [set up HTTPS](/docs/https/) first and open that address, or use an SSH tunnel for the setup. Run this on your computer, then open `http://localhost:8000`:
+
+```sh
+ssh -L 8000:localhost:8000 <user>@<your server>
+```
+
 ## If it asks for a setup code
 
 An instance that already holds credentials or apps, but has no password, asks for a one-time code. This happens after you [reset the password](/docs/configuration/#reset-a-forgotten-password). Read the code on your server:

@@ -30,6 +30,6 @@ There is one trade-off. The **App ID** registered in your account has to be uniq
 
 ## How long apps last
 
-An app opens until its profile expires, usually after a year and never later than your certificate. Profiles are renewed when you sign an app with less than 30 days left.
+An app opens until its profile expires, usually after a year and never later than your certificate. Profiles are renewed when you sign an app with less than 30 days left, but only if your certificate lasts more than a day longer than the profile.
 
-The start page shows the time left for every app. [Sign it again](/docs/first-app/#sign-it-again) before it runs out. If your certificate ends at the same time, replace that first.
+The start page shows the time left for every app. [Sign it again](/docs/first-app/#sign-it-again) before it runs out. If your certificate ends around the same time, signing again changes nothing until you [replace the certificate](/docs/apple-credentials/).

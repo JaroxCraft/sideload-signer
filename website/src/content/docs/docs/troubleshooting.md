@@ -81,4 +81,4 @@ Press **Change and sign** and choose **Player controls on the lock screen**. The
 
 ## Still stuck?
 
-[Open an issue](https://github.com/JaroxCraft/sideload-signer/issues) and attach the job log. It contains no secrets. For more detail, set `LOG_LEVEL` to `DEBUG` and check `docker compose logs`.
+[Open an issue](https://github.com/JaroxCraft/sideload-signer/issues) and attach the job log. It contains no passwords or keys, but it names your devices and the app. Read it first and remove what you don't want to be public. For more detail, set `LOG_LEVEL` to `DEBUG` and check `docker compose logs`.

@@ -61,10 +61,12 @@ Failed logins are logged with the address of your proxy. To log the visitor's ad
 
 ```yaml title="compose.yaml"
 environment:
-  TRUSTED_PROXIES: 172.16.0.0/12
+  TRUSTED_PROXIES: 172.18.0.1
 ```
 
-Use the address the container sees. For a proxy on the same machine or in another container, that is usually in Docker's range as shown here. Separate several addresses with commas.
+Use the address the container sees. To find it, enter a wrong password through your proxy and look for `Failed login from` in `docker compose logs`. Separate several addresses with commas.
+
+List only your proxies. Anything else at a trusted address, such as another container, could fake the address in the log.
 
 ## Close the plain HTTP port
 

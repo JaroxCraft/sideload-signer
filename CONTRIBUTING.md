@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping! Bug reports with a job log (download it from the job page; it contains no secrets)
+Thanks for helping! Bug reports with a job log (download it from the job page; it names your devices, so check it first)
 are just as welcome as pull requests.
 
 Every command is in the [Makefile](Makefile). `make` lists them, with those of the website apart from the rest.

@@ -27,5 +27,5 @@ body:
     id: log
     attributes:
       label: Job log
-      description: Download it from the job page. It contains no secrets.
+      description: Download it from the job page. It contains no passwords or keys, but names your devices. Remove what should not be public.
       render: text

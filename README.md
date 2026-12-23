@@ -64,6 +64,9 @@ your iPhone trusts.
 Every step links to its explanation in [the setup guide](https://sideload.jarox.dev/docs/setup/).
 
 > [!IMPORTANT]
+> The first address is not encrypted. On a network you don’t fully trust, [use HTTPS or an SSH tunnel](https://sideload.jarox.dev/docs/install/#on-a-network-you-dont-trust)
+> before you enter a password or upload keys.
+>
 > Keep the service on a private network or behind a VPN. iOS downloads builds without logging in,
 > so anyone with a build’s install link can download it. Treat the link and QR code as secrets.
 

@@ -73,6 +73,8 @@ This removes the login password and leaves everything else as it is.
    docker compose restart
    ```
 
+   If you changed `DATA_DIR`, use that path instead of `/data`, also in the next step.
+
 2. [Read the setup code](/docs/install/#if-it-asks-for-a-setup-code) and choose a password.
 
 If you set `APP_PASSWORD`, change the variable instead.
