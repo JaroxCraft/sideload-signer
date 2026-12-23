@@ -38,8 +38,10 @@
   --sl-text-h2: 1.5rem;
   --sl-text-h3: 1.1875rem;
   --sl-text-h4: 1rem;
-  --sl-content-width: 44rem;
-  --sl-sidebar-width: 17rem;
+  --sl-text-body: 1.0625rem;
+  --sl-content-width: 56rem;
+  --sl-sidebar-width: 16rem;
+  --toc-width: 14rem;
 }
 
 body {
@@ -69,6 +71,23 @@ site-search > button {
   background: var(--surface);
 }
 
+/* The search is in the middle of the window, whatever is beside it. */
+@media (min-width: 50rem) {
+  header .header {
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, 28rem) minmax(max-content, 1fr);
+  }
+  header .header .right-group {
+    justify-self: end;
+  }
+  site-search {
+    width: 100%;
+  }
+  site-search > button {
+    width: 100%;
+    max-width: none;
+  }
+}
+
 /* The sheet */
 .main-frame > .lg\:sl-flex {
   min-height: calc(100vh - var(--sl-nav-height));
@@ -80,6 +99,17 @@ site-search > button {
 @media (min-width: 50rem) {
   [data-has-sidebar] .main-frame > .lg\:sl-flex {
     border-start-start-radius: 16px;
+  }
+}
+
+/* The text gets all the room the list of headings does not need. */
+@media (min-width: 72rem) {
+  .right-sidebar-container {
+    width: var(--toc-width);
+  }
+  [data-has-sidebar][data-has-toc] .main-pane {
+    --sl-content-margin-inline: auto;
+    width: calc(100% - var(--toc-width));
   }
 }
 
