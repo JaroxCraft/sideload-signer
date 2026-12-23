@@ -1,0 +1,849 @@
+/* Pieces that are the same on every page. */
+
+.button {
+  align-items: center;
+  background: var(--raised);
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-weight: 550;
+  gap: 8px;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  text-decoration: none;
+  transition:
+    background-color 0.15s,
+    transform 0.15s var(--ease);
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.button.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
+}
+
+.button.danger {
+  color: var(--bad);
+}
+
+.button.quiet {
+  background: none;
+  color: var(--soon);
+  padding: 0 8px;
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.link {
+  background: none;
+  border: 0;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  position: relative;
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 3px;
+}
+
+/* Small to look at, large enough to hit. */
+.link::after {
+  content: "";
+  inset: -12px -8px;
+  position: absolute;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.icon {
+  background: var(--raised);
+  border-radius: 22.5%;
+  flex: none;
+  object-fit: cover;
+  outline: 1px solid rgb(128 128 128 / 0.2);
+  outline-offset: -1px;
+}
+
+.icon.small {
+  height: 40px;
+  width: 40px;
+}
+
+.icon.big {
+  height: 72px;
+  width: 72px;
+}
+
+.icon.huge {
+  height: 96px;
+  width: 96px;
+}
+
+.blank {
+  color: var(--muted);
+  display: grid;
+  font-size: 18px;
+  font-weight: 600;
+  place-items: center;
+}
+
+.big.blank,
+.huge.blank {
+  font-size: 34px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  min-width: 0;
+  padding: 24px;
+}
+
+.card > header {
+  margin-bottom: 16px;
+}
+
+.card > header p {
+  color: var(--muted);
+}
+
+.card > h2 + * {
+  margin-top: 12px;
+}
+
+.columns {
+  align-items: start;
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr) 368px;
+}
+
+.grid {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+}
+
+.heading {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.heading > :first-child {
+  flex: 1;
+}
+
+.hero {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+}
+
+.hero > div:not(.actions) {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.hero p {
+  color: var(--muted);
+  font-size: 17px;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.file-name {
+  display: block;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.hero .file-name {
+  color: var(--ink);
+  font-size: 15px;
+}
+
+/* Lists */
+
+/* Why something failed is shown in full. */
+.entries .bad {
+  white-space: normal;
+}
+
+.lines {
+  margin: 0 -12px -8px;
+}
+
+.lines:first-child {
+  margin-top: -8px;
+}
+
+.row {
+  align-items: center;
+  border-radius: 12px;
+  display: flex;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 12px;
+  text-decoration: none;
+  transition: background-color 0.15s;
+}
+
+.row > .line {
+  color: var(--muted);
+}
+
+.what {
+  flex: 1;
+  min-width: 0;
+}
+
+.what b,
+.what small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.what b span {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.what .soon {
+  color: var(--soon);
+}
+
+.what .bad {
+  color: var(--bad);
+}
+
+.state {
+  align-items: center;
+  display: flex;
+  flex: none;
+  font-size: 14px;
+  gap: 8px;
+}
+
+.state::before {
+  background: var(--edge);
+  border-radius: 50%;
+  content: "";
+  height: 8px;
+  width: 8px;
+}
+
+.state.done::before {
+  background: var(--good);
+}
+
+.state.failed::before {
+  background: var(--bad);
+}
+
+.state.review::before,
+.state.running::before {
+  background: var(--accent);
+}
+
+.when {
+  color: var(--muted);
+  flex: none;
+  font-size: 14px;
+  text-align: right;
+  width: 108px;
+}
+
+dl {
+  display: grid;
+  gap: 10px 20px;
+  grid-template-columns: minmax(96px, max-content) minmax(0, 1fr);
+}
+
+dt {
+  color: var(--muted);
+}
+
+dd {
+  overflow-wrap: anywhere;
+}
+
+progress {
+  appearance: none;
+  background: var(--raised);
+  border: 0;
+  border-radius: 99px;
+  display: block;
+  height: 6px;
+  margin: 10px 0;
+  overflow: hidden;
+  width: 100%;
+}
+
+progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress::-webkit-progress-value {
+  background: var(--bar, var(--accent));
+  border-radius: 99px;
+  transition: width 0.4s var(--ease);
+}
+
+progress::-moz-progress-bar {
+  background: var(--bar, var(--accent));
+  border-radius: 99px;
+}
+
+.notice {
+  background: var(--tint);
+  border-radius: var(--card-radius);
+  overflow-wrap: anywhere;
+  padding: 16px 20px;
+}
+
+.notice > * + * {
+  margin-top: 10px;
+}
+
+.notice h2 .line {
+  color: var(--soon);
+  margin-right: 10px;
+}
+
+.notice.wrong h2,
+.notice.wrong h2 .line {
+  color: var(--bad);
+}
+
+.notice li {
+  max-width: 90ch;
+}
+
+.notice li + li {
+  margin-top: 8px;
+}
+
+.notice ol {
+  counter-reset: step;
+}
+
+.notice ol li {
+  counter-increment: step;
+  padding-left: 32px;
+  position: relative;
+}
+
+.notice ol li::before {
+  color: var(--soon);
+  content: counter(step);
+  font-weight: 650;
+  left: 4px;
+  position: absolute;
+}
+
+/* What opens */
+
+summary {
+  align-items: center;
+  border-radius: var(--radius);
+  cursor: pointer;
+  display: flex;
+  font-weight: 600;
+  gap: 10px;
+  list-style: none;
+  min-height: 44px;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary::before {
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  content: "";
+  flex: none;
+  height: 7px;
+  margin: 0 4px;
+  transform: rotate(-45deg);
+  transition: transform 0.2s var(--ease);
+  width: 7px;
+}
+
+[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+details.card {
+  padding-bottom: 12px;
+  padding-top: 12px;
+}
+
+details.card[open] {
+  padding-bottom: 24px;
+}
+
+details.card > dl,
+details.card > .heading {
+  margin-top: 8px;
+}
+
+details.card h3,
+#job-tech {
+  margin-top: 24px;
+}
+
+details.card .heading h3 {
+  margin-top: 0;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  font-size: 14px;
+  margin-top: 8px;
+  width: 100%;
+}
+
+th,
+td {
+  border-top: 1px solid var(--line);
+  min-width: 110px;
+  padding: 10px 20px 10px 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  border: 0;
+  color: var(--muted);
+  font-weight: 450;
+  white-space: nowrap;
+}
+
+td.code {
+  overflow-wrap: anywhere;
+}
+
+.log {
+  background: var(--code);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  margin-top: 12px;
+  max-height: 420px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 14px 16px;
+}
+
+.log time {
+  color: var(--muted);
+  margin-right: 14px;
+}
+
+.log .warning {
+  color: var(--soon);
+}
+
+.log .error {
+  color: var(--bad);
+}
+
+.log:not(.all) .debug {
+  display: none;
+}
+
+/* Forms */
+
+fieldset {
+  border: 0;
+  padding: 0;
+}
+
+label {
+  cursor: pointer;
+}
+
+.fields,
+.pairs {
+  display: grid;
+  gap: 20px 24px;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+}
+
+.pairs {
+  gap: 0 32px;
+}
+
+.fields + .pairs {
+  margin-top: 20px;
+}
+
+.fields .wide {
+  grid-column: 1 / -1;
+}
+
+.item > label:not(.switch),
+.field > label:not(.check) {
+  display: block;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+
+.hint {
+  margin-top: 6px;
+}
+
+input:not([type="checkbox"], [type="radio"]),
+select,
+textarea {
+  appearance: none;
+  background-color: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  min-height: 44px;
+  padding: 9px 12px;
+  transition: border-color 0.15s;
+  width: 100%;
+}
+
+select {
+  /* An arrow of two triangles; the security policy allows no images inside a style sheet. */
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(-45deg, transparent 50%, var(--muted) 50%);
+  background-position:
+    right 20px center,
+    right 14px center;
+  background-repeat: no-repeat;
+  background-size: 6px 6px;
+  padding-right: 40px;
+}
+
+textarea {
+  resize: vertical;
+}
+
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+input:disabled,
+select:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+input[type="file"]:not(.file input) {
+  border-style: dashed;
+  font-size: 15px;
+}
+
+::file-selector-button {
+  background: var(--raised);
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  font-weight: 550;
+  margin-right: 12px;
+  padding: 1px 12px;
+}
+
+/* A place to drop files on. The real control lies invisibly on top. */
+.file {
+  align-items: center;
+  border: 1px dashed var(--edge);
+  border-radius: var(--radius);
+  color: var(--muted);
+  display: flex;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 14px;
+  position: relative;
+  transition:
+    border-color 0.15s,
+    color 0.15s;
+}
+
+#item-tweaks .file {
+  justify-content: center;
+  min-height: 72px;
+  text-align: center;
+}
+
+.file input {
+  cursor: pointer;
+  height: 100%;
+  inset: 0;
+  opacity: 0;
+  position: absolute;
+}
+
+.file:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.switch {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+  min-height: 52px;
+  padding: 6px 0;
+}
+
+.switch span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.switch small {
+  display: block;
+  line-height: 1.35;
+}
+
+.switch input {
+  appearance: none;
+  background: var(--edge);
+  border-radius: 99px;
+  cursor: pointer;
+  flex: none;
+  height: 26px;
+  position: relative;
+  transition: background-color 0.2s;
+  width: 44px;
+}
+
+.switch input::before {
+  background: #fff;
+  border-radius: 50%;
+  content: "";
+  height: 20px;
+  left: 3px;
+  position: absolute;
+  top: 3px;
+  transition: transform 0.2s var(--ease);
+  width: 20px;
+}
+
+.switch input:checked {
+  background: var(--accent);
+}
+
+.switch input:checked::before {
+  transform: translateX(18px);
+}
+
+.check {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.check input,
+.choice input {
+  accent-color: var(--accent);
+  flex: none;
+  height: 20px;
+  width: 20px;
+}
+
+.choices {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+}
+
+.choice {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.choice:has(:checked) {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+
+.choice span {
+  font-weight: 500;
+}
+
+.choice small {
+  display: block;
+  font-weight: 400;
+}
+
+/* What floats */
+
+dialog {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--float);
+  color: inherit;
+  margin: auto;
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 24px;
+  width: 100%;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+
+dialog p {
+  color: var(--muted);
+  margin-top: 8px;
+}
+
+dialog code {
+  background: var(--raised);
+  border-radius: var(--radius);
+  display: block;
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+  padding: 12px 14px;
+}
+
+dialog .actions {
+  justify-content: end;
+  margin-top: 24px;
+}
+
+.toast {
+  align-items: center;
+  background: var(--ink);
+  border-radius: 12px;
+  bottom: 24px;
+  box-shadow: var(--float);
+  color: var(--ground);
+  display: flex;
+  font:
+    550 15px/1.4 "Onest",
+    sans-serif;
+  gap: 8px;
+  left: 50%;
+  max-width: calc(100vw - 32px);
+  min-height: 48px;
+  padding: 0 18px;
+  position: fixed;
+  transform: translateX(-50%);
+  width: max-content;
+  z-index: 6;
+}
+
+.toast .button {
+  color: inherit;
+  margin-right: -10px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .button:hover:not(:disabled) {
+    background: var(--hover);
+  }
+
+  .button.primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+
+  .button.quiet:hover,
+  .toast .button:hover:not(:disabled) {
+    background: none;
+    text-decoration: underline;
+  }
+
+  .row:hover,
+  .tabs a:hover {
+    background: var(--raised);
+  }
+
+  .tabs a:hover,
+  .back:hover,
+  .file:hover {
+    color: var(--ink);
+  }
+
+  .file:hover,
+  .choice:hover,
+  input:hover:not(:disabled, [type="checkbox"], [type="radio"]),
+  select:hover:not(:disabled) {
+    border-color: var(--ink);
+  }
+}
+
+@media (max-width: 1240px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 860px) {
+  .card {
+    padding: 20px 16px;
+  }
+
+  .icon.huge {
+    height: 72px;
+    width: 72px;
+  }
+
+  .hero > div:not(.actions) {
+    flex-basis: 180px;
+  }
+
+  .hero .actions,
+  .hero .actions .primary {
+    width: 100%;
+  }
+
+  .hero .actions .button:not(:only-child) {
+    flex: 1 0 auto;
+  }
+
+  .toast {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+}

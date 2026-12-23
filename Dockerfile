@@ -1,30 +1,8 @@
 # syntax=docker/dockerfile:1
-FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
-# Compile the patched signer without shipping the compiler.
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS zsign
-ARG ZSIGN_VERSION
-WORKDIR /src
-RUN apt-get update && apt-get install -y --no-install-recommends g++ make libssl-dev pkg-config patch
-
-COPY zsign/upstream/ ./
-COPY zsign/*.patch /patches/
-RUN <<'SH'
-set -eu
-test -f build/linux/Makefile || { echo "Run git submodule update --init"; exit 1; }
-
-# The patch and upstream files must use the same line endings on Windows checkouts.
-find src build/linux /patches -type f -exec sed -i 's/\r$//' {} +
-for file in /patches/*.patch; do
-    patch -p1 --forward --batch < "$file"
-done
-make -C build/linux -j"$(nproc)" ${ZSIGN_VERSION:+VERSION="${ZSIGN_VERSION#v}"}
-./bin/zsign -v
-SH
-
-# Browser assets from the TypeScript and CSS in frontend/. Only the built files are shipped.
+# Browser assets from the TypeScript and CSS in frontend/.
 # compose.dev.yaml runs this stage to rebuild them while you edit.
-FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS frontend
+FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS frontend
 WORKDIR /build
 COPY package.json bun.lock bunfig.toml tsconfig.json ./
 RUN bun install --frozen-lockfile
@@ -34,49 +12,67 @@ CMD ["bun", "run", "dev"]
 FROM frontend AS frontend-build
 RUN bun run build
 
-# The package source with the built assets, for the wheel below. Not part of the image.
-FROM scratch AS package
-COPY src/ /src/
-COPY --from=frontend-build /build/src/sideload_signer/web/static/ /src/sideload_signer/web/static/
-
-# Shared runtime
-FROM python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e AS base
+FROM rust:1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f AS rust
 WORKDIR /workspace
-ENV PATH="/opt/venv/bin:$PATH" UV_PROJECT_ENVIRONMENT=/opt/venv UV_NO_CACHE=1
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HOME=/data
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl libssl3t64 zstd \
-    && rm -rf /var/lib/apt/lists/*
-RUN useradd --system --uid 1000 --user-group --home-dir /data --create-home app
-COPY --from=zsign /src/bin/zsign /usr/local/bin/
-
-# Docker creates a missing bind mount as root. Leave existing files alone.
+# Everything the container needs to start, shared by development and production.
+FROM scratch AS startup
 COPY --chmod=755 <<'SH' /usr/local/bin/start
 #!/bin/sh
 set -e
+# Docker creates a missing bind mount as root. Leave existing files alone.
 if [ "$(id -u)" = 0 ]; then
     chown --no-dereference --from=root app /data
     exec setpriv --reuid=app --regid=app --clear-groups "$@"
 fi
 exec "$@"
 SH
-ENTRYPOINT ["/usr/local/bin/start"]
+
+# Development: compiles the source mounted by Compose and starts it again after every change.
+FROM rust AS dev
+RUN useradd --system --uid 1000 --user-group --home-dir /data --create-home app
+COPY --from=startup / /
+COPY --chmod=755 <<'SH' /usr/local/bin/develop
+#!/bin/sh
+# Compares times instead of waiting for file events, which Docker Desktop does not pass on reliably.
+changed() { find src certs static/favicon.svg Cargo.toml Cargo.lock -type f -printf '%T@ %p\n' | sort | md5sum; }
+stop() { kill "$server" 2>/dev/null; wait "$server" 2>/dev/null; }
+trap 'stop; exit 0' TERM INT
+while true; do
+    current=$(changed)
+    if cargo build --locked; then
+        [ -z "$server" ] || stop
+        start "$CARGO_TARGET_DIR/debug/sideload-signer" &
+        server=$!
+    fi
+    while [ "$current" = "$(changed)" ]; do sleep 1; done
+done
+SH
+ENV CARGO_TARGET_DIR=/target HOME=/data
 EXPOSE 8000
-HEALTHCHECK --interval=60s --timeout=5s --start-period=20s CMD curl -fsS http://127.0.0.1:8000/healthz
+HEALTHCHECK CMD ["/target/debug/sideload-signer", "healthcheck"]
+CMD ["develop"]
 
-COPY pyproject.toml uv.lock README.md ./
-RUN --mount=from=uv,source=/uv,target=/bin/uv uv sync --locked --no-dev --no-install-project
-
-# Development uses the source mounted by Compose.
-FROM base AS dev
-RUN --mount=from=uv,source=/uv,target=/bin/uv uv sync --locked --no-install-project
-ENV PYTHONPATH=/workspace/src
-CMD ["uvicorn", "devserver:create", "--factory", "--host", "0.0.0.0", "--reload", "--reload-dir", "/workspace/src"]
+FROM rust AS build
+# Dependencies change rarely, so they get a layer of their own. The empty program uses none of them,
+# which is the only thing cargo could warn about here.
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir src && echo 'fn main() {}' > src/main.rs && touch src/lib.rs \
+    && CARGO_BUILD_WARNINGS=allow cargo build --release --locked && rm -r src
+COPY src/ ./src/
+COPY certs/ ./certs/
+COPY --from=frontend-build /build/static/ ./static/
+COPY static/favicon.svg ./static/
+RUN touch src/main.rs src/lib.rs && CARGO_BUILD_WARNINGS=deny cargo build --release --locked
 
 # Production
-FROM base AS runtime
-RUN --mount=from=uv,source=/uv,target=/bin/uv \
-    --mount=from=package,source=/src,target=/workspace/src \
-    uv sync --locked --no-dev --no-editable
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS runtime
+RUN useradd --system --uid 1000 --user-group --home-dir /data --create-home app
+COPY --from=startup / /
+COPY --from=build /workspace/target/release/sideload-signer /usr/local/bin/
+ENV HOME=/data
 WORKDIR /data
+ENTRYPOINT ["/usr/local/bin/start"]
+EXPOSE 8000
+HEALTHCHECK --interval=60s --timeout=5s --start-period=20s CMD ["sideload-signer", "healthcheck"]
 CMD ["sideload-signer"]

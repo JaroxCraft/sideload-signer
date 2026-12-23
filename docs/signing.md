@@ -9,8 +9,9 @@
 3. **Provision**: for each bundle ensure an explicit App ID (`<bundle id>.<TEAMID>` for the app,
    `<app id>.<TEAMID>.<suffix>` for extensions – the same scheme Sideloadly uses, so existing IDs are
    reused), enable Push on the app and find or create an Ad Hoc profile with your Distribution
-   certificate and all registered devices.
-4. **Sign** with [zsign](https://github.com/zhlynn/zsign) plus a small patch (see below).
+   certificate and all registered devices. A profile with less than 30 days left is replaced, unless the
+   certificate ends then too.
+4. **Sign** every program, library and bundle (see below).
 5. **Verify** every bundle: signature and embedded profile agree, the App ID belongs to the bundle,
    the app has production push. Failing extensions are removed and the app is signed again.
 6. **Publish** the build with an `itms-services://` install link, a public install page and a QR code.
@@ -31,18 +32,15 @@ there once and sign again.
 
 Tweaks like *zxPluginsInject* redirect every app-group access into the **first** group of each
 process's entitlements. Apple returns a profile's groups in arbitrary order, so Sideload Signer picks
-the group most bundles share and the patched zsign puts it first everywhere. Without this, for example,
+the group most bundles share and puts it first everywhere. Without this, for example,
 Instagram's notification previews stay empty.
 
-## Changes to zsign
+## What a signature contains
 
-[`zsign/sideloadly-appids-and-app-groups.patch`](../zsign/sideloadly-appids-and-app-groups.patch) is
-applied during the Docker build to the zsign commit pinned by the `zsign/upstream` submodule.
-Dependabot proposes each new upstream commit as a pull request; CI then checks that the patch still
-applies and zsign builds.
+The signature of every program holds a SHA-256 hash of each 4 KB page, the entitlements as XML and DER,
+a requirement naming the bundle and certificate, and a CMS signature with the certificate chain. Bundles
+also get a `_CodeSignature/CodeResources` file with the hashes of everything inside. The layout is the
+one [zsign](https://github.com/zhlynn/zsign) writes.
 
-- `bundle.cpp`: upstream assigns a profile to an extension only when the profile's App ID ends with
-  the extension's bundle ID. Sideloadly-style IDs put the team in the middle
-  (`TEAM.com.app.TEAM.ext`), so the match also compares after removing the team segments.
-- `openssl.cpp`: `ZSIGN_PRIMARY_GROUP_PREFIX` moves the matching app group to the front of every
-  bundle's entitlements.
+Programs are hashed while they are read, without unpacking the IPA. Everything the signature does not
+touch is copied from the original archive in its compressed form.

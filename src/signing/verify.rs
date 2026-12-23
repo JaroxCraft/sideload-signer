@@ -1,0 +1,191 @@
+//! Checking a signed IPA before it is offered for installation.
+//!
+//! The finished file is opened again and read like iOS would: signature, embedded profile and bundle
+//! ID of every part must belong together, and every hash in the signature must match the program.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use serde::Serialize;
+use serde_json::Value;
+use utoipa::ToSchema;
+
+use crate::archive::Archive;
+use crate::hashing::hash_pages;
+use crate::ipa::inspect::{find_app, nested_bundles, read_info};
+use crate::ipa::macho::{self, Program};
+use crate::ipa::plists;
+use crate::ipa::profile::{ProfileInfo, app_groups};
+use crate::ipa::tree::Tree;
+use crate::limits;
+
+/// What a signed part really contains.
+#[derive(Debug, Default, Clone, Serialize, ToSchema)]
+#[schema(as = Check)]
+pub struct BundleCheck {
+    pub relpath: String,
+    pub bundle_id: String,
+    /// In the signature.
+    pub app_id: String,
+    /// In the profile.
+    pub profile_app_id: String,
+    /// `production` receives the vendor's push.
+    #[schema(required)]
+    pub aps_environment: Option<String>,
+    pub first_app_group: String,
+    /// The app's first group, set only when this extension's differs and a tweak makes that matter.
+    #[serde(rename = "app_group_differs_from")]
+    pub main_group_if_different: String,
+    pub errors: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+impl BundleCheck {
+    pub fn ok(&self) -> bool {
+        self.errors.is_empty()
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CheckResult {
+    #[serde(flatten)]
+    check: BundleCheck,
+    ok: bool,
+}
+
+/// The signed app, read again. Empty before that.
+#[derive(Serialize, ToSchema)]
+pub struct Verification {
+    #[schema(required = false)]
+    ok: bool,
+    #[schema(required = false)]
+    bundles: Vec<CheckResult>,
+    /// Only in builds of version 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    legacy_lines: Option<Vec<String>>,
+}
+
+pub struct VerifyReport {
+    pub bundles: Vec<BundleCheck>,
+}
+
+impl VerifyReport {
+    pub fn ok(&self) -> bool {
+        !self.bundles.is_empty() && self.bundles.iter().all(BundleCheck::ok)
+    }
+
+    pub fn to_json(&self) -> Value {
+        let bundles = self.bundles.iter().map(|check| CheckResult { check: check.clone(), ok: check.ok() }).collect();
+        let result = Verification { ok: self.ok(), bundles, legacy_lines: None };
+        serde_json::to_value(result).expect("checks are plain data")
+    }
+}
+
+/// A bundle fails when iOS would refuse it. Differing first app groups are only a warning, because
+/// they matter only for tweaks that redirect app groups.
+pub fn verify(ipa: &Path, redirects_app_groups: bool) -> Result<VerifyReport, String> {
+    let unreadable = |error: std::io::Error| format!("The signed IPA is unreadable: {error}");
+    let mut tree = Tree::new(Archive::open(ipa).map_err(unreadable)?).map_err(unreadable)?;
+    let mut app_warnings = Vec::new();
+    let app = find_app(&mut tree, &mut app_warnings)?;
+    let prefix = format!("{app}/");
+    let nested = nested_bundles(&tree, &app);
+    let mut bundles = Vec::new();
+    let mut main_group = String::new();
+    for relpath in std::iter::once("").chain(nested.iter().map(String::as_str)) {
+        let folder = if relpath.is_empty() { app.clone() } else { format!("{prefix}{relpath}") };
+        let Ok(info) = read_info(&tree, &folder) else { continue };
+        let mut check = BundleCheck {
+            relpath: relpath.to_owned(),
+            bundle_id: plists::text(&info, &["CFBundleIdentifier"]),
+            ..Default::default()
+        };
+        if relpath.is_empty() {
+            check.warnings.extend(std::mem::take(&mut app_warnings));
+        }
+        let path = format!("{folder}/{}", plists::text(&info, &["CFBundleExecutable"]));
+        match tree.read(&path, limits::PROGRAM_BYTES + (64 << 20)) {
+            Ok(data) if !macho::slices(&data).is_empty() => {
+                let program = macho::inspect(&data);
+                if !hashes_match(&data) {
+                    check.errors.push("the signature does not match the program".into());
+                }
+                let profile = tree.read(&format!("{folder}/embedded.mobileprovision"), limits::PLIST_BYTES);
+                check_signature(&mut check, &program, profile.ok().map(|data| data.into_owned()));
+                check_push_and_groups(&mut check, &program, &main_group, redirects_app_groups);
+                if relpath.is_empty() {
+                    main_group = check.first_app_group.clone();
+                }
+            }
+            _ => check.errors.push("executable missing".into()),
+        }
+        bundles.push(check);
+    }
+    Ok(VerifyReport { bundles })
+}
+
+/// Signature, embedded profile and bundle ID must all name the same App ID.
+fn check_signature(check: &mut BundleCheck, program: &Program, profile: Option<Vec<u8>>) {
+    let app_ids: BTreeSet<String> = program
+        .entitlements_per_slice
+        .iter()
+        .map(|entitlements| plists::text(entitlements, &["application-identifier"]))
+        .collect();
+    check.app_id = app_ids.first().cloned().unwrap_or_default();
+    if app_ids.len() != 1 || check.app_id.is_empty() {
+        check.errors.push("not signed with an App ID (or the slices disagree)".into());
+    }
+    match profile.map(ProfileInfo::parse) {
+        Some(Ok(profile)) => check.profile_app_id = profile.application_identifier,
+        _ => check.errors.push("no provisioning profile embedded".into()),
+    }
+    let (app_id, profile_id) = (&check.app_id, &check.profile_app_id);
+    if !profile_id.is_empty() && app_id != profile_id {
+        check.errors.push(format!("signature ({app_id}) and profile ({profile_id}) disagree"));
+    }
+    if !app_id.is_empty() && !belongs_to(app_id, &check.bundle_id) {
+        check.errors.push(format!("App ID {app_id} does not belong to {}", check.bundle_id));
+    }
+}
+
+/// `TEAM.com.vendor.app` belongs to `com.vendor.app`, and so does the form with the team inserted,
+/// `TEAM.com.vendor.app.TEAM`.
+fn belongs_to(app_id: &str, bundle_id: &str) -> bool {
+    let (team, rest) = app_id.split_once('.').unwrap_or((app_id, ""));
+    rest == bundle_id || rest.replace(&format!(".{team}"), "") == bundle_id
+}
+
+fn check_push_and_groups(check: &mut BundleCheck, program: &Program, main_group: &str, redirects: bool) {
+    let entitlements = program.entitlements().cloned().unwrap_or_default();
+    check.aps_environment = Some(plists::text(&entitlements, &["aps-environment"])).filter(|value| !value.is_empty());
+    check.first_app_group = app_groups(&entitlements).into_iter().next().unwrap_or_default();
+    if check.relpath.is_empty() {
+        if check.aps_environment.as_deref() != Some("production") {
+            check
+                .warnings
+                .push("The app is not signed for production push; vendor notifications will not arrive.".into());
+        }
+    } else if redirects
+        && !check.first_app_group.is_empty()
+        && !main_group.is_empty()
+        && check.first_app_group != main_group
+    {
+        check.main_group_if_different = main_group.to_owned();
+    }
+}
+
+/// Recompute the page hashes and compare them with the ones in the signature.
+fn hashes_match(data: &[u8]) -> bool {
+    let check = |slice: &[u8]| -> Option<bool> {
+        let (_, commands) = macho::commands(slice)?;
+        let command = commands.iter().find(|command| command.kind == macho::LC_CODE_SIGNATURE)?;
+        let start = macho::u32_le(slice, command.at + 8)? as usize;
+        let parts = macho::signature_parts(slice.get(start..)?)?;
+        let (_, directory) = parts.iter().find(|(kind, _)| *kind == 0)?;
+        let number = |at: usize| Some(macho::u32_be(directory, at)? as usize);
+        let (hashes_at, limit) = (number(16)?, number(32)?);
+        Some(limit == start && directory.get(hashes_at..)? == hash_pages(slice.get(..limit)?))
+    };
+    let slices = macho::slices(data);
+    !slices.is_empty() && slices.into_iter().all(|range| check(&data[range]) == Some(true))
+}

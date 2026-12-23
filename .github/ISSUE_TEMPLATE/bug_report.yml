@@ -22,7 +22,7 @@ body:
     id: version
     attributes:
       label: Sideload Signer version
-      description: Shown in the page footer.
+      description: Shown in Settings, Status.
   - type: textarea
     id: log
     attributes:

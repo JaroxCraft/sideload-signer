@@ -1,347 +1,301 @@
-// The transfer belongs to the tab. Turbo replaces the page, including the controls,
-// while the File and the running tus request stay here.
-import { config, visit } from "@hotwired/turbo";
-import { Upload, DetailedError } from "tus-js-client";
+// Uploading an IPA in pieces (tus 1.0). The transfer belongs to the tab: pages change around it. After
+// a reload it goes on once the same file is chosen.
+import { OWN_PAGE, message, post } from "./api";
+import { visit } from "./navigate";
 
-config.forms.mode = "off"; // Login, logout and the existing JSON forms handle their own submissions.
-const headers = { "X-Requested-With": "sideload-signer" };
-const key = "ipa-upload";
+const KEY = "ipa-upload";
+const TUS = { ...OWN_PAGE, "Tus-Resumable": "1.0.0" };
+/** Small enough for the request limits of common proxies. */
+const PIECE = 8 * 1024 * 1024;
+/** Seconds to wait before each further try. */
+const PAUSES = [1, 2, 4, 8, 15];
+
 interface Transfer {
   name: string;
   size: number;
   modified: number;
+  /** Address of the upload, once the server knows it. */
   path?: string;
-  finishing?: boolean;
-  review?: string;
+  /** Everything arrived; only the hand-over is missing. */
+  complete?: boolean;
+  /** The page to go on with. */
+  next?: string;
 }
+
+/** An answer that trying again will not change. */
+class Refused extends Error {}
+
+let transfer: Transfer | null = restore();
+let file: File | undefined;
+/** Stops the running request. Only there while something is being sent. */
+let running: AbortController | undefined;
+let sent = 0;
+let speed = 0;
+let note = "";
 
 function restore(): Transfer | null {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(key) || "null");
-    if (
-      saved &&
-      (!saved.review ||
-        saved.review === saved.path?.replace("/api/uploads/", "/jobs/")) &&
-      /^\/api\/uploads\/\d{8}-\d{6}-[a-f0-9]{6}$/.test(saved.path)
-    )
-      return saved;
+    const saved = JSON.parse(sessionStorage.getItem(KEY) || "null");
+    return /^\/api\/uploads\/[\w-]+$/.test(saved?.path) ? saved : null;
   } catch {
-    /* Storage may be unavailable. Uploads still work in this document. */
+    return null; // without storage, uploads still work until the page is reloaded
   }
-  return null;
 }
-let transfer = restore();
-let file: File | undefined;
-let upload: Upload | undefined;
-let loaded = 0;
-let speed = 0;
-let message = "";
-let busy = false;
 
 function save() {
   try {
-    if (transfer?.path) sessionStorage.setItem(key, JSON.stringify(transfer));
-    else sessionStorage.removeItem(key);
+    if (transfer?.path && !transfer.next) sessionStorage.setItem(KEY, JSON.stringify(transfer));
+    else sessionStorage.removeItem(KEY);
   } catch {
-    /* Private browsing can disable storage. */
+    // See restore().
   }
+}
+
+// Talking to the server
+
+/** One request. Only XMLHttpRequest reports how much of a body was sent. */
+function request(method: string, url: string, headers = {}, body?: Blob) {
+  const { signal } = running!;
+  return new Promise<XMLHttpRequest>((resolve, reject) => {
+    const call = new XMLHttpRequest();
+    const start = sent;
+    call.open(method, url);
+    for (const [name, value] of Object.entries({ ...TUS, ...headers })) call.setRequestHeader(name, String(value));
+    call.upload.onprogress = (event) => progress(start + event.loaded);
+    call.onerror = () => reject(new Error("The connection was lost."));
+    call.onabort = () => reject(signal.reason);
+    call.onload = () => {
+      if (call.status < 300) return resolve(call);
+      const temporary = call.status >= 500 || [408, 409, 423].includes(call.status);
+      reject(new (temporary ? Error : Refused)(reason(call)));
+    };
+    signal.addEventListener("abort", () => call.abort(), { once: true });
+    call.send(body);
+  });
+}
+
+function reason(call: XMLHttpRequest) {
+  if ([404, 410].includes(call.status)) return "This upload has expired. Cancel and start again.";
+  try {
+    return JSON.parse(call.responseText).detail as string;
+  } catch {
+    return `The server said: ${call.status}`;
+  }
+}
+
+async function openUpload({ name, size }: Transfer) {
+  const url = "/api/uploads?filename=" + encodeURIComponent(name);
+  const answer = await request("POST", url, { "Upload-Length": size });
+  return new URL(answer.getResponseHeader("Location")!, location.origin).pathname;
+}
+
+const offset = (answer: XMLHttpRequest) => Number(answer.getResponseHeader("Upload-Offset"));
+
+/** Send what is missing. After a problem, ask how much arrived and go on from there. */
+async function sendFile(current: Transfer, source: File) {
+  for (let failures = 0; ;) {
+    try {
+      if (current.path) sent = offset(await request("HEAD", current.path));
+      else current.path = await openUpload(current);
+      save();
+      while (sent < current.size) {
+        const headers = { "Upload-Offset": sent, "Content-Type": "application/offset+octet-stream" };
+        sent = offset(await request("PATCH", current.path, headers, source.slice(sent, sent + PIECE)));
+        failures = 0;
+      }
+      return;
+    } catch (error) {
+      if (running?.signal.aborted || error instanceof Refused || failures === PAUSES.length) throw error;
+      note = "Connecting again";
+      render();
+      await new Promise((resolve) => setTimeout(resolve, PAUSES[failures++] * 1000));
+      running?.signal.throwIfAborted();
+    }
+  }
+}
+
+/** Everything arrived: hand the file to the signer and go on with its settings. */
+async function handOver(current: Transfer) {
+  current.complete = true;
+  sent = current.size;
+  note = "Opening the app";
+  save();
+  render();
+  const from = location.pathname;
+  current.next = (await post<{ url: string }>(current.path + "/finish")).url;
+  note = "";
+  save();
+  // Someone who is filling in a form stays there and gets a button instead.
+  const free = !document.querySelector("form#options, form.changed");
+  if (location.pathname === from && free) void visit(current.next, "push");
+}
+
+/** Bring the transfer to its end from wherever it stands. */
+async function run() {
+  if (!transfer || running) return;
+  const current = transfer;
+  running = new AbortController();
+  note = "";
+  speed = 0;
+  render();
+  try {
+    if (!current.complete) await sendFile(current, file!);
+    await handOver(current);
+  } catch (error) {
+    if (transfer !== current) return; // cancelled
+    note = running.signal.aborted ? "" : message(error);
+    if (!current.path) {
+      clear(); // refused before it began, so there is nothing to resume
+      fail(message(error));
+    }
+  } finally {
+    running = undefined;
+    render();
+  }
+}
+
+// What the buttons do
+
+function choose(chosen: File) {
+  fail("");
+  if (running) return fail("One upload at a time. Wait for this one or cancel it.");
+  if (!chosen.name.toLowerCase().endsWith(".ipa") || chosen.size < 2) return fail("Choose an .ipa file.");
+  if (transfer?.next) clear();
+  const { name, size, lastModified: modified } = chosen;
+  const same = transfer?.name === name && transfer.size === size && transfer.modified === modified;
+  if (transfer && !same) return fail(`Choose ${transfer.name} again, or cancel first.`);
+  transfer ??= { name, size, modified };
+  file = chosen;
+  void run();
+}
+
+async function cancel() {
+  const path = transfer?.next ? undefined : transfer?.path;
+  clear();
+  running?.abort();
+  // The server may still be closing the interrupted request. What is left expires on its own.
+  for (const wait of path ? [100, 500, 1500] : []) {
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    const answer = await fetch(path!, { method: "DELETE", headers: TUS }).catch(() => null);
+    if (answer && answer.status !== 423) return;
+  }
+}
+
+function clear() {
+  transfer = null;
+  file = undefined;
+  sent = 0;
+  note = "";
+  save();
+  render();
+}
+
+// Showing it
+
+const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
+
+let measured = { at: 0, bytes: 0 };
+
+function progress(bytes: number) {
+  sent = bytes;
+  note = "";
+  const now = performance.now();
+  const seconds = (now - measured.at) / 1000;
+  if (seconds < 0.25) return;
+  const current = Math.max(0, bytes - measured.bytes) / seconds;
+  if (seconds < 5) speed = speed ? speed * 0.7 + current * 0.3 : current;
+  measured = { at: now, bytes };
+  render();
+}
+
+function megabytes(bytes: number) {
+  return bytes < 1e9 ? (bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0) + " MB" : (bytes / 1e9).toFixed(1) + " GB";
+}
+
+function state({ size, next }: Transfer) {
+  if (note) return note;
+  if (next) return "Uploaded";
+  if (!running) return "Paused";
+  if (!speed || sent >= size) return "Uploading";
+  const seconds = Math.max(1, Math.round((size - sent) / speed));
+  const left = seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
+  return `${megabytes(speed)}/s, ${left} left`;
 }
 
 function render() {
-  document.documentElement.toggleAttribute("data-uploading", !!file || busy);
-  const panel = document.getElementById("upload-progress");
-  if (!panel) return;
-  panel.hidden = !transfer;
+  const box = element("transfer");
+  if (!box) return;
+  box.hidden = !transfer;
   if (!transfer) return;
-  const { name, size, review, finishing } = transfer;
-  const percent = loaded / size;
-  const pause = document.getElementById("upload-pause") as HTMLButtonElement;
-  const cancel = document.getElementById("upload-cancel") as HTMLButtonElement;
-  const link = document.getElementById("upload-review") as HTMLAnchorElement;
-  pause.hidden = !!review || busy;
-  pause.textContent = upload
-    ? "Pause"
-    : finishing
-      ? "Retry"
-      : file
-        ? "Resume"
-        : "Choose same IPA";
-  cancel.disabled = busy;
-  cancel.textContent = review || finishing ? "Dismiss" : "Cancel";
-  link.hidden = !review;
-  if (review) link.href = review;
-  document.getElementById("upload-name")!.textContent = name;
-  document
-    .getElementById("upload-bar")!
-    .style.setProperty("--p", String(percent));
-  document.getElementById("upload-bytes")!.textContent =
-    `${Format.bytes(loaded)} of ${Format.bytes(size)} (${Math.floor(percent * 100)}%)`;
-  document.getElementById("upload-speed")!.textContent =
-    upload && speed ? Format.bytes(speed) + "/s" : "";
-  document.getElementById("upload-eta")!.textContent =
-    message ||
-    (review
-      ? "Uploaded"
-      : upload
-        ? speed && loaded < size
-          ? Format.duration((size - loaded) / speed) + " left"
-          : "Uploading…"
-        : "Paused");
+  const { size, next, complete, name } = transfer;
+  element("transfer-name")!.textContent = name;
+  element<HTMLProgressElement>("transfer-bar")!.value = sent / size;
+  element("transfer-size")!.textContent = `${megabytes(sent)} of ${megabytes(size)}`;
+  element("transfer-note")!.textContent = state(transfer);
+  const pause = element("transfer-pause")!;
+  pause.hidden = !!next || (!!running && !!complete);
+  pause.textContent = running ? "Pause" : complete ? "Try again" : file ? "Resume" : "Choose the file again";
+  element("transfer-cancel")!.textContent = next ? "Dismiss" : "Cancel";
+  const open = element<HTMLAnchorElement>("transfer-open")!;
+  open.hidden = !next;
+  if (next) open.href = next;
 }
 
-function clearTransfer() {
-  file = upload = undefined;
-  transfer = null;
-  loaded = speed = 0;
-  busy = false;
-  message = "";
-  save();
-  render();
+function fail(problem: string) {
+  const box = element("upload-error");
+  if (box) box.textContent = problem;
+  if (box) box.hidden = !problem;
 }
 
-async function finish() {
-  if (!transfer?.path || busy) return;
-  busy = true;
-  upload = undefined;
-  file = undefined;
-  transfer.finishing = true;
-  loaded = transfer.size;
-  message = "Preparing review…";
-  save();
+export function bindUpload() {
+  if (transfer?.next === location.pathname) clear();
   render();
-  try {
-    const result = await Api.post<{ url: string }>(transfer.path + "/finish");
-    transfer.review = result.url;
-    message = "";
-    save();
-    if (location.pathname === "/") visit(result.url);
-  } catch (error) {
-    message = (error as Error).message;
-  } finally {
-    busy = false;
-    render();
-  }
-}
-
-function start(selected: File) {
-  if (upload || busy) return;
-  if (!selected.name.toLowerCase().endsWith(".ipa") || selected.size < 2) {
-    if (transfer) {
-      message = "Choose the original IPA to resume.";
-      render();
-      return;
-    }
-    const error = document.getElementById("upload-error");
-    if (error) {
-      error.textContent = "Please choose a non-empty .ipa file.";
-      error.hidden = false;
-    }
-    return;
-  }
-  if (
-    transfer &&
-    (selected.name !== transfer.name ||
-      selected.size !== transfer.size ||
-      selected.lastModified !== transfer.modified)
-  ) {
-    message = "Select the original IPA, or cancel to start over.";
-    render();
-    return;
-  }
-  const error = document.getElementById("upload-error");
-  if (error) error.hidden = true;
-  transfer ??= {
-    name: selected.name,
-    size: selected.size,
-    modified: selected.lastModified,
-  };
-  file = selected;
-  message = "";
-  speed = 0;
-  let lastTime = performance.now();
-  let lastBytes: number | undefined;
-  const current = new Upload(selected, {
-    endpoint: transfer.path
-      ? null
-      : "/api/uploads?filename=" + encodeURIComponent(selected.name),
-    uploadUrl: transfer.path,
-    headers,
-    storeFingerprintForResuming: false,
-    // Bound request sizes for reverse proxies and checkpoint progress regularly.
-    chunkSize: 8 * 1024 * 1024,
-    retryDelays: [0, 1000, 2000, 4000, 8000, 15000],
-    onUploadUrlAvailable() {
-      if (current !== upload || !transfer) return;
-      // Once created, retry this resource even if a proxy returns a temporary
-      // error for HEAD. The client otherwise falls back to a fresh POST.
-      current.options.endpoint = null;
-      transfer.path = new URL(current.url!, location.origin).pathname;
-      save();
-    },
-    onProgress(sent) {
-      if (current !== upload) return;
-      message = "";
-      loaded = sent;
-      const now = performance.now();
-      lastBytes ??= sent;
-      const seconds = (now - lastTime) / 1000;
-      if (seconds >= 0.25) {
-        const sample = Math.max(0, sent - lastBytes) / seconds;
-        speed = speed ? speed * 0.7 + sample * 0.3 : sample;
-        lastBytes = sent;
-        lastTime = now;
-      }
-      render();
-    },
-    onShouldRetry(error) {
-      const status = error.originalResponse?.getStatus() || 0;
-      if (
-        current !== upload ||
-        (status >= 400 && status < 500 && ![409, 423].includes(status))
-      )
-        return false;
-      message = "Reconnecting…";
-      render();
-      return true;
-    },
-    onError(error) {
-      if (current !== upload) return;
-      upload = undefined;
-      const response = error instanceof DetailedError && error.originalResponse;
-      message = "Upload interrupted. Resume to retry.";
-      if (response) {
-        if ([404, 410].includes(response.getStatus()))
-          message = "Upload expired. Cancel and start again.";
-        try {
-          message = JSON.parse(response.getBody()).detail || message;
-        } catch {
-          /* HEAD has no body */
-        }
-      }
-      render();
-    },
-    onSuccess() {
-      if (current === upload) void finish();
-    },
-  });
-  upload = current;
-  render();
-  current.start();
-}
-
-async function pauseOrCancel(cancel: boolean) {
-  if (!transfer || busy) return;
-  busy = true;
-  const current = upload;
-  upload = undefined;
-  render();
-  try {
-    await current?.abort();
-    if (cancel) {
-      if (transfer.path && !transfer.review && !transfer.finishing) {
-        // The abort can reach the server just after DELETE.
-        for (const delay of [0, 150, 500, 1000]) {
-          if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-          const response = await fetch(transfer.path, {
-            method: "DELETE",
-            headers: { ...headers, "Tus-Resumable": "1.0.0" },
-          });
-          if (response.ok || [404, 410].includes(response.status)) break;
-          if (response.status !== 423 || delay === 1000) throw new Error();
-        }
-      }
-      clearTransfer();
-    } else message = "Paused";
-  } catch {
-    message = "Could not stop the upload. Try again.";
-  } finally {
-    busy = false;
-    render();
-  }
-}
-
-const signedAt = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-});
-function bindPage() {
-  if (transfer?.review === location.pathname) clearTransfer();
-  if (!document.getElementById("upload-progress")) {
-    void upload?.abort();
-    clearTransfer();
-    return;
-  }
-  // On Apps the panel takes the place of the drop target.
-  document
-    .getElementById("upload")
-    ?.prepend(document.getElementById("upload-progress")!);
-  render();
-  const resume = document.querySelector<HTMLInputElement>("#upload-resume")!;
-  resume.onchange = () => {
-    if (resume.files?.length) start(resume.files[0]);
-    resume.value = "";
-  };
-  document.getElementById("upload-pause")!.onclick = () => {
-    if (upload) void pauseOrCancel(false);
-    else if (transfer?.finishing) void finish();
-    else if (file) start(file);
-    else resume.click();
-  };
-  document.getElementById("upload-cancel")!.onclick = () =>
-    void pauseOrCancel(true);
-
-  document.querySelectorAll<HTMLElement>("[data-signed]").forEach((stamp) => {
-    stamp.textContent = signedAt.format(Number(stamp.dataset.signed) * 1000);
-  });
-  const zone = document.getElementById("dropzone");
-  const input = document.querySelector<HTMLInputElement>("#file");
-  if (!zone || !input) return;
-  zone.onclick = (event) => {
-    if (event.target !== input) input.click();
-  };
-  zone.ondragover = (event) => {
-    event.preventDefault();
-    zone.classList.add("drag");
-  };
-  zone.ondragleave = (event) => {
-    if (!zone.contains(event.relatedTarget as Node | null))
-      zone.classList.remove("drag");
-  };
-  zone.ondrop = (event) => {
-    event.preventDefault();
-    zone.classList.remove("drag");
-    if (event.dataTransfer?.files.length) start(event.dataTransfer.files[0]);
-  };
+  const input = element<HTMLInputElement>("file");
+  if (!input) return;
   input.onchange = () => {
-    if (input.files?.length) start(input.files[0]);
+    if (input.files?.length) choose(input.files[0]);
     input.value = "";
   };
+  for (const button of document.querySelectorAll<HTMLElement>("[data-choose]"))
+    button.onclick = () => {
+      if (running) fail("One upload at a time. Wait for this one or cancel it.");
+      else input.click();
+    };
+  element("transfer-pause")!.onclick = () => {
+    if (running) running.abort();
+    else if (file || transfer?.complete) void run();
+    else input.click();
+  };
+  element("transfer-cancel")!.onclick = () => void cancel();
 }
-document.addEventListener("turbo:load", bindPage);
 
-async function recover() {
-  const saved = transfer;
-  if (!saved?.path || !document.getElementById("upload-progress")) return;
-  if (saved.review) loaded = saved.size;
-  else if (saved.finishing) return finish();
-  else {
-    try {
-      const response = await fetch(saved.path, {
-        method: "HEAD",
-        headers: { ...headers, "Tus-Resumable": "1.0.0" },
-      });
-      if (saved !== transfer || upload) return;
-      if ([404, 410].includes(response.status)) return clearTransfer();
-      if (response.ok) loaded = Number(response.headers.get("Upload-Offset"));
-      if (loaded === saved.size) return finish();
-    } catch {
-      /* The next resume will query the offset again. */
-    }
-  }
-  render();
+// A file can be dropped anywhere on the page.
+let inside = 0;
+function dragged(event: DragEvent, change: number) {
+  if (!event.dataTransfer?.types.includes("Files") || !element("file")) return false;
+  inside = change ? inside + change : 0;
+  document.body.classList.toggle("dropping", inside > 0);
+  return true;
 }
-void recover();
+addEventListener("dragenter", (event) => void dragged(event, 1));
+addEventListener("dragleave", (event) => void dragged(event, -1));
+addEventListener("dragover", (event) => {
+  if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+});
+addEventListener("drop", (event) => {
+  // Tweaks can be dropped on their own field.
+  if (!dragged(event, 0) || (event.target as Element).matches("input[type=file]")) return;
+  event.preventDefault();
+  if (event.dataTransfer!.files.length) choose(event.dataTransfer!.files[0]);
+});
+addEventListener("beforeunload", (event) => {
+  if (running) event.preventDefault();
+});
+
+if (transfer?.complete) void run();
+else if (transfer?.path)
+  void fetch(transfer.path, { method: "HEAD", headers: TUS }).then((answer) => {
+    if ([404, 410].includes(answer.status)) clear();
+    else sent = Number(answer.headers.get("Upload-Offset"));
+    render();
+  });

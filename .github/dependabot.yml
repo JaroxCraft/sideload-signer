@@ -2,7 +2,7 @@
 # chore(deps) for tooling and CI (no release), fix(deps) for what ships in the image (patch release).
 version: 2
 updates:
-  - package-ecosystem: uv
+  - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
@@ -10,10 +10,8 @@ updates:
       prefix: fix(deps)
       prefix-development: chore(deps)
     groups:
-      runtime:
-        dependency-type: production
-      dev:
-        dependency-type: development
+      crates:
+        patterns: ["*"]
 
   - package-ecosystem: bun
     directory: /
@@ -34,23 +32,9 @@ updates:
     groups:
       base-images:
         patterns: ["*"]
-    ignore:
-      # Images are pinned by digest, so routine updates arrive as digest bumps. The Python minor
-      # version is kept in step with the CI workflows by hand.
-      - dependency-name: python
-        update-types: ["version-update:semver-minor"]
-
-  # zsign is the zsign/upstream submodule; each upstream commit becomes a PR, and CI checks
-  # that zsign/*.patch still applies and the binary builds.
-  - package-ecosystem: gitsubmodule
-    directory: /
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: fix(deps)
 
   - package-ecosystem: github-actions
-    directory: /
+    directories: ["/", "/.github/actions/*"]
     schedule:
       interval: weekly
     commit-message:

@@ -1,0 +1,56 @@
+[package]
+name = "sideload-signer"
+version = "3.0.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Self-hosted iOS app re-signing with working push notifications and over-the-air install."
+repository = "https://github.com/JaroxCraft/sideload-signer"
+publish = false
+
+[dependencies]
+aes = "0.9"
+axum = { version = "0.8", features = ["multipart"] }
+base64 = "0.23"
+cbc = { version = "0.2", features = ["alloc"] }
+crc32fast = "1"
+des = "0.9"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+fs4 = "1"
+hex = "0.4"
+jiff = "1"
+libz-rs-sys = { version = "0.6", default-features = false, features = ["std", "rust-allocator"] }
+log = { version = "0.4", features = ["kv", "std"] }
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "xz", "optimization"] }
+maud = { version = "0.28", features = ["axum"] }
+memmap2 = "0.9"
+plist = "1"
+qrcode = { version = "0.15", default-features = false }
+rayon = "1"
+rc2 = "0.9"
+ring = "0.17"
+ruzstd = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tar = { version = "0.4", default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "signal", "sync", "time", "io-util"] }
+tower-http = { version = "0.7", features = ["fs", "compression-gzip"] }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+utoipa = { version = "6", features = ["axum_extras", "preserve_order"] }
+utoipa-axum = "0.3"
+
+[dev-dependencies]
+p12-keystore = "0.4"
+rcgen = "0.14"
+tempfile = "3"
+
+[lints.clippy]
+single_range_in_vec_init = "allow" # lists of ranges with one entry are meant
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# Hashing and compression are unbearably slow without this.
+[profile.dev.package."*"]
+opt-level = 2

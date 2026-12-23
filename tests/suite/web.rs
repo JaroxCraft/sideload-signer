@@ -1,0 +1,350 @@
+//! Login, uploads, settings and pages.
+
+use std::time::{Duration, SystemTime};
+
+use serde_json::json;
+use sideload_signer::library::Build;
+use sideload_signer::services::Services;
+
+use crate::support::*;
+
+fn instance(folder: &std::path::Path, more: &[(&str, &str)]) -> Server {
+    let mut values = vec![("APP_PASSWORD", LOGIN), ("PUBLIC_URL", "https://sign.example")];
+    values.extend(more);
+    Server::start(Services::build(settings(folder, &values)).unwrap(), false)
+}
+
+fn make_old(file: &std::path::Path) {
+    let file = std::fs::File::options().write(true).open(file).unwrap();
+    file.set_modified(SystemTime::now() - Duration::from_secs(2 * 86400)).unwrap();
+}
+
+#[test]
+fn everything_private_needs_a_login() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = instance(folder.path(), &[]);
+    let visitor = server.visitor();
+    for page in ["/", "/jobs", "/jobs/x", "/builds/x", "/settings", "/settings/apps", "/status", "/api"] {
+        assert_eq!(visitor.get(page).status, 303, "{page}");
+    }
+    for address in ["/api/status", "/api/jobs/x", "/partials/jobs/x", "/api/builds/x/download", "/partials/running"] {
+        assert_eq!(visitor.get(address).status, 401, "{address}");
+    }
+    assert_eq!(visitor.get("/jobs/abc").header("location"), "/login?next=%2Fjobs%2Fabc");
+    assert_eq!(visitor.login(&[("password", "nope")]).header("location"), "/login?failed=1&next=%2F");
+    assert_eq!(visitor.get("/api/status").status, 401);
+    let owner = server.owner();
+    assert_eq!(owner.get("/api/status").status, 200);
+    // Other sites cannot add the header.
+    assert_eq!(owner.send("POST", "/api/builds/x/resign", &[], b"").status, 403);
+    assert_eq!(owner.post("/logout").status, 303);
+    assert_eq!(owner.get("/api/status").status, 401);
+}
+
+#[test]
+fn the_login_leads_only_to_our_own_pages() {
+    let folder = tempfile::tempdir().unwrap();
+    let keys = signing_server(folder.path(), &[]);
+    let client = keys.0.visitor();
+    let target = |next: &str| client.login(&[("password", LOGIN), ("next", next)]).header("location").to_owned();
+    for path in
+        ["/", "/settings", "/settings/access", "/status", "/api", "/jobs", "/jobs/20261212-120000-abc123", "/builds/b1"]
+    {
+        assert_eq!(target(path), path);
+    }
+    for path in [
+        "https://example.com/",
+        "//example.com",
+        "/\\example.com",
+        "/\t/example.com",
+        "/%2fexample.com",
+        "/jobs/../../outside",
+        "/builds/a?next=//example.com",
+        "/api/status",
+    ] {
+        assert_eq!(target(path), "/", "{path}");
+    }
+}
+
+#[test]
+fn sessions_survive_a_restart_but_not_another_password_or_instance() {
+    let (folder, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let cookie = instance(folder.path(), &[]).owner().cookie.lock().unwrap().clone();
+    for (folder, password, expected) in
+        [(folder.path(), LOGIN, 200), (other.path(), LOGIN, 401), (folder.path(), "another one", 401)]
+    {
+        let server = instance(folder, &[("APP_PASSWORD", password)]);
+        let client = server.visitor();
+        *client.cookie.lock().unwrap() = cookie.clone();
+        assert_eq!(client.get("/api/status").status, expected);
+    }
+}
+
+#[test]
+fn the_cookie_is_secure_over_https_from_a_trusted_proxy() {
+    let folder = tempfile::tempdir().unwrap();
+    let local = [("PUBLIC_URL", "http://localhost:8000")];
+    let form = [("content-type", "application/x-www-form-urlencoded"), ("x-forwarded-proto", "https")];
+    let body = format!("password={LOGIN}");
+    let login = |server: &Server| {
+        server.visitor().send("POST", "/login", &form, body.as_bytes()).header("set-cookie").contains("; Secure")
+    };
+    assert!(!login(&instance(folder.path(), &local)));
+    assert!(login(&instance(folder.path(), &[local[0], ("TRUSTED_PROXIES", "127.0.0.0/8")])));
+    assert!(login(&instance(folder.path(), &[])));
+}
+
+#[test]
+fn pages_forbid_scripts_and_frames_of_others() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = instance(folder.path(), &[]);
+    let answer = server.visitor().get("/login");
+    assert!(answer.header("content-security-policy").contains("script-src 'self';"));
+    assert!(answer.header("content-security-policy").contains("frame-ancestors 'none'"));
+    assert_eq!(answer.header("x-content-type-options"), "nosniff");
+    assert_eq!(answer.header("referrer-policy"), "no-referrer");
+    assert_eq!(answer.header("cache-control"), "no-store");
+    let page = answer.text();
+    let style = page.split("href=\"/static/app.css").nth(1).unwrap().split('"').next().unwrap();
+    let style = server.visitor().get(&format!("/static/app.css{style}"));
+    assert_eq!(style.header("cache-control"), "public, max-age=31536000, immutable");
+    assert_eq!(server.visitor().get("/static/..%2F..%2FCargo.toml").status, 404);
+    assert_eq!(server.visitor().get("/__dev/revision").status, 404);
+    assert_eq!(server.visitor().get("/healthz").json()["ok"], true);
+}
+
+#[test]
+fn an_upload_can_be_resumed_after_a_restart() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, _apple) = signing_server(folder.path(), &[]);
+    let data = ipa(&demo_app(&[], &[]));
+    let owner = server.owner();
+    let upload = owner.create_upload(data.len());
+    assert_eq!(owner.append(&upload, "0", &data[..1]).header("upload-offset"), "1");
+    drop(server);
+    let (server, _apple) = signing_server(folder.path(), &[]);
+    assert_eq!(server.visitor().offset(&upload).status, 401);
+    let owner = server.owner();
+    assert_eq!(owner.offset(&upload).header("upload-offset"), "1");
+    assert_eq!(owner.append(&upload, "0", &data).status, 409);
+    assert_eq!(owner.post(&format!("{upload}/finish")).status, 409);
+    assert_eq!(owner.append(&upload, "1", &[&data[1..], b"more"].concat()).status, 413);
+    let received: usize = owner.offset(&upload).header("upload-offset").parse().unwrap();
+    assert_eq!(owner.append(&upload, &received.to_string(), &data[received..]).status, 204);
+    let done = owner.post(&format!("{upload}/finish"));
+    assert_eq!(done.status, 200, "{}", done.text());
+    // The browser may not have heard the answer and asks again.
+    assert_eq!(owner.post(&format!("{upload}/finish")).json(), done.json());
+    owner.wait_for(done.json()["job"].as_str().unwrap(), &["review"]);
+}
+
+#[test]
+fn a_failed_hand_over_can_be_repeated() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, _apple) = signing_server(folder.path(), &[]);
+    let owner = server.owner();
+    let data = ipa(&demo_app(&[], &[]));
+    let upload = owner.create_upload(data.len());
+    owner.append(&upload, "0", &data);
+    let jobs = folder.path().join("jobs");
+    std::fs::rename(&jobs, folder.path().join("away")).unwrap(); // saving the job now fails
+    assert_eq!(owner.post(&format!("{upload}/finish")).status, 500);
+    assert!(server.services.store.all().is_empty());
+    std::fs::rename(folder.path().join("away"), &jobs).unwrap();
+    assert_eq!(owner.offset(&upload).header("upload-offset"), data.len().to_string());
+    let job = owner.post(&format!("{upload}/finish")).json()["job"].as_str().unwrap().to_owned();
+    owner.wait_for(&job, &["review"]);
+}
+
+#[test]
+fn uploads_are_checked_before_anything_is_stored() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, _apple) = signing_server(folder.path(), &[("MAX_UPLOAD_MB", "1")]);
+    let owner = server.owner();
+    let create =
+        |headers: &[(&str, &str)], body: &[u8]| owner.send("POST", "/api/uploads?filename=a.ipa", headers, body).status;
+    assert_eq!(create(&[OWN, ("upload-length", "9")], b""), 412);
+    assert_eq!(create(&[OWN, TUS], b""), 400);
+    assert_eq!(create(&[OWN, TUS, ("upload-length", "0")], b""), 400);
+    assert_eq!(create(&[OWN, TUS, ("upload-length", "2000000")], b""), 413);
+    assert_eq!(create(&[OWN, TUS, ("upload-length", "9")], b"PK"), 400);
+    let other = owner.send("POST", "/api/uploads?filename=a.zip", &[OWN, TUS, ("upload-length", "9")], b"");
+    assert_eq!(other.status, 400);
+    assert!(std::fs::read_dir(folder.path().join("uploads")).unwrap().next().is_none());
+
+    let upload = owner.create_upload(5);
+    assert_eq!(owner.send("PATCH", &upload, &[OWN, TUS], b"PK").status, 415);
+    assert_eq!(owner.append(&upload, "-1", b"PK").status, 400);
+    assert_eq!(owner.append(&upload, "0", b"hello").status, 204);
+    assert_eq!(owner.post(&format!("{upload}/finish")).status, 400); // not a ZIP
+    assert_eq!(owner.offset(&upload).status, 404);
+}
+
+#[test]
+fn abandoned_uploads_disappear() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, _apple) = signing_server(folder.path(), &[]);
+    let owner = server.owner();
+    let file = |upload: &str| folder.path().join("uploads").join(upload.rsplit('/').next().unwrap()).join("file");
+    let cancelled = owner.create_upload(12);
+    assert_eq!(owner.send("DELETE", &cancelled, &[TUS], b"").status, 403);
+    assert_eq!(owner.send("DELETE", &cancelled, &[OWN, TUS], b"").status, 204);
+    assert_eq!(owner.offset(&cancelled).status, 404);
+    let (expired, swept, recent) = (owner.create_upload(12), owner.create_upload(12), owner.create_upload(12));
+    make_old(&file(&expired));
+    assert_eq!(owner.offset(&expired).status, 410);
+    assert!(!file(&expired).exists());
+    make_old(&file(&swept));
+    drop(server);
+    let (server, _apple) = signing_server(folder.path(), &[]);
+    let owner = server.owner();
+    assert_eq!(owner.offset(&recent).status, 200);
+    let started = std::time::Instant::now();
+    while file(&swept).exists() {
+        assert!(started.elapsed() < Duration::from_secs(10), "never swept");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn install_links_need_the_whole_secret() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = instance(folder.path(), &[]);
+    let file = folder.path().join("x.ipa");
+    std::fs::write(&file, b"PK").unwrap();
+    let build = Build {
+        build_id: "b1".into(),
+        bundle_id: "com.x".into(),
+        name: "<X>".into(),
+        version: "1.0".into(),
+        ..Build::default()
+    };
+    let build = server.services.library.add(build, &file, None, None).unwrap();
+    let phone = server.visitor();
+    let page = format!("/i/{}", build.token);
+    assert!(phone.get(&page).text().contains("&lt;X&gt;"));
+    assert!(phone.get(&format!("{page}/manifest.plist")).text().contains("<string>com.x</string>"));
+    assert_eq!(phone.get(&format!("{page}/app.ipa")).body, b"PK");
+    assert_eq!(phone.get(&format!("{page}/qr.svg")).header("content-type"), "image/svg+xml");
+    for wrong in ["/i/wrong/manifest.plist", &page[..page.len() - 1], "/i/b1"] {
+        assert_eq!(phone.get(wrong).status, 404);
+    }
+    let owner = server.owner();
+    let download = owner.get("/api/builds/b1/download");
+    assert_eq!(download.header("content-disposition"), "attachment; filename=\"_X_-1.0-signed.ipa\"");
+    assert_eq!(owner.send("DELETE", "/api/builds/b1", &[OWN], b"").status, 200);
+    assert_eq!(phone.get(&page).status, 404);
+}
+
+fn save(client: &Client, fields: &[(&str, &str)], files: &[(&str, &str, &[u8])]) -> Answer {
+    client.post_form("/api/settings", fields, files)
+}
+
+#[test]
+fn first_setup_and_changing_everything_later() {
+    let folder = tempfile::tempdir().unwrap();
+    let private = folder.path().join("private");
+    let start = || Server::start(Services::build(settings(folder.path(), &[])).unwrap(), false);
+    let server = start();
+    let code = std::fs::read_to_string(private.join("setup-code")).unwrap().trim().to_owned();
+    let client = server.visitor();
+    let page = client.get("/login").text();
+    assert!(page.contains("setup-code") && !page.contains(&code));
+    assert_eq!(save(&client, &[], &[]).status, 401);
+    // A short password and the code itself are refused.
+    for password in ["short", &code] {
+        assert_eq!(
+            client.login(&[("password", &code), ("new_password", password)]).header("location"),
+            "/login?failed=2"
+        );
+    }
+    assert_eq!(client.login(&[("password", &code), ("new_password", "permanent123")]).header("location"), "/settings");
+    assert!(!private.join("setup-code").exists());
+    assert!(client.get("/").text().contains("Set up signing"));
+    assert_eq!(client.send("POST", "/api/uploads", &[OWN, TUS], b"").status, 409);
+    assert_eq!(client.send("POST", "/api/settings", &[], b"").status, 403);
+
+    let keys = credentials(TEAM);
+    let files: [(&str, &str, &[u8]); 2] = [("CERT_P12", "cert.p12", &keys.p12), ("ASC_KEY_FILE", "key.p8", &keys.p8)];
+    assert_eq!(save(&client, &[("KEEP_BUILDS", "0")], &[]).status, 400);
+    assert_eq!(save(&client, &[], &[("ASC_KEY_FILE", "bad.p8", &vec![b'x'; 1 << 20])]).status, 400);
+    assert_eq!(save(&client, &[("CERT_P12_PASSWORD", "wrong")], &files).status, 400);
+    assert!(!server.services.ready());
+    let fields = [
+        ("CERT_P12_PASSWORD", EXPORT_PASSWORD),
+        ("ASC_KEY_ID", "abc"),
+        ("ASC_ISSUER_ID", "issuer"),
+        ("KEEP_BUILDS", "3"),
+        ("PUBLIC_URL", "https://sign.test/"),
+    ];
+    let answer = save(&client, &fields, &files);
+    assert_eq!(answer.status, 200, "{}", answer.text());
+    assert!(server.services.ready());
+    let page = client.get("/settings").text();
+    assert!(page.contains(TEAM) && !page.contains(EXPORT_PASSWORD) && !page.contains("permanent123"));
+    let original = server.services.active().settings.cert_p12.clone().unwrap();
+    // A bad change alters nothing and leaves no files behind.
+    assert_eq!(save(&client, &[("ASC_KEY_ID", "changed")], &[("ASC_KEY_FILE", "bad.p8", b"invalid")]).status, 400);
+    assert_eq!(server.services.active().settings.asc_key_id, "abc");
+    assert_eq!(std::fs::read_dir(&private).unwrap().count(), 4); // two keys, the settings and the salt
+
+    let old_session = client.cookie.lock().unwrap().clone();
+    let others = credentials("OTHER");
+    let files: [(&str, &str, &[u8]); 1] = [("CERT_P12", "cert.p12", &others.p12)];
+    assert_eq!(save(&client, &[("APP_PASSWORD", "changed login")], &files).status, 200);
+    assert!(!original.exists());
+    assert_eq!(client.get("/settings").status, 200); // still logged in here
+    assert!(!std::fs::read_to_string(private.join("settings.json")).unwrap().contains("changed login"));
+    drop(server);
+
+    let server = start();
+    assert_eq!(server.services.active().identity.as_ref().unwrap().team_id, "OTHER");
+    assert_eq!(server.services.active().settings.public_url, "https://sign.test");
+    let client = server.visitor();
+    *client.cookie.lock().unwrap() = old_session;
+    assert_eq!(client.get("/api/status").status, 401);
+    assert_eq!(client.login(&[("password", "changed login"), ("next", "/settings")]).header("location"), "/settings");
+    assert_eq!(save(&client, &[("remove_CERT_P12", "on"), ("remove_ASC_KEY_FILE", "on")], &[]).status, 200);
+    assert!(!server.services.ready());
+    assert!(settings(folder.path(), &[]).cert_password.is_empty());
+    assert_eq!(std::fs::read_dir(&private).unwrap().count(), 2);
+}
+
+#[test]
+fn the_environment_locks_settings() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = instance(folder.path(), &[("ASC_KEY_ID", "locked")]);
+    let owner = server.owner();
+    assert_eq!(save(&owner, &[("ASC_KEY_ID", "other")], &[]).status, 400);
+    assert_eq!(save(&owner, &[("APP_PASSWORD", "other password")], &[]).status, 400);
+    assert_eq!(save(&owner, &[("ASC_ISSUER_ID", "issuer")], &[]).status, 200);
+    let saved = std::fs::read_to_string(folder.path().join("private/settings.json")).unwrap();
+    assert!(saved.contains("issuer") && !saved.contains(LOGIN));
+}
+
+#[test]
+fn settings_wait_for_unfinished_jobs() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, _apple) = signing_server(folder.path(), &[]);
+    let owner = server.owner();
+    let job = owner.upload(&ipa(&demo_app(&[], &[])));
+    owner.wait_for(&job, &["review"]);
+    let answer = save(&owner, &[("KEEP_BUILDS", "2")], &[]);
+    assert_eq!((answer.status, answer.json()["detail"].as_str().unwrap().contains("pending jobs")), (400, true));
+}
+
+#[test]
+fn development_reads_apps_without_credentials() {
+    let folder = tempfile::tempdir().unwrap();
+    let services = Services::build(settings(folder.path(), &[("APP_PASSWORD", LOGIN)])).unwrap();
+    services.runner.start();
+    let server = Server::start(services, true);
+    let owner = server.owner();
+    let job = owner.upload(&ipa(&demo_app(&["com.example.demo.share"], &[])));
+    let data = owner.wait_for(&job, &["review", "failed"]);
+    assert_eq!(data["app"]["bundles"].as_array().unwrap().len(), 2);
+    let page = owner.get(&format!("/jobs/{job}")).text();
+    assert!(page.contains("Development mode") && page.contains("<button class=\"button primary\" disabled>"));
+    assert_eq!(owner.post_json(&format!("/api/jobs/{job}/options"), json!({})).status, 409);
+    assert_eq!(owner.get("/__dev/revision").status, 200);
+}

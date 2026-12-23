@@ -1,0 +1,150 @@
+/* The API documentation: our colours and typeface for Scalar, and the bar above it. */
+
+@font-face {
+  font-family: "Onest";
+  src: url("/static/onest.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --scalar-font: "Onest", system-ui, sans-serif;
+  --scalar-custom-header-height: 56px;
+  --scalar-radius: 8px;
+  --scalar-radius-lg: 10px;
+  --scalar-radius-xl: 14px;
+  color-scheme: dark light;
+}
+
+.dark-mode {
+  --scalar-background-1: #0e0e0f;
+  --scalar-background-2: #18181a;
+  --scalar-background-3: #252528;
+  --scalar-background-accent: #2a1a13;
+  --scalar-border-color: #29292c;
+  --scalar-color-1: #f4f4f5;
+  --scalar-color-2: #a9a9af;
+  --scalar-color-3: #8e8e95;
+  --scalar-color-accent: #ff9a66;
+  --scalar-color-green: #56c991;
+  --scalar-color-red: #ff8078;
+  --scalar-color-yellow: #ffc46b;
+  --scalar-color-blue: #7fb4ff;
+  --scalar-color-orange: #ff9a66;
+  --scalar-color-purple: #c4a5ff;
+}
+
+.light-mode {
+  --scalar-background-1: #fff;
+  --scalar-background-2: #f6f6f7;
+  --scalar-background-3: #ececee;
+  --scalar-background-accent: #fff0e9;
+  --scalar-border-color: #e3e3e6;
+  --scalar-color-1: #161618;
+  --scalar-color-2: #5c5c62;
+  --scalar-color-3: #6f6f76;
+  --scalar-color-accent: #a83a00;
+  --scalar-color-green: #1b7547;
+  --scalar-color-red: #c0201b;
+  --scalar-color-yellow: #8a5a00;
+  --scalar-color-blue: #1f5fbf;
+  --scalar-color-orange: #a83a00;
+  --scalar-color-purple: #6b3fc0;
+}
+
+.dark-mode,
+.light-mode {
+  --scalar-button-1: #ff6a2b;
+  --scalar-button-1-hover: #ff7f47;
+  --scalar-button-1-color: #140700;
+}
+
+body {
+  background: #0e0e0f;
+  color: #f4f4f5;
+  margin: 0;
+}
+
+.bar {
+  align-items: center;
+  background: inherit;
+  border-bottom: 1px solid #29292c;
+  box-sizing: border-box;
+  display: flex;
+  font:
+    500 15px/1.4 "Onest",
+    system-ui,
+    sans-serif;
+  height: 56px;
+  justify-content: space-between;
+  padding: 0 16px;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.bar a {
+  align-items: center;
+  border-radius: 10px;
+  color: inherit;
+  display: flex;
+  gap: 10px;
+  height: 44px;
+  padding: 0 10px;
+  text-decoration: none;
+}
+
+.bar-home svg {
+  height: 26px;
+  width: 26px;
+}
+
+.bar .line {
+  fill: none;
+  height: 18px;
+  margin-right: -4px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
+  width: 18px;
+}
+
+.bar a:focus-visible {
+  outline: 2px solid #ff6a2b;
+}
+
+.bar-wait {
+  color: #8e8e95;
+  font:
+    15px "Onest",
+    system-ui,
+    sans-serif;
+  padding: 48px;
+  text-align: center;
+}
+
+@media (hover: hover) {
+  .bar a:hover {
+    background: #252528;
+  }
+}
+
+@media (prefers-color-scheme: light) {
+  body {
+    background: #fff;
+    color: #161618;
+  }
+
+  .bar {
+    border-color: #e3e3e6;
+  }
+
+  .bar-wait {
+    color: #6f6f76;
+  }
+
+  .bar a:hover {
+    background: #ececee;
+  }
+}

@@ -1,0 +1,194 @@
+/* Colours, sizes and plain elements. */
+
+@font-face {
+  font-family: "Onest";
+  src: url("/static/onest.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark light;
+  --ground: #0e0e0f;
+  --card: #18181a;
+  --raised: #252528;
+  --hover: #303034;
+  --field: #0e0e0f;
+  --line: #29292c;
+  --edge: #77777d;
+  --ink: #f4f4f5;
+  --muted: #a9a9af;
+  --accent: #ff6a2b;
+  --accent-hover: #ff7f47;
+  --on-accent: #140700;
+  --tint: #2a1a13;
+  --good: #56c991;
+  --soon: #ff9a66;
+  --bad: #ff8078;
+  --code: #131315;
+  --float: 0 16px 48px rgb(0 0 0 / 0.5);
+  --radius: 10px;
+  --card-radius: 16px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --ground: #f6f6f7;
+    --card: #fff;
+    --raised: #ececee;
+    --hover: #e0e0e3;
+    --field: #fff;
+    --line: #e3e3e6;
+    --edge: #87878d;
+    --ink: #161618;
+    --muted: #5c5c62;
+    --accent-hover: #f25a18;
+    --tint: #fff0e9;
+    --good: #1b7547;
+    --soon: #a83a00;
+    --bad: #c0201b;
+    --code: #fafafb;
+    --float: 0 16px 48px rgb(0 0 0 / 0.16);
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 32px;
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--hover) transparent;
+}
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font:
+    15px/1.5 "Onest",
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: 30px;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+h3,
+h4 {
+  font-size: 15px;
+}
+
+b,
+strong {
+  font-weight: 600;
+}
+
+a {
+  color: inherit;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 3px;
+}
+
+ul,
+ol {
+  list-style: none;
+  padding: 0;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+code,
+pre {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.9em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.muted,
+.hint,
+small {
+  color: var(--muted);
+}
+
+.hint,
+small {
+  font-size: 14px;
+}
+
+.good {
+  color: var(--good);
+}
+
+.soon {
+  color: var(--soon);
+}
+
+.bad {
+  color: var(--bad);
+}
+
+/* Line icons, all of one size and stroke. */
+.line {
+  fill: none;
+  flex: none;
+  height: 18px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
+  vertical-align: -4px;
+  width: 18px;
+}
+
+/* Install buttons only make sense on the phone, QR codes only beside it (see device.ts). */
+:root:not(.on-ios) .ios,
+.on-ios .not-ios {
+  display: none !important;
+}
+
+.spoken {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}

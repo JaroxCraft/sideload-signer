@@ -11,69 +11,65 @@ permissions:
   contents: read
 
 jobs:
-  python:
+  checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
-        with:
-          python-version: "3.14"
-          enable-cache: true
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.4.5"
-      - run: make install
-      - name: Lint
-        run: make lint-python
-      - name: Type check
-        run: make typecheck-python
-      - name: Build browser assets and run tests
+      - uses: ./.github/actions/setup
+      - name: Check formatting, types and common mistakes
+        run: make lint
+      - name: Test
         run: make test
-
-  frontend:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.4.5"
-      - run: make install-frontend
-      - name: Check frontend formatting and types
-        run: make check-frontend
 
   docker:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: true
       - uses: docker/setup-buildx-action@v4
-      - name: Smoke-test credential-free development and reload
-        run: |
-          docker compose config -q
-          docker compose -f compose.dev.yaml up --build --wait --wait-timeout 90
-          docker compose -f compose.dev.yaml exec -T web zsign -v
-          docker compose -f compose.dev.yaml exec -T -u app web test -r /data/private/setup-code
-          curl -fsS http://127.0.0.1:8790/login | grep 'Set up your login'
-          sed -i 's/Set up your login/live-update/' src/sideload_signer/web/templates/login.html
-          curl -fsS http://127.0.0.1:8790/login | grep 'live-update'
-          git restore src/sideload_signer/web/templates/login.html
-          curl -fsS http://127.0.0.1:8790/login | grep 'Set up your login'
-          before=$(curl -fsS http://127.0.0.1:8790/__dev/revision)
-          touch src/sideload_signer/web/app.py
-          for attempt in {1..30}; do
-            sleep 1
-            after=$(curl -fsS --max-time 2 http://127.0.0.1:8790/__dev/revision || true)
-            if [[ -n "$after" && "$before" != "$after" ]]; then exit 0; fi
-          done
-          docker compose -f compose.dev.yaml logs web
-          exit 1
-      - if: always()
-        run: docker compose -f compose.dev.yaml down
-      - name: Build image (not pushed)
+      - name: Build image
         uses: docker/build-push-action@v7
         with:
           context: .
-          push: false
+          load: true
+          tags: sideload-signer:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Start the image
+        run: |
+          docker run -d --name signer -p 8000:8000 --cap-drop ALL --cap-add CHOWN --cap-add SETGID --cap-add SETUID sideload-signer:ci
+          for _ in {1..20}; do curl -fsS http://127.0.0.1:8000/healthz && break; sleep 0.5; done
+          docker exec signer sideload-signer healthcheck
+          docker exec -u app signer start cat /data/private/setup-code
+
+  publish:
+    needs: [checks, docker]
+    # Pull requests from forks have no write access to the registry.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/metadata-action@v6
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: latest=false
+          tags: type=ref,event=pr
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runtime
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
