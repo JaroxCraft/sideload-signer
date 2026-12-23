@@ -2,7 +2,7 @@
 COMPOSE := docker compose -f compose.dev.yaml
 
 .PHONY: help \
-	dev stop logs setup-code dev-test image \
+	dev stop logs setup-code dev-test image benchmark \
 	install run watch build test lint format check \
 	website-install website-dev website-build website-preview
 
@@ -15,6 +15,7 @@ App in Docker
   setup-code       Show the code for the first login
   dev-test         Run all tests inside the started app
   image            Build the production image
+  benchmark        Measure how long signing takes, next to zsign
 App with Rust and Bun
   install          Install the frontend tools
   run              Start the app with its data in ./data
@@ -54,6 +55,10 @@ dev-test:
 
 image:
 	docker build -t sideload-signer:local .
+
+benchmark:
+	docker build -t sideload-signer-benchmark -f benchmark/Dockerfile .
+	docker run --rm -v sideload-signer-benchmark:/work sideload-signer-benchmark
 
 # App with Rust and Bun
 

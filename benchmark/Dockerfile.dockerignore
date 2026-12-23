@@ -1,0 +1,11 @@
+*
+!frontend
+!src
+!certs
+!examples
+!benchmark/run.sh
+!Cargo.toml
+!Cargo.lock
+!package.json
+!bun.lock
+!tsconfig.json

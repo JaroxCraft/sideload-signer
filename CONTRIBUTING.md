@@ -111,6 +111,12 @@ that image locally, run `make image`. The development stack has a workflow of it
 Once both jobs pass, the image is published as `ghcr.io/jaroxcraft/sideload-signer:pr-<number>` for
 testing. Pull requests from forks are checked but not published, as GitHub gives them no write access.
 
+## Benchmark
+
+`make benchmark` signs four open-source apps with this code and with zsign, and prints the medians. It takes about
+an hour. The results are in `website/src/content/docs/docs/benchmark.md` and `website/src/components/Race.astro`;
+change both together, and never mix numbers from different runs or computers in one chart.
+
 ## Conventions
 
 * **Commits** follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`,
