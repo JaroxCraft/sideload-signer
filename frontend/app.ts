@@ -4,11 +4,15 @@
 //   data-go                  then open this page, unless the answer names one
 //   data-copy                copy the text of the element with this id
 //   data-token               make a new API token and show it
+//   data-choose              choose an IPA to upload (see upload.ts)
 import { message, send } from "./api";
 import { ask, showToken, tell } from "./dialog";
-import { tryCall } from "./docs";
-import { attach, followJob, saveSettings, submitOptions } from "./job";
+import { followJob } from "./job";
+import { morphInside } from "./morph";
 import { visit } from "./navigate";
+import { followReading, tryCall } from "./reference";
+import { attach, backToStandard, submitOptions, updateOverview } from "./review";
+import { discard, removeCredential, saveSettings, updateSaveBar, useStandard } from "./settings";
 import { bindUpload } from "./upload";
 
 const BUSY_REFRESH = 2000;
@@ -24,6 +28,7 @@ function ready(part: ParentNode) {
       delete input.dataset.iosAccept;
     }
   for (const box of part.querySelectorAll<HTMLElement>("[data-load]")) void load(box);
+  updateOverview();
   tick();
 }
 
@@ -49,22 +54,25 @@ function tick() {
 }
 setInterval(tick, 1000);
 
-/** Keep the list current while something is being signed. */
-async function refreshList() {
-  const list = document.getElementById("list");
+/** Keep the unfinished apps in the sidebar current. */
+async function refreshRunning() {
+  const list = document.getElementById("running");
   if (!list || document.hidden) return;
   try {
-    const at = encodeURIComponent(location.pathname);
-    const html = await send<string>("GET", `${list.dataset.refresh}?at=${at}`);
-    if (list.isConnected && list.innerHTML !== html) list.innerHTML = html;
+    const html = await send<string>("GET", list.dataset.refresh!);
+    if (!list.isConnected) return;
+    const before = list.querySelectorAll("li").length;
+    morphInside(list, html);
+    // One is finished: the start page has news.
+    if (list.querySelectorAll("li").length < before && location.pathname === "/") void visit("/", "replace");
   } catch {
     // The next round tries again.
   }
 }
 setInterval(() => {
-  if (document.querySelector("[data-busy]")) void refreshList();
+  if (document.querySelector("[data-busy]")) void refreshRunning();
 }, BUSY_REFRESH);
-document.addEventListener("list-changed", () => void refreshList());
+document.addEventListener("jobs-changed", () => void refreshRunning());
 
 async function copy(button: HTMLElement) {
   const source = document.getElementById(button.dataset.copy!)!;
@@ -88,7 +96,7 @@ async function act(button: HTMLButtonElement) {
     if ("token" in button.dataset) {
       const { token } = await send<{ token: string }>("POST", "/api/token");
       await showToken(token);
-      return await visit("/settings", "replace");
+      return await visit("/settings/access", "replace");
     }
     const answer = await send<{ url?: string }>(remove ? "DELETE" : "POST", remove ?? post!);
     const target = answer.url ?? go;
@@ -103,11 +111,16 @@ document.addEventListener("click", (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>(
     "[data-copy], [data-post], [data-delete], [data-token]",
   );
-  if (button) void (button.dataset.copy ? copy(button) : act(button));
+  if (button) return void (button.dataset.copy ? copy(button) : act(button));
+  const other = (event.target as Element).closest<HTMLElement>("[data-reset], [data-remove], #discard, #standard");
+  if (other?.id === "discard") discard();
+  else if (other?.id === "standard") backToStandard();
+  else if (other?.dataset.reset) useStandard(other);
+  else if (other) void removeCredential(other);
 });
 document.addEventListener("submit", (event) => {
   const form = event.target as HTMLFormElement;
-  const known = form.matches("#options, #settings, .try");
+  const known = form.matches("#options, #settings, .try form");
   if (!known) return; // login, logout and dialogs
   event.preventDefault();
   if (form.id === "options") void submitOptions(form);
@@ -119,10 +132,19 @@ document.addEventListener("change", (event) => {
   if (input.matches("[data-attach]")) void attach(input);
   if (input.id === "log-debug") document.getElementById("log")!.classList.toggle("all", input.checked);
 });
+document.addEventListener("input", (event) => {
+  const form = (event.target as HTMLInputElement).form;
+  if (form?.id === "settings") updateSaveBar();
+  if (form?.id !== "options") return;
+  form.classList.add("changed");
+  updateOverview();
+});
 
 function pageReady() {
   ready(document);
   bindUpload();
+  updateSaveBar();
+  followReading();
   void followJob(ready);
 }
 document.addEventListener("page-ready", pageReady);

@@ -79,7 +79,8 @@ a stand-in for Apple's server (`tests/suite/support.rs`). To run the service its
 ## Frontend
 
 Edit the TypeScript and CSS in `frontend/`; the HTML is in `src/web/pages/`.
-`make build` checks types and writes the browser files to `static/`, together with the Onest typeface.
+`make build` checks types and writes the browser files to `static/`, together with the Onest typeface
+and the [Lucide](https://lucide.dev) icons listed in `frontend/build.mjs`.
 They are not committed: the Docker image builds them, and release builds of the program contain them.
 Debug builds read them from disk. `bun run dev` rebuilds them on every change.
 

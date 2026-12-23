@@ -1,5 +1,13 @@
 //! Pieces that several pages use.
 
+/// A line icon by its name on lucide.dev. It has to be listed in `frontend/build.mjs`.
+macro_rules! icon {
+    ($name:literal) => {
+        maud::Html::from_already_escaped(include_str!(concat!("../../../static/icons/", $name, ".svg")).to_owned())
+    };
+}
+pub(super) use icon;
+
 use maud::{Html, html};
 use serde_json::Value;
 
@@ -24,6 +32,11 @@ pub fn build_icon(build: &Build, size: &str) -> Html {
 pub fn job_icon(id: &str, has_icon: bool, name: &str, size: &str) -> Html {
     let url = has_icon.then(|| format!("/api/jobs/{id}/icon.png"));
     app_icon(url.as_deref(), name, size)
+}
+
+/// The way up from a page that is not in the navigation.
+pub fn back(address: &str, name: &str) -> Html {
+    html! { a class="back" href=(address) { (icon!("chevron-left")) (name) } }
 }
 
 /// Text with `**bold**` parts.
@@ -60,7 +73,7 @@ pub fn warnings(list: &[String]) -> Html {
     html! {
         @if !list.is_empty() {
             section class="notice" {
-                h2 { "Good to know" }
+                h2 { (icon!("triangle-alert")) "Good to know" }
                 ul { @for warning in list { li { (linked(warning)) } } }
             }
         }
@@ -71,7 +84,7 @@ pub fn warnings(list: &[String]) -> Html {
 pub fn fixes(list: &[Value], build: Option<&Build>) -> Html {
     html! {
         @for (index, fix) in list.iter().enumerate() {
-            details class="notice fix" open[index == 0] {
+            details class="notice" open[index == 0] {
                 summary { (text(fix, "title")) }
                 p { (text(fix, "problem")) }
                 ol { @for step in fix["steps"].as_array().into_iter().flatten().filter_map(Value::as_str) { li { (rich(step)) } } }
@@ -79,7 +92,7 @@ pub fn fixes(list: &[Value], build: Option<&Build>) -> Html {
                     @if text(fix, "link").starts_with("https://") {
                         a class="button" href=(text(fix, "link")) target="_blank" rel="noopener" { (text(fix, "link_label")) }
                     }
-                    @if let Some(build) = build { (resign_button(build, false)) }
+                    @if let Some(build) = build { (resign_button(build)) }
                 }
                 @if !text(fix, "alternative").is_empty() { p class="muted" { (rich(text(fix, "alternative"))) } }
             }
@@ -87,10 +100,9 @@ pub fn fixes(list: &[Value], build: Option<&Build>) -> Html {
     }
 }
 
-pub fn resign_button(build: &Build, review: bool) -> Html {
-    let address = format!("/api/builds/{}/resign?review={}", build.build_id, u8::from(review));
+pub fn resign_button(build: &Build) -> Html {
     html! {
-        button type="button" class="button" data-post=(address) { @if review { "Change settings" } @else { "Sign again" } }
+        button type="button" class="button" data-post={ "/api/builds/" (build.build_id) "/resign" } { (icon!("refresh-cw")) "Sign again" }
     }
 }
 

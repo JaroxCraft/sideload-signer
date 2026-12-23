@@ -28,7 +28,7 @@ static FILES: &[(&str, &str, &[u8])] = files! {
     "device.js": "text/javascript",
     "favicon.svg": "image/svg+xml",
     "onest.woff2": "font/woff2",
-    "onest-license.txt": "text/plain",
+    "licenses.txt": "text/plain",
 };
 
 /// Debug builds read the files from disk each time, so changes show without a rebuild.

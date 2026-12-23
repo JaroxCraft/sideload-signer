@@ -9,7 +9,7 @@ The service deletes the code once a login password is configured.
 **Settings** accepts the certificate and team key, their IDs and passwords, the public URL,
 build limits, compression level and session lifetime. Blank password fields keep the previous
 values. Complete or cancel pending jobs before saving. Changes apply immediately.
-Use **Status** to verify Apple access after saving. Removing credentials disables new signing
+Use its **Status** tab to verify Apple access after saving. Removing credentials disables new signing
 and leaves existing install links intact.
 
 Compose mounts `./data/` from the stack directory at `/data`. Back up this folder

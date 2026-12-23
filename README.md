@@ -91,7 +91,7 @@ In the web console of a Docker manager, run `start cat /data/private/setup-code`
 Open your HTTPS URL and enter the code to create your login password.
 In **Settings**, set the public HTTPS URL, upload the
 `.p12` and enter its password, then upload the `.p8` and enter both IDs. Save and check
-**Status** before you [sign your first app](#your-first-install).
+**Settings → Status** before you [sign your first app](#your-first-install).
 
 All persistent data lives in `./data/` beside the Compose file. Protect this folder and its backups,
 as it contains your credentials as well as your builds.

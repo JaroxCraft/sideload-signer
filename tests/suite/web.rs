@@ -24,10 +24,10 @@ fn everything_private_needs_a_login() {
     let folder = tempfile::tempdir().unwrap();
     let server = instance(folder.path(), &[]);
     let visitor = server.visitor();
-    for page in ["/", "/jobs", "/jobs/x", "/builds/x", "/settings", "/status", "/docs"] {
+    for page in ["/", "/jobs", "/jobs/x", "/builds/x", "/settings", "/settings/apps", "/status", "/api"] {
         assert_eq!(visitor.get(page).status, 303, "{page}");
     }
-    for address in ["/api/status", "/api/jobs/x", "/partials/jobs/x", "/api/builds/x/download", "/partials/list"] {
+    for address in ["/api/status", "/api/jobs/x", "/partials/jobs/x", "/api/builds/x/download", "/partials/running"] {
         assert_eq!(visitor.get(address).status, 401, "{address}");
     }
     assert_eq!(visitor.get("/jobs/abc").header("location"), "/login?next=%2Fjobs%2Fabc");
@@ -47,7 +47,9 @@ fn the_login_leads_only_to_our_own_pages() {
     let keys = signing_server(folder.path(), &[]);
     let client = keys.0.visitor();
     let target = |next: &str| client.login(&[("password", LOGIN), ("next", next)]).header("location").to_owned();
-    for path in ["/", "/settings", "/status", "/jobs", "/jobs/20261212-120000-abc123", "/builds/b1"] {
+    for path in
+        ["/", "/settings", "/settings/access", "/status", "/api", "/jobs", "/jobs/20261212-120000-abc123", "/builds/b1"]
+    {
         assert_eq!(target(path), path);
     }
     for path in [

@@ -1,9 +1,10 @@
 //! The pages people see after logging in, and the pieces open pages fetch again.
 
 mod activity;
+mod api;
 mod app;
-mod docs;
 mod format;
+mod home;
 mod job;
 mod layout;
 mod parts;
@@ -26,6 +27,7 @@ use serde_json::{Value, json};
 use super::error::{Error, Result};
 use super::{Shared, blocking};
 use layout::{Place, shell};
+use settings::Area;
 
 /// How long a page waits for news before it asks again.
 const LONGEST_WAIT: Duration = Duration::from_secs(25);
@@ -39,11 +41,14 @@ pub fn routes() -> Router<Shared> {
         .route("/jobs", get(activity))
         .route("/jobs/{id}", get(job))
         .route("/settings", get(settings))
+        .route("/settings/apps", get(settings_apps))
+        .route("/settings/access", get(settings_access))
         .route("/status", get(status))
-        .route("/docs", get(docs))
+        .route("/api", get(api_reference))
         .route("/partials/jobs/{id}", get(job_news))
-        .route("/partials/list", get(list))
+        .route("/partials/running", get(running))
         .route("/partials/health", get(health))
+        .route("/partials/signing", get(signing))
         .route("/partials/status", get(status_details))
 }
 
@@ -51,38 +56,27 @@ fn missing(site: &Shared, detail: &str) -> Response {
     (StatusCode::NOT_FOUND, public::missing(site, "Not here", detail)).into_response()
 }
 
-/// The list, with the newest app next to it.
 async fn start(State(site): State<Shared>) -> Html {
-    let apps = site.services.library.apps();
-    let newest = apps.iter().map(|builds| &builds[0]).max_by(|a, b| a.created.total_cmp(&b.created));
-    let content = match newest {
-        Some(build) => app::build(&site, build),
-        None => app::first_steps(&site),
-    };
-    shell(&site, "Apps", Place::Start, content)
+    shell(&site, "Apps", Place::Apps, home::home(&site))
 }
 
 async fn build(State(site): State<Shared>, Path(id): Path<String>) -> Response {
     let Some(build) = site.services.library.get(&id) else {
         return missing(&site, "This version does not exist or was deleted.");
     };
-    shell(&site, &build.name, Place::App(&build.bundle_id), app::build(&site, &build)).into_response()
+    shell(&site, &build.name, Place::Apps, app::page(&site, &build)).into_response()
 }
 
 /// What an address may carry. Every page picks what it knows.
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Options {
-    /// Settings were just saved.
-    saved: u8,
     /// Ask Apple again instead of using the last answer.
     refresh: u8,
     /// On a job page 1 to open the log; for news of a job the number of log lines already known.
     log: usize,
     /// The last change of a job the page knows.
     revision: u64,
-    /// The path of the open page, to mark its entry in the list.
-    at: String,
 }
 
 async fn activity(State(site): State<Shared>) -> Html {
@@ -97,9 +91,7 @@ async fn job(State(site): State<Shared>, Path(id): Path<String>, Query(options):
     let revision = *handle.watch().borrow();
     let job = handle.lock().clone();
     let content = job::page(&site, &job, revision, options.log != 0);
-    let build = site.services.library.get(&job.build_id);
-    let place = build.as_ref().map_or(Place::Job(&id), |build| Place::App(&build.bundle_id));
-    shell(&site, &job::page_title(&job), place, content).into_response()
+    shell(&site, &job::page_title(&job), Place::Activity, content).into_response()
 }
 
 /// Answers as soon as the job changes: the parts of its page and the new log lines.
@@ -126,29 +118,30 @@ async fn job_news(
     })))
 }
 
-async fn settings(State(site): State<Shared>, Query(options): Query<Options>) -> Html {
-    shell(&site, "Settings", Place::Settings, settings::settings(&site, options.saved != 0))
+async fn settings(State(site): State<Shared>) -> Html {
+    let content = settings::area(Area::Signing, settings::signing(&site));
+    shell(&site, "Settings", Place::Settings, content)
+}
+
+async fn settings_apps(State(site): State<Shared>) -> Html {
+    shell(&site, "Settings", Place::Settings, settings::area(Area::Apps, settings::apps(&site)))
+}
+
+async fn settings_access(State(site): State<Shared>) -> Html {
+    shell(&site, "Settings", Place::Settings, settings::area(Area::Access, settings::access(&site)))
 }
 
 async fn status(State(site): State<Shared>, Query(options): Query<Options>) -> Html {
-    shell(&site, "Status", Place::Status, status::status(options.refresh != 0))
+    let content = settings::area(Area::Status, status::status(options.refresh != 0));
+    shell(&site, "Status", Place::Settings, content)
 }
 
-async fn docs(State(site): State<Shared>) -> Html {
-    shell(&site, "API", Place::Docs, docs::docs(&site))
+async fn api_reference(State(site): State<Shared>) -> Html {
+    shell(&site, "API", Place::Api, api::reference(&site))
 }
 
-async fn list(State(site): State<Shared>, Query(options): Query<Options>) -> Html {
-    let job = options.at.strip_prefix("/jobs/");
-    let signed = job.and_then(|id| Some(site.services.store.get(id)?.lock().build_id.clone()));
-    let build = options.at.strip_prefix("/builds/").or(signed.as_deref());
-    let build = build.and_then(|id| site.services.library.get(id));
-    let place = match (&build, job) {
-        (Some(build), _) => Place::App(&build.bundle_id),
-        (None, Some(job)) => Place::Job(job),
-        _ => Place::Start,
-    };
-    layout::list(&site, place)
+async fn running(State(site): State<Shared>) -> Html {
+    layout::running(&site)
 }
 
 /// Waits for Apple if nothing is known yet.
@@ -156,6 +149,13 @@ async fn health(State(site): State<Shared>) -> Html {
     let services = site.services.clone();
     blocking(move || services.status(false)).await;
     layout::health(&site)
+}
+
+/// The same for the start page.
+async fn signing(State(site): State<Shared>) -> Html {
+    let services = site.services.clone();
+    blocking(move || services.status(false)).await;
+    status::summary(&site)
 }
 
 async fn status_details(State(site): State<Shared>, Query(options): Query<Options>) -> Html {

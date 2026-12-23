@@ -181,19 +181,19 @@
       "Error": { "description": "Not possible; `detail` says why.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
     },
     "schemas": {
-      "Error": { "type": "object", "required": ["detail"], "properties": { "detail": { "type": "string", "description": "For people." } } },
+      "Error": { "type": "object", "required": ["detail"], "properties": { "detail": { "example": "Unknown job", "type": "string", "description": "For people." } } },
       "Queued": {
         "type": "object", "required": ["job", "url"],
-        "properties": { "job": { "type": "string", "description": "Id of the job." }, "url": { "type": "string", "description": "Path of its page." } }
+        "properties": { "job": { "example": "20261223-101500-a1b2c3", "type": "string", "description": "Id of the job." }, "url": { "example": "/jobs/20261223-101500-a1b2c3", "type": "string", "description": "Path of its page." } }
       },
       "SigningOptions": {
         "type": "object", "description": "Every field is optional. The defaults are right for almost every app.",
         "properties": {
-          "display_name": { "type": "string", "maxLength": 64, "description": "Name under the icon." },
+          "display_name": { "example": "My App", "type": "string", "maxLength": 64, "description": "Name under the icon." },
           "bundle_id_mode": { "type": "string", "enum": ["original", "app_id"], "default": "original", "description": "`original` keeps the vendor's push notifications. `app_id` makes lock screen controls and Handoff work instead." },
           "bundle_id": { "type": "string", "description": "Installs a second copy under this ID. Push stops." },
-          "version": { "type": "string", "description": "Such as 1.2.3." },
-          "minimum_os": { "type": "string", "description": "Such as 15.0." },
+          "version": { "example": "1.2.3", "type": "string", "description": "Such as 1.2.3." },
+          "minimum_os": { "example": "15.0", "type": "string", "description": "Such as 15.0." },
           "icon": { "type": "string", "description": "Name of an attached PNG." },
           "remove_extensions": { "type": "array", "items": { "type": "string" }, "description": "`relpath` of the extensions to leave out." },
           "remove_all_extensions": { "type": "boolean", "default": false },
@@ -211,12 +211,12 @@
         "type": "object",
         "required": ["id", "filename", "created", "finished", "state", "progress", "queue_position", "review_requested", "stages", "log", "log_total", "warnings", "error", "fixes", "changes", "upload", "app", "options", "attachments", "provisioning", "verify", "build_id", "build", "source_build", "has_icon"],
         "properties": {
-          "id": { "type": "string" },
-          "filename": { "type": "string" },
-          "created": { "type": "number", "description": "Unix time in seconds, like every moment here." },
-          "finished": { "type": ["number", "null"] },
+          "id": { "example": "20261223-101500-a1b2c3", "type": "string" },
+          "filename": { "example": "app.ipa", "type": "string" },
+          "created": { "example": 1798020900.5, "type": "number", "description": "Unix time in seconds, like every moment here." },
+          "finished": { "example": 1798020904.7, "type": ["number", "null"] },
           "state": { "type": "string", "enum": ["queued", "running", "review", "done", "failed", "cancelled"], "description": "`review` waits for settings." },
-          "progress": { "type": "number", "description": "0 to 1." },
+          "progress": { "example": 1, "type": "number", "description": "0 to 1." },
           "queue_position": { "type": "integer", "description": "1 for the next in line, 0 when not waiting." },
           "review_requested": { "type": "boolean" },
           "stages": { "type": "array", "items": { "$ref": "#/components/schemas/Stage" } },
@@ -232,7 +232,7 @@
           "attachments": { "type": "array", "items": { "type": "string" } },
           "provisioning": { "type": "array", "items": { "$ref": "#/components/schemas/ProvisionedPart" } },
           "verify": { "$ref": "#/components/schemas/Verification" },
-          "build_id": { "type": "string", "description": "Empty until the app is signed." },
+          "build_id": { "example": "20261223-101504-9f3c", "type": "string", "description": "Empty until the app is signed." },
           "build": { "oneOf": [{ "$ref": "#/components/schemas/Build" }, { "type": "null" }] },
           "source_build": { "type": "string", "description": "The build that is signed again." },
           "has_icon": { "type": "boolean" }
@@ -241,13 +241,13 @@
       "Stage": {
         "type": "object", "required": ["key", "label", "state", "started", "finished", "seconds", "progress", "detail"],
         "properties": {
-          "key": { "type": "string", "enum": ["upload", "extract", "inspect", "prepare", "provision", "sign", "verify", "publish"] },
-          "label": { "type": "string" },
-          "state": { "type": "string", "enum": ["pending", "running", "done", "skipped", "failed"] },
+          "key": { "example": "sign", "type": "string", "enum": ["upload", "extract", "inspect", "prepare", "provision", "sign", "verify", "publish"] },
+          "label": { "example": "Sign", "type": "string" },
+          "state": { "example": "done", "type": "string", "enum": ["pending", "running", "done", "skipped", "failed"] },
           "started": { "type": ["number", "null"] },
           "finished": { "type": ["number", "null"] },
-          "seconds": { "type": ["number", "null"] },
-          "progress": { "type": ["number", "null"] },
+          "seconds": { "example": 2.4, "type": ["number", "null"] },
+          "progress": { "example": 1, "type": ["number", "null"] },
           "detail": { "type": "string" }
         }
       },
@@ -289,25 +289,25 @@
         "type": "object",
         "required": ["build_id", "bundle_id", "name", "version", "build", "created", "size", "install_url", "page_url", "icon_url", "token", "profile_expires", "minimum_os", "original_bundle_id", "job_id", "source", "has_icon", "has_source", "signing_seconds", "signing_options", "options", "changes", "warnings", "fixes", "provisioning", "verify", "schema"],
         "properties": {
-          "build_id": { "type": "string", "description": "The `id` in addresses." },
-          "bundle_id": { "type": "string" },
-          "name": { "type": "string" },
-          "version": { "type": "string" },
-          "build": { "type": "string" },
-          "created": { "type": "number" },
-          "size": { "type": "integer", "description": "Bytes." },
-          "install_url": { "type": "string", "description": "Opened on an iPhone, it offers to install the app." },
-          "page_url": { "type": "string", "description": "Public page with the install button. Anyone who knows it can install." },
-          "icon_url": { "type": "string", "description": "Path of the icon, or empty." },
-          "token": { "type": "string", "description": "The secret in those addresses." },
-          "profile_expires": { "type": "string", "description": "Until when the app opens, in UTC." },
-          "minimum_os": { "type": "string" },
-          "original_bundle_id": { "type": "string" },
-          "job_id": { "type": "string" },
-          "source": { "type": "string", "description": "Name of the uploaded file." },
+          "build_id": { "example": "20261223-101504-9f3c", "type": "string", "description": "The `id` in addresses." },
+          "bundle_id": { "example": "com.example.app", "type": "string" },
+          "name": { "example": "My App", "type": "string" },
+          "version": { "example": "1.2.3", "type": "string" },
+          "build": { "example": "45", "type": "string" },
+          "created": { "example": 1798020904.7, "type": "number" },
+          "size": { "example": 84213760, "type": "integer", "description": "Bytes." },
+          "install_url": { "example": "itms-services://?action=download-manifest&url=…", "type": "string", "description": "Opened on an iPhone, it offers to install the app." },
+          "page_url": { "example": "https://sign.example.com/i/K7wq…", "type": "string", "description": "Public page with the install button. Anyone who knows it can install." },
+          "icon_url": { "example": "/i/K7wq…/icon.png", "type": "string", "description": "Path of the icon, or empty." },
+          "token": { "example": "K7wq…", "type": "string", "description": "The secret in those addresses." },
+          "profile_expires": { "example": "2027-12-05T12:58:22", "type": "string", "description": "Until when the app opens, in UTC." },
+          "minimum_os": { "example": "15.0", "type": "string" },
+          "original_bundle_id": { "example": "com.example.app", "type": "string" },
+          "job_id": { "example": "20261223-101500-a1b2c3", "type": "string" },
+          "source": { "example": "app.ipa", "type": "string", "description": "Name of the uploaded file." },
           "has_icon": { "type": "boolean" },
           "has_source": { "type": "boolean", "description": "Whether it can be signed again." },
-          "signing_seconds": { "type": "number" },
+          "signing_seconds": { "example": 4.1, "type": "number" },
           "signing_options": { "$ref": "#/components/schemas/SigningOptions" },
           "options": { "type": "array", "items": { "type": "string" }, "description": "The settings that differ from the defaults, for people." },
           "changes": { "type": "array", "items": { "type": "string" } },
@@ -315,7 +315,7 @@
           "fixes": { "type": "array", "items": { "$ref": "#/components/schemas/Fix" } },
           "provisioning": { "type": "array", "items": { "$ref": "#/components/schemas/ProvisionedPart" } },
           "verify": { "$ref": "#/components/schemas/Verification" },
-          "schema": { "type": "integer", "description": "Version of the stored format." }
+          "schema": { "example": 2, "type": "integer", "description": "Version of the stored format." }
         }
       },
       "ProvisionedPart": {
@@ -376,23 +376,23 @@
           "certificate": {
             "type": "object",
             "properties": {
-              "name": { "type": "string" },
-              "team": { "type": "string" },
-              "expires": { "type": "string" },
-              "days_left": { "type": "integer" },
+              "name": { "example": "Apple Distribution: Jane Doe", "type": "string" },
+              "team": { "example": "A1B2C3D4E5", "type": "string" },
+              "expires": { "example": "2027-12-05T12:58:22+00:00", "type": "string" },
+              "days_left": { "example": 347, "type": "integer" },
               "ocsp": { "type": "string", "enum": ["valid", "revoked", "unknown"] },
               "revoked_at": { "type": "string" }
             }
           },
           "api": { "type": "object", "description": "Whether Apple answers.", "properties": { "ok": { "type": "boolean" }, "error": { "type": "string" } } },
-          "devices": { "type": "array", "items": { "type": "string" } },
-          "storage": { "type": "object", "properties": { "library_bytes": { "type": "integer" }, "free_bytes": { "type": "integer" }, "total_bytes": { "type": "integer" } } },
+          "devices": { "example": ["iPhone 17 Pro"], "type": "array", "items": { "type": "string" } },
+          "storage": { "type": "object", "properties": { "library_bytes": { "example": 1932735283, "type": "integer" }, "free_bytes": { "example": 219043332096, "type": "integer" }, "total_bytes": { "example": 270582939648, "type": "integer" } } },
           "checked": { "type": "number" }
         }
       },
       "Health": {
         "type": "object", "required": ["ok", "version", "busy"],
-        "properties": { "ok": { "type": "boolean" }, "version": { "type": "string" }, "busy": { "type": "boolean", "description": "Whether an app is being signed." } }
+        "properties": { "ok": { "type": "boolean" }, "version": { "example": "3.0.0", "type": "string" }, "busy": { "type": "boolean", "description": "Whether an app is being signed." } }
       }
     }
   }

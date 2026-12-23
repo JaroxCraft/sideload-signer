@@ -135,7 +135,7 @@ fn the_documentation_describes_the_real_answers() {
     owner.wait_for(&waiting, &["review"]);
 
     let spec = owner.get("/api/openapi.json").json();
-    let page = owner.get("/docs").text();
+    let page = owner.get("/api").text();
     for (path, item) in spec["paths"].as_object().unwrap() {
         assert!(page.contains(&format!("<code>{path}</code>")), "{path} has no documentation");
         for (method, operation) in item.as_object().unwrap().iter().filter(|(name, _)| *name != "parameters") {

@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::app;
 use super::format::{bytes, duration};
-use super::parts::{job_icon, provisioning_table, text, verification_table, warnings};
+use super::parts::{back, icon, job_icon, provisioning_table, text, verification_table, warnings};
 use super::review::review;
 use crate::ipa::model::file_name;
 use crate::jobs::{Job, JobState, StageState};
@@ -22,28 +22,33 @@ pub fn page_title(job: &Job) -> String {
 
 pub fn page(site: &Arc<Site>, job: &Job, revision: u64, show_log: bool) -> Html {
     html! {
+        (back("/jobs", "Activity"))
         div id="job" data-id=(job.id) data-revision=(revision) data-state=(job.state.class()) {
             div id="job-main" { (main(site, job)) }
-            details class="more" open[show_log] {
-                summary { "Technical details" }
-                div id="job-tech" { (technical(job)) }
+            details class="card" open[show_log || job.state == JobState::Failed] {
+                summary { "Log and technical details" }
                 div class="heading" {
                     h3 { "Log" }
-                    label class="check" { input type="checkbox" id="log-debug"; span { "Show every step" } }
-                    a class="button" href={ "/api/jobs/" (job.id) "/log.txt" } { "Download" }
+                    label class="switch" { span { "Show every step" } input type="checkbox" id="log-debug"; }
+                    a class="button" href={ "/api/jobs/" (job.id) "/log.txt" } { (icon!("download")) "Download" }
                 }
                 div id="log" class="log" role="log" tabindex="0" aria-label="Log" {}
+                div id="job-tech" { (technical(job)) }
             }
         }
     }
 }
 
-pub fn head(job: &Job, note: Html) -> Html {
+pub fn head(job: &Job, note: &str, actions: Html) -> Html {
     let version = job.app_text("version");
     html! {
-        div class="title" {
-            (job_icon(&job.id, job.has_icon, job.title(), "big"))
-            div { h1 { (job.title()) } p { @if version.is_empty() { (job.filename) } @else { "Version " (version) } } (note) }
+        header class="hero" {
+            (job_icon(&job.id, job.has_icon, job.title(), "huge"))
+            div {
+                h1 { (job.title()) }
+                p { @if version.is_empty() { (job.filename) } @else { "Version " (version) } @if !note.is_empty() { ", " (note) } }
+            }
+            div class="actions" { (actions) }
         }
     }
 }
@@ -53,25 +58,27 @@ pub fn main(site: &Arc<Site>, job: &Job) -> Html {
         JobState::Review => review(site, job),
         JobState::Queued | JobState::Running => working(site, job),
         JobState::Done => match site.services.library.get(&job.build_id) {
-            Some(build) => app::build(site, &build),
+            Some(build) => app::content(site, &build),
             None => html! {
-                (head(job, html! {}))
+                (head(job, "", delete(job)))
                 p class="notice" { "This version was signed and has since been deleted." }
-                (delete(job))
             },
         },
         JobState::Failed | JobState::Cancelled => html! {
-            (head(job, html! {}))
-            @if job.state == JobState::Failed {
-                section class="notice wrong" {
-                    h2 { "This didn't work" }
-                    p { (job.error) }
-                    p class="muted" { "Once that is solved, add the IPA again. The log below shows every step." }
+            (head(job, "", delete(job)))
+            div class="columns" {
+                div class="stack" {
+                    @if job.state == JobState::Failed {
+                        section class="notice wrong" {
+                            h2 { (icon!("triangle-alert")) "This didn't work" }
+                            p { (job.error) }
+                            p class="muted" { "Once that is solved, add the IPA again. The log below shows every step." }
+                        }
+                    } @else { p class="notice" { "Cancelled. Nothing was signed." } }
+                    (warnings(&job.warnings))
                 }
-            } @else { p class="notice" { "Cancelled. Nothing was signed." } }
-            (steps(job))
-            (warnings(&job.warnings))
-            (delete(job))
+                (steps(job))
+            }
         },
     }
 }
@@ -79,7 +86,7 @@ pub fn main(site: &Arc<Site>, job: &Job) -> Html {
 fn delete(job: &Job) -> Html {
     html! {
         button type="button" class="button danger" data-delete={ "/api/jobs/" (job.id) } data-go="/jobs"
-            data-confirm="Delete this entry?" data-explain="Its log is deleted too. Signed apps stay." data-yes="Delete" { "Delete entry" }
+            data-confirm="Delete this entry?" data-explain="Its log is deleted too. Signed apps stay." data-yes="Delete" { (icon!("trash-2")) "Delete entry" }
     }
 }
 
@@ -87,28 +94,33 @@ fn working(site: &Site, job: &Job) -> Html {
     let ahead = site.services.runner.queue_position(&job.id).saturating_sub(1);
     let running = job.running_stage();
     let reading = job.review_requested;
+    let percent = format!("{:.0}%", job.progress() * 100.0);
     html! {
-        (head(job, html! {}))
-        section class="working" {
-            p class="now" role="status" {
-                @if ahead > 0 { "Waiting for " (crate::count(ahead, "other app")) }
-                @else if reading { "Reading the app" }
-                @else if let Some(stage) = running { (stage.label) }
-                @else { "Starting" }
+        (head(job, "", html! {
+            button type="button" class="button" data-post={ "/api/jobs/" (job.id) "/cancel" } data-confirm="Stop signing this app?" data-yes="Stop" data-no="Keep going" { "Cancel" }
+        }))
+        div class="columns" {
+            section class="card working" {
+                p class="now" role="status" {
+                    @if ahead > 0 { "Waiting for " (crate::count(ahead, "other app")) }
+                    @else if reading { "Reading the app" }
+                    @else if let Some(stage) = running { (stage.label) }
+                    @else { "Starting" }
+                }
+                @if reading { p class="muted" { "Next you can check the settings. Nothing is signed yet." } } @else {
+                    p class="percent" { (percent) }
+                    progress max="1" value=(format!("{:.3}", job.progress())) aria-label="Progress" {}
+                    p class="muted" { (running.map(|stage| stage.detail.as_str()).filter(|detail| !detail.is_empty()).unwrap_or("You can leave this page. It goes on without you.")) }
+                }
             }
-            @if reading { p class="muted" { "Next you can check the settings." } } @else {
-                progress max="1" value=(format!("{:.3}", job.progress())) aria-label="Progress" {}
-                p class="muted" { (running.map(|stage| stage.detail.as_str()).filter(|detail| !detail.is_empty()).unwrap_or("\u{a0}")) }
-            }
+            @if !reading { (steps(job)) }
         }
-        @if !reading { (steps(job)) }
-        button type="button" class="button" data-post={ "/api/jobs/" (job.id) "/cancel" } data-confirm="Stop signing this app?" data-yes="Stop" data-no="Keep going" { "Cancel" }
     }
 }
 
 fn steps(job: &Job) -> Html {
     html! {
-        ol class="stages" { @for stage in &job.stages {
+        ol class="card stages" { @for stage in &job.stages {
             @let (class, word) = match stage.state {
                 StageState::Pending => ("pending", ""),
                 StageState::Running => ("running", "now"),
@@ -117,6 +129,7 @@ fn steps(job: &Job) -> Html {
                 StageState::Failed => ("failed", "failed"),
             };
             li class=(class) {
+                span class="mark" { @if stage.state == StageState::Failed { (icon!("x")) } @else { (icon!("check")) } }
                 span { (stage.label) }
                 span class="time" {
                     @match (stage.state, stage.started) {

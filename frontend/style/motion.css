@@ -1,0 +1,199 @@
+/* Motion shows where something went or that something changed. Nothing moves for its own sake, and
+   nothing takes longer than a third of a second to be usable. */
+
+/* Changing pages: only the page moves. The icon of an app travels to its place on the next page. */
+:root {
+  view-transition-name: none;
+}
+
+.page {
+  view-transition-name: page;
+}
+
+.side {
+  view-transition-name: side;
+}
+
+.hero .icon {
+  view-transition-name: app-icon;
+}
+
+::view-transition-group(side) {
+  animation: none;
+  z-index: 1;
+}
+
+::view-transition-old(side) {
+  display: none;
+}
+
+::view-transition-new(side) {
+  animation: none;
+}
+
+::view-transition-old(page) {
+  animation: leave 0.09s linear both;
+}
+
+::view-transition-new(page) {
+  animation: arrive 0.28s var(--ease) both;
+}
+
+::view-transition-group(app-icon) {
+  animation-duration: 0.36s;
+  animation-timing-function: var(--ease);
+  z-index: 2;
+}
+
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* The one moment worth celebrating: the app is signed, and its code is ready to scan. */
+.just-signed .code-card {
+  animation: stamp 0.6s var(--ease) 0.15s both;
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(0.86) rotate(-2deg);
+  }
+}
+
+.just-signed .lifeline progress {
+  animation: fill 0.9s var(--ease) 0.3s both;
+  transform-origin: left;
+}
+
+@keyframes fill {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+/* A stage that is running turns its ring, so a slow answer from Apple does not look stuck. */
+.stages .running .mark {
+  animation: turn 0.9s linear infinite;
+  border-right-color: var(--line);
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* What floats comes from where it belongs and leaves faster than it came. */
+dialog[open] {
+  animation: open 0.22s var(--ease);
+}
+
+dialog[open]::backdrop {
+  animation: appear 0.22s;
+}
+
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.save-bar {
+  animation: rise 0.28s var(--ease);
+}
+
+.toast {
+  animation: rise-centred 0.28s var(--ease);
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+
+.toast.leaving {
+  opacity: 0;
+  transform: translate(-50%, 8px);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes rise-centred {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+}
+
+/* What opens. */
+details[open] > :not(summary) {
+  animation: unfold 0.22s var(--ease);
+}
+
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* The setting that was picked in the overview, or the chapter in the contents. */
+.item:target,
+.operation:target h3 {
+  animation: point 1.4s ease-out;
+}
+
+@keyframes point {
+  from {
+    box-shadow: 0 0 0 8px var(--tint);
+    background: var(--tint);
+  }
+}
+
+/* Waiting for Apple. */
+.waiting {
+  animation: breathe 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes breathe {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Fewer and gentler: fades stay, movement goes. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::view-transition-group(*),
+  ::view-transition-new(*) {
+    animation-name: appear !important;
+    animation-iteration-count: 1 !important;
+    transition-property: opacity, background-color, border-color, color !important;
+  }
+}

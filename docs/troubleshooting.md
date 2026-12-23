@@ -2,7 +2,7 @@
 
 ## Installing
 
-**"Unable to install … integrity could not be verified".** Check *Status*: a revoked certificate
+**"Unable to install … integrity could not be verified".** Check *Settings → Status*: a revoked certificate
 causes exactly this. Otherwise open **Technical details** on the app's page; every part must be *Passed*.
 Devices that are not in the profile get the same message: register the device in the developer
 portal and sign again (new profiles include all enabled devices).
@@ -23,7 +23,7 @@ The job and the build page show a guide (*Let … see …'s data*) with the exac
 tick and a button that opens the right page in the developer portal; then press **Sign again**.
 
 **"The lock screen cannot open …" or the app asks to be signed with `<bundle id>.<TEAMID>`.** iOS
-looks some features up by the App ID. Press **Change settings** and choose *Player controls on the
+looks some features up by the App ID. Press **Change and sign** and choose *Player controls on the
 lock screen*. Vendor push notifications stop with this choice.
 
 **"… uses app groups, but its App ID … has none assigned".** The App Store Connect API cannot assign

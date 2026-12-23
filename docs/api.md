@@ -2,8 +2,8 @@
 
 Everything the web page does with apps is also possible from scripts.
 
-1. Open **Settings**, go to **API** and create a token. It is shown once; creating another one replaces it.
-2. Open `/docs` on your instance for the full reference. Every call can be tried out there.
+1. Open **Settings**, **Access** and create a token. It is shown once; creating another one replaces it.
+2. Open **API** (`/api`) on your instance for the full reference. Every call can be tried out there.
 3. `/api/openapi.json` is the same reference as an OpenAPI 3.1 file, for code generators and API clients.
 
 Requests carry the token as `Authorization: Bearer <token>`. Errors are JSON with a `detail` for people.

@@ -1,5 +1,34 @@
-// The "Try it" forms of the API documentation.
+// The API documentation: its contents follow the reading, and its calls can be tried out.
 import { OWN_PAGE, message } from "./api";
+
+/** Mark the chapter that is being read in the list of contents. */
+export function followReading() {
+  const contents = document.querySelector(".contents");
+  if (!contents) return;
+  const links = new Map([...contents.querySelectorAll("a")].map((link) => [link.hash.slice(1), link]));
+  const parts = [...links.keys()].map((id) => document.getElementById(id)!);
+  const leave = new AbortController();
+  let marked: HTMLElement | undefined;
+  const mark = () => {
+    const passed = parts.filter((part) => part.getBoundingClientRect().top < innerHeight / 3);
+    const link = links.get((passed.at(-1) ?? parts[0]).id)!;
+    if (link === marked) return;
+    marked?.removeAttribute("aria-current");
+    link.setAttribute("aria-current", "location");
+    // Only the list moves, never the page.
+    contents.scrollTo({ top: link.offsetTop - contents.clientHeight / 2 });
+    marked = link;
+  };
+  addEventListener("scroll", mark, { passive: true, signal: leave.signal });
+  document.addEventListener("page-leave", () => leave.abort(), { once: true });
+  mark();
+}
+
+// A link to a closed part opens it.
+addEventListener("hashchange", () => {
+  const target = document.getElementById(location.hash.slice(1));
+  if (target instanceof HTMLDetailsElement) target.open = true;
+});
 
 export async function tryCall(form: HTMLFormElement) {
   const { method, path, body: kind } = form.dataset;

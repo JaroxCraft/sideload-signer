@@ -1,0 +1,266 @@
+/* The API documentation: contents, explanations, and code next to what it belongs to. */
+
+.reference {
+  display: grid;
+  gap: 40px;
+  grid-template-columns: 200px minmax(0, 1fr);
+}
+
+.contents {
+  align-self: start;
+  font-size: 14px;
+  margin-left: -12px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding-bottom: 24px;
+  position: sticky;
+  scrollbar-width: none;
+  top: 24px;
+}
+
+.contents b {
+  display: block;
+  padding: 24px 12px 6px;
+}
+
+.contents a {
+  align-items: baseline;
+  border-radius: 8px;
+  color: var(--muted);
+  display: flex;
+  gap: 8px;
+  padding: 6px 12px;
+  text-decoration: none;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.contents a[aria-current] {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.contents .method {
+  font-size: 11px;
+  width: 38px;
+}
+
+.method {
+  color: var(--muted);
+  flex: none;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.method.get {
+  color: var(--good);
+}
+
+.method.post,
+.method.patch {
+  color: var(--soon);
+}
+
+.method.delete {
+  color: var(--bad);
+}
+
+.chapters > section + section {
+  margin-top: 80px;
+}
+
+.chapters > section > header {
+  margin-bottom: 8px;
+}
+
+.chapters > section > header h2 {
+  font-size: 24px;
+  letter-spacing: -0.01em;
+}
+
+.chapters > section > header p {
+  color: var(--muted);
+  max-width: 70ch;
+}
+
+.operation,
+.recipe li {
+  align-items: start;
+  display: grid;
+  gap: 24px 40px;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+  padding: 40px 0;
+}
+
+.recipe li {
+  padding: 16px 0;
+}
+
+.operation + .operation {
+  border-top: 1px solid var(--line);
+}
+
+.operation h3,
+.recipe h3 {
+  font-size: 17px;
+}
+
+.recipe p,
+.operation p {
+  max-width: 65ch;
+}
+
+.recipe p {
+  margin-top: 4px;
+  color: var(--muted);
+}
+
+.address {
+  align-items: baseline;
+  display: flex;
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+
+.address code {
+  overflow-wrap: anywhere;
+}
+
+.operation h4 {
+  margin: 24px 0 8px;
+}
+
+.properties {
+  gap: 0;
+}
+
+.properties > dt,
+.properties > dd {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+
+.properties > dt {
+  padding-right: 20px;
+  color: var(--ink);
+}
+
+.properties .properties {
+  margin-top: 8px;
+}
+
+.samples {
+  display: grid;
+  gap: 12px;
+  position: sticky;
+  top: 24px;
+}
+
+.code {
+  background: var(--code);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.code figcaption {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  display: flex;
+  font-size: 13px;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 0 14px;
+}
+
+.code pre {
+  font-size: 13px;
+  line-height: 1.65;
+  max-height: 340px;
+  overflow: auto;
+  padding: 14px;
+  scrollbar-width: thin;
+}
+
+.code .name {
+  color: var(--ink);
+}
+
+.code pre:has(.name) {
+  color: var(--soon);
+}
+
+.code .text {
+  color: var(--good);
+}
+
+.try form {
+  display: grid;
+  gap: 16px;
+  padding: 8px 0;
+}
+
+.try .button {
+  justify-self: start;
+}
+
+.try pre {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.schema {
+  border-top: 1px solid var(--line);
+  padding: 4px 0;
+}
+
+.schema > .properties,
+.schema > p {
+  margin: 0 0 16px 25px;
+}
+
+@media (hover: hover) {
+  .contents a:hover {
+    color: var(--ink);
+  }
+}
+
+@media (max-width: 1360px) {
+  .reference {
+    gap: 32px;
+    grid-template-columns: 188px minmax(0, 1fr);
+  }
+
+  .operation,
+  .recipe li {
+    gap: 24px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .operation,
+  .recipe li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .samples {
+    position: static;
+  }
+}
+
+@media (max-width: 960px) {
+  .reference {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .contents {
+    display: none;
+  }
+
+  .chapters > section + section {
+    margin-top: 56px;
+  }
+}

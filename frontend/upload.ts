@@ -126,7 +126,7 @@ async function handOver(current: Transfer) {
   note = "";
   save();
   // Someone who is filling in a form stays there and gets a button instead.
-  const free = !document.querySelector("form#options, form#settings");
+  const free = !document.querySelector("form#options, form.changed");
   if (location.pathname === from && free) void visit(current.next, "push");
 }
 
@@ -158,7 +158,7 @@ async function run() {
 
 function choose(chosen: File) {
   fail("");
-  if (running) return;
+  if (running) return fail("One upload at a time. Wait for this one or cancel it.");
   if (!chosen.name.toLowerCase().endsWith(".ipa") || chosen.size < 2) return fail("Choose an .ipa file.");
   if (transfer?.next) clear();
   const { name, size, lastModified: modified } = chosen;
@@ -226,8 +226,6 @@ function render() {
   const box = element("transfer");
   if (!box) return;
   box.hidden = !transfer;
-  const drop = element("choose");
-  if (drop) drop.hidden = !!transfer;
   if (!transfer) return;
   const { size, next, complete, name } = transfer;
   element("transfer-name")!.textContent = name;
@@ -258,7 +256,11 @@ export function bindUpload() {
     if (input.files?.length) choose(input.files[0]);
     input.value = "";
   };
-  element("choose")!.onclick = () => input.click();
+  for (const button of document.querySelectorAll<HTMLElement>("[data-choose]"))
+    button.onclick = () => {
+      if (running) fail("One upload at a time. Wait for this one or cancel it.");
+      else input.click();
+    };
   element("transfer-pause")!.onclick = () => {
     if (running) running.abort();
     else if (file || transfer?.complete) void run();

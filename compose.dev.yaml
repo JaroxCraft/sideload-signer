@@ -9,7 +9,7 @@ services:
       - ./frontend:/build/frontend:ro
       - ./static:/build/static
     healthcheck:
-      test: ["CMD", "test", "-s", "/build/static/onest-license.txt"]
+      test: ["CMD", "test", "-s", "/build/static/licenses.txt"]
       interval: 1s
       timeout: 5s
       retries: 60

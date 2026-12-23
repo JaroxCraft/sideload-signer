@@ -1,4 +1,4 @@
-// Questions and error messages in the page's own style.
+// Questions, error messages and short confirmations in the page's own style.
 
 function button(text: string, value: string, look = "") {
   const node = document.createElement("button");
@@ -36,14 +36,41 @@ function open(title: string, explain: string, buttons: HTMLButtonElement[]) {
 export const ask = (title: string, explain = "", yes = "OK", no = "Cancel") =>
   open(title, explain, [button(no, "no"), button(yes, "yes", "danger")]);
 
+export const tell = (title: string, explain: string) => open(title, explain, [button("Close", "no")]);
+
 /** The token is only ever shown here. */
 export function showToken(token: string) {
-  const copy = button("Copy", "");
+  const copy = button("Copy", "", "primary");
   copy.type = "button";
   copy.dataset.copy = "new-token";
-  const shown = open("Your API token", token, [copy, button("Done", "no", "primary")]);
-  document.querySelector("dialog p")!.id = "new-token";
+  const shown = open("Copy your token now", "It is not shown again.", [button("Done", "no"), copy]);
+  const code = document.createElement("code");
+  code.id = "new-token";
+  code.textContent = token;
+  document.querySelector("dialog .actions")!.before(code);
   return shown;
 }
 
-export const tell = (title: string, explain: string) => open(title, explain, [button("Close", "no")]);
+/** A line at the edge of the screen that goes away on its own, with something to do if wanted. */
+export function toast(text: string, action?: { name: string; run: () => void }) {
+  document.querySelector(".toast")?.remove();
+  const box = document.createElement("div");
+  box.className = "toast";
+  box.setAttribute("role", "status");
+  box.append(text);
+  const leave = () => {
+    box.classList.add("leaving");
+    setTimeout(() => box.remove(), 200);
+  };
+  if (action) {
+    const node = button(action.name, "", "quiet");
+    node.onclick = () => {
+      leave();
+      action.run();
+    };
+    box.append(node);
+  }
+  // Next to the page, so it survives a change of pages.
+  document.documentElement.append(box);
+  setTimeout(leave, action ? 10000 : 4000);
+}

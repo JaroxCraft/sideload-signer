@@ -181,7 +181,7 @@ pub async fn require_login(State(site): State<Shared>, request: Request, next: N
 fn destination(path: &str) -> String {
     let is_id =
         |id: &str| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
-    let known = matches!(path, "/jobs" | "/settings" | "/status" | "/docs")
+    let known = matches!(path, "/jobs" | "/settings" | "/settings/apps" | "/settings/access" | "/status" | "/api")
         || ["/jobs/", "/builds/"].iter().any(|prefix| path.strip_prefix(prefix).is_some_and(is_id));
     if known { path.to_owned() } else { "/".to_owned() }
 }
