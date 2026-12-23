@@ -35,7 +35,8 @@ COPY --from=startup / /
 COPY --chmod=755 <<'SH' /usr/local/bin/develop
 #!/bin/sh
 # Compares times instead of waiting for file events, which Docker Desktop does not pass on reliably.
-changed() { find src certs Cargo.toml Cargo.lock -type f -printf '%T@ %p\n' | sort | md5sum; }
+# The logo is part of the program too. Its content counts, as every frontend build writes it again.
+changed() { { find src certs Cargo.toml Cargo.lock -type f -printf '%T@ %p\n' | sort; md5sum static/favicon.svg; } | md5sum; }
 stop() { kill "$server" 2>/dev/null; wait "$server" 2>/dev/null; }
 trap 'stop; exit 0' TERM INT
 while true; do
