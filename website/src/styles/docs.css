@@ -44,6 +44,10 @@
   --toc-width: 14rem;
 }
 
+/* The open search hides the scrollbar. Its room stays, so nothing moves. */
+html {
+  scrollbar-gutter: stable;
+}
 body {
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
