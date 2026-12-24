@@ -47,12 +47,21 @@ async function load(box: HTMLElement) {
     if (!box.isConnected) return;
     if (box.matches("a")) return void (box.outerHTML = html);
     box.innerHTML = html;
-    if (box.querySelector("[data-outdated]")) return void (isOn("/") && visit("/", "replace"));
-    ready(box);
+    if (box.querySelector("[data-outdated]")) renew();
+    else ready(box);
   } catch (error) {
     if (box.isConnected) box.textContent = message(error);
   }
 }
+
+/** Show the setup again once a part of it says that the page is outdated, but not while someone fills it in. */
+function renew() {
+  const mark = document.querySelector("[data-outdated]");
+  if (!mark || !isOn("/") || isFillingIn()) return;
+  mark.remove(); // once is enough
+  void visit("/", "replace");
+}
+setInterval(renew, 1000);
 
 /** Times that count up. */
 function tick() {
