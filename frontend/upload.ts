@@ -2,6 +2,7 @@
 // a reload it goes on once the same file is chosen.
 import { OWN_PAGE, message, post } from "./api";
 import { stay, visit } from "./navigate";
+import { isFillingIn } from "./setup";
 
 const KEY = "ipa-upload";
 const TUS = { ...OWN_PAGE, "Tus-Resumable": "1.0.0" };
@@ -128,7 +129,7 @@ async function handOver(current: Transfer) {
   note = "";
   save();
   // Someone who is filling in a form stays there and gets a button instead.
-  const free = !document.querySelector("form#options, form.changed");
+  const free = !document.querySelector("form#options, form.changed") && !isFillingIn();
   if (isHere() && free) void visit(current.next, "push");
 }
 
