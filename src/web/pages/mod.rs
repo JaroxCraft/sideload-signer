@@ -79,6 +79,8 @@ struct Options {
     log: usize,
     /// The last change of a job the page knows.
     revision: u64,
+    /// The team key the page shows.
+    key: String,
 }
 
 async fn activity(State(site): State<Shared>) -> Html {
@@ -161,10 +163,14 @@ async fn signing(State(site): State<Shared>) -> Html {
 }
 
 /// The iPhones Apple knows, for the setup.
-async fn devices(State(site): State<Shared>) -> Html {
+async fn devices(State(site): State<Shared>, Query(options): Query<Options>) -> Html {
     let services = site.services.clone();
-    let found = blocking(move || services.devices()).await;
-    setup::devices(found, site.services.is_set_up())
+    match blocking(move || services.devices(&options.key)).await {
+        // This was the last thing that was not known, or the account of the page is not in use anymore.
+        Some(Ok(_)) if site.services.is_set_up() => setup::outdated(),
+        None => setup::outdated(),
+        Some(found) => setup::devices(found),
+    }
 }
 
 async fn status_details(State(site): State<Shared>, Query(options): Query<Options>) -> Html {

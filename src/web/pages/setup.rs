@@ -9,6 +9,7 @@ use serde_json::Value;
 use super::format::date;
 use super::parts::{file_field, icon, insecure_note};
 use super::settings::DOCS;
+use crate::apple::api::encoded;
 use crate::count;
 use crate::web::Site;
 
@@ -127,7 +128,7 @@ pub fn setup(site: &Arc<Site>) -> Html {
                 }
             }))
             (step(state(false, has_key), "Register your iPhone", "Signed apps only install on devices that are registered in your Apple account.", "How to find the UDID", html! {
-                @if has_key { div class="wide" data-load="/partials/devices" { p class="muted" { "Asking Apple" } } }
+                @if has_key { div class="wide" data-load={ "/partials/devices?key=" (encoded(&settings.asc_key_id)) } { p class="muted" { "Asking Apple" } } }
             }))
             (step(state(has_address, true), "Set the address", "Your iPhone downloads apps from this address. iOS insists on HTTPS with a trusted certificate.", "How to get an HTTPS address", html! {
                 @if has_address {
@@ -140,9 +141,13 @@ pub fn setup(site: &Arc<Site>) -> Html {
     }
 }
 
+/// Makes the page around it load again, because it would show something else by now.
+pub fn outdated() -> Html {
+    html! { span data-outdated {} }
+}
+
 /// The devices in the account, and a form to add one.
-/// `finished` makes the page show the apps instead: this was the last thing that was not known.
-pub fn devices(found: Result<Vec<Value>, String>, finished: bool) -> Html {
+pub fn devices(found: Result<Vec<Value>, String>) -> Html {
     let found = match found {
         Ok(found) => found,
         Err(error) => return html! { p class="bad" { (error) } },
@@ -157,7 +162,6 @@ pub fn devices(found: Result<Vec<Value>, String>, finished: bool) -> Html {
     };
     html! {
         @if names.is_empty() { (add) } @else {
-            @if finished { span data-finished {} }
             (good(html! { (count(names.len(), "device")) ": " (names.join(", ")) }))
             details { summary { "Add another one" } (add) }
         }

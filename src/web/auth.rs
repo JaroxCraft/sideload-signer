@@ -232,7 +232,7 @@ async fn login(
     let client = super::client(&site, &headers, super::peer(&extensions));
     let mut target = destination(&form.next);
 
-    let auth = site.auth();
+    let mut auth = site.auth();
     let correct = {
         let Ok(_turn) = site.login_checks.acquire().await else { return Redirect::to("/login").into_response() };
         let (auth, password) = (auth.clone(), form.password);
@@ -253,14 +253,15 @@ async fn login(
         }
         let password = form.new_password;
         let hash = blocking(move || hash_password(&password)).await;
-        match save_first_password(&site, auth, hash).await {
-            Ok(true) => {}
-            Ok(false) => return Redirect::to("/login").into_response(), // someone else was faster
+        auth = match save_first_password(&site, auth, hash).await {
+            Ok(Some(new)) => new,
+            Ok(None) => return Redirect::to("/login").into_response(), // someone else was faster
             Err(error) => return error.into_response(),
-        }
+        };
         target = "/".into(); // shows what is left to set up
     }
-    let cookie = site.auth().cookie(client.https);
+    // Of the login that was checked: the password may have been changed since.
+    let cookie = auth.cookie(client.https);
     ([(header::SET_COOKIE, cookie)], Redirect::to(&target)).into_response()
 }
 
@@ -270,34 +271,41 @@ async fn logout() -> impl IntoResponse {
 }
 
 /// Save new settings and start using them. A new password logs every other browser out.
+/// `headers` are those of the request. Returns the login that is valid from now on.
 pub async fn save_settings(
-    site: &Shared, changes: Values, uploads: std::collections::BTreeMap<String, Vec<u8>>,
-) -> Result<(), Error> {
-    let site = site.clone();
+    site: &Shared, headers: &HeaderMap, changes: Values, uploads: std::collections::BTreeMap<String, Vec<u8>>,
+) -> Result<Arc<Auth>, Error> {
+    let (site, headers) = (site.clone(), headers.clone());
     blocking(move || {
         let _turn = site.saving.lock().unwrap();
+        // A request can take long to arrive. A new password in the meantime ended its session, which must
+        // not get back in through a new cookie, password or token.
+        if !site.auth().is_logged_in(&headers) {
+            return Err(Error::new(StatusCode::UNAUTHORIZED, "Not logged in"));
+        }
         save(&site, changes, uploads)
     })
     .await
 }
 
-/// Returns false if a password was set since `auth` was read, which then stays.
-async fn save_first_password(site: &Shared, auth: Arc<Auth>, hash: String) -> Result<bool, Error> {
+/// Returns None if a password was set since `auth` was read, which then stays.
+async fn save_first_password(site: &Shared, auth: Arc<Auth>, hash: String) -> Result<Option<Arc<Auth>>, Error> {
     let site = site.clone();
     blocking(move || {
         let _turn = site.saving.lock().unwrap();
         if !Arc::ptr_eq(&auth, &site.auth()) {
-            return Ok(false);
+            return Ok(None);
         }
-        save(&site, Values::from([("password_hash".to_owned(), hash)]), Default::default())?;
-        Ok(true)
+        save(&site, Values::from([("password_hash".to_owned(), hash)]), Default::default()).map(Some)
     })
     .await
 }
 
-fn save(site: &Site, changes: Values, uploads: std::collections::BTreeMap<String, Vec<u8>>) -> Result<(), Error> {
+fn save(
+    site: &Site, changes: Values, uploads: std::collections::BTreeMap<String, Vec<u8>>,
+) -> Result<Arc<Auth>, Error> {
     site.services.configure(changes, uploads).map_err(Error::bad_request)?;
-    let auth = Auth::new(&site.services.active().settings)?;
-    *site.auth.write().unwrap() = Arc::new(auth);
-    Ok(())
+    let auth = Arc::new(Auth::new(&site.services.active().settings)?);
+    *site.auth.write().unwrap() = auth.clone();
+    Ok(auth)
 }

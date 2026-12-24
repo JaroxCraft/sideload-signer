@@ -1,7 +1,7 @@
 // Uploading an IPA in pieces (tus 1.0). The transfer belongs to the tab: pages change around it. After
 // a reload it goes on once the same file is chosen.
 import { OWN_PAGE, message, post } from "./api";
-import { visit } from "./navigate";
+import { isStillOn, visit } from "./navigate";
 
 const KEY = "ipa-upload";
 const TUS = { ...OWN_PAGE, "Tus-Resumable": "1.0.0" };
@@ -122,12 +122,14 @@ async function handOver(current: Transfer) {
   save();
   render();
   const from = location.pathname;
-  current.next = (await post<{ url: string }>(current.path + "/finish")).url;
+  const { job, url } = await post<{ job: string; url: string }>(current.path + "/finish");
+  if (transfer !== current) return void (await post(`/api/jobs/${job}/cancel`)); // cancelled too late to stop it
+  current.next = url;
   note = "";
   save();
   // Someone who is filling in a form stays there and gets a button instead.
   const free = !document.querySelector("form#options, form.changed");
-  if (location.pathname === from && free) void visit(current.next, "push");
+  if (isStillOn(from) && free) void visit(current.next, "push");
 }
 
 /** Bring the transfer to its end from wherever it stands. */
@@ -340,6 +342,7 @@ addEventListener("beforeunload", (event) => {
 if (transfer?.complete) void run();
 else if (transfer?.path)
   void fetch(transfer.path, { method: "HEAD", headers: TUS }).then((answer) => {
+    if (running || !transfer) return; // resumed or cancelled in the meantime
     if ([404, 410].includes(answer.status)) clear();
     else sent = Number(answer.headers.get("Upload-Offset"));
     render();

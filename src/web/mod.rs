@@ -203,8 +203,10 @@ fn peer(extensions: &Extensions) -> IpAddr {
 
 /// Run work that blocks (disk, Apple, password checks) away from the threads that serve requests.
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
-    match tokio::task::spawn_blocking(work).await {
-        Ok(result) => result,
-        Err(error) => std::panic::resume_unwind(error.into_panic()),
-    }
+    result_of(tokio::task::spawn_blocking(work)).await
+}
+
+/// Wait for a task. It goes on even when the request that waits is dropped.
+async fn result_of<T>(task: tokio::task::JoinHandle<T>) -> T {
+    task.await.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))
 }

@@ -204,8 +204,12 @@ impl Library {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid bundle ID"));
         }
         let folder = self.folder(&build);
-        fs::create_dir_all(self.root.join(&build.bundle_id))?;
-        fs::create_dir(&folder)?;
+        {
+            // Deleting the last build of an app also deletes the folder around it.
+            let _state = self.state.lock().unwrap();
+            fs::create_dir_all(self.root.join(&build.bundle_id))?;
+            fs::create_dir(&folder)?;
+        }
         move_file(ipa, &folder.join("app.ipa"))?;
         build.size = fs::metadata(folder.join("app.ipa"))?.len();
         if let Some(icon) = icon.filter(|icon| icon.is_file()) {

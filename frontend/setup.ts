@@ -1,6 +1,6 @@
 // The setup on the start page. Each step is a small form of its own.
 import { message, post } from "./api";
-import { visit } from "./navigate";
+import { isStillOn, visit } from "./navigate";
 
 /** Send a step, then show the page again: it knows what is next. */
 export async function submitStep(form: HTMLFormElement) {
@@ -16,9 +16,10 @@ export async function submitStep(form: HTMLFormElement) {
   button.disabled = true;
   button.textContent = button.dataset.busyText!;
   problem.textContent = "";
+  const from = location.pathname;
   try {
     await post(form.getAttribute("action")!, "json" in form.dataset ? Object.fromEntries(values) : values);
-    await visit("/", "replace");
+    if (isStillOn(from)) await visit("/", "replace");
   } catch (error) {
     problem.textContent = message(error);
     button.disabled = false;

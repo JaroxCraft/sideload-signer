@@ -6,6 +6,14 @@ import { morph } from "./morph";
 
 const PAGES = /^\/($|jobs|builds|settings|status)/;
 let loading: AbortController | undefined;
+/** Another page than the one that is shown is on its way. */
+let leaving = false;
+
+/**
+ * Whether the page `from` is still the one people look at. Asked after waiting for the server and before
+ * showing something else: nobody is pulled away from the page they went to in the meantime.
+ */
+export const isStillOn = (from: string) => location.pathname === from && !leaving;
 
 const styleOf = (page: Document) => page.querySelector("link[rel=stylesheet]")?.getAttribute("href");
 
@@ -71,6 +79,7 @@ async function goBack() {
   loading?.abort();
   loading = new AbortController();
   const { signal } = loading;
+  leaving = true;
   const known = left.get(location.pathname + location.search);
   document.dispatchEvent(new Event("page-leave"));
   keep();
@@ -100,6 +109,7 @@ async function goBack() {
     // Without a connection the page from memory stays.
     if (!known) return location.reload();
   }
+  leaving = false;
   document.dispatchEvent(new Event("page-ready"));
 }
 
@@ -108,6 +118,7 @@ export async function visit(url: string, history: "push" | "replace") {
   loading?.abort();
   loading = new AbortController();
   const { signal } = loading;
+  leaving = new URL(url, location.href).pathname !== shown.split("?")[0];
   try {
     const response = await fetch(url, { signal });
     const next = new DOMParser().parseFromString(await response.text(), "text/html");
@@ -128,6 +139,7 @@ export async function visit(url: string, history: "push" | "replace") {
       updateFrame(next);
       if (history === "push") scrollTo({ top: 0, behavior: "instant" });
       shareIcon(from);
+      leaving = false;
       document.dispatchEvent(new Event("page-ready"));
     };
     // Clicks during a transition can get lost, so there is only one when an icon travels.

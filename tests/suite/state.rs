@@ -48,6 +48,16 @@ fn saved_jobs_keep_their_format() {
     );
 }
 
+#[test]
+fn a_deleted_job_does_not_come_back() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = JobStore::open(folder.path().into()).unwrap();
+    let job = store.add(Job::new("j1".into(), "a.ipa".into(), false)).unwrap();
+    store.delete("j1");
+    job.update(|job| job.state = JobState::Done).unwrap(); // the signer was not quite done with it
+    assert!(JobStore::open(folder.path().into()).unwrap().get("j1").is_none());
+}
+
 fn add(library: &Library, folder: &std::path::Path, id: usize) {
     let file = folder.join("in.ipa");
     std::fs::write(&file, b"PK").unwrap();

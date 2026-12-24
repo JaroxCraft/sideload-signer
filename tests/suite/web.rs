@@ -382,11 +382,11 @@ fn the_setup_leads_from_a_key_to_a_signed_app() {
     assert_eq!((certificate().status, requests("POST /v1/certificates")), (400, 2));
     assert_eq!(server.services.active().identity.as_ref().unwrap().team_id, TEAM);
 
-    assert!(owner.get("/partials/devices").text().contains("UDID"));
+    assert!(owner.get("/partials/devices?key=KEY").text().contains("UDID"));
     let device = |udid: &str| owner.post_json("/api/setup/device", json!({"name": "My iPhone", "udid": udid})).status;
     assert_eq!((device("00008110"), requests("POST /v1/devices")), (400, 0));
     assert_eq!(device(" 00008110-000A1B2C3D4E5F60 "), 200);
-    assert!(owner.get("/partials/devices").text().contains("1 device: My iPhone"));
+    assert!(owner.get("/partials/devices?key=KEY").text().contains("1 device: My iPhone"));
     assert!(owner.get("/").text().contains("Set the address"));
     assert_eq!(save(&owner, &[("PUBLIC_URL", "https://sign.example")], &[]).status, 200);
     let start = owner.get("/").text();
@@ -399,8 +399,8 @@ fn the_setup_leads_from_a_key_to_a_signed_app() {
     // Only Apple knows the devices, so the page asks once more and then goes on by itself.
     let server = Server::start(services, false);
     let owner = server.owner();
-    assert!(owner.get("/").text().contains("/partials/devices"));
-    assert!(owner.get("/partials/devices").text().contains("data-finished"));
+    assert!(owner.get("/").text().contains("/partials/devices?key=KEY"));
+    assert!(owner.get("/partials/devices?key=KEY").text().contains("data-outdated"));
     assert!(owner.get("/").text().contains("None yet"));
 }
 
@@ -492,11 +492,12 @@ fn the_key_step_takes_nothing_but_the_key() {
 }
 
 #[test]
-fn devices_of_another_account_do_not_finish_the_setup() {
+fn devices_of_another_account_are_not_shown_and_do_not_finish_the_setup() {
     let folder = tempfile::tempdir().unwrap();
-    let (server, apple) = with_team_key(folder.path(), &[("PUBLIC_URL", "https://sign.example")]);
+    let (server, apple) = with_team_key(folder.path(), &[]);
+    change(&server.services, &[("PUBLIC_URL", "https://sign.example")], vec![]);
     assert_eq!(server.owner().post("/api/setup/certificate").status, 200);
-    server.services.devices().unwrap();
+    server.services.devices("KEY").unwrap().unwrap();
     assert!(server.services.is_set_up());
     // Other settings keep what is known, another account does not.
     change(&server.services, &[("KEEP_BUILDS", "3")], vec![]);
@@ -504,8 +505,142 @@ fn devices_of_another_account_do_not_finish_the_setup() {
     let services = server.services.clone();
     let switch = move || change(&services, &[("ASC_ISSUER_ID", "ANOTHER")], vec![]);
     apple.account.lock().unwrap().meanwhile = Some(("GET /v1/devices".into(), Box::new(switch)));
-    server.services.devices().unwrap();
+    let shown = |key: &str| server.owner().get(&format!("/partials/devices?key={key}")).text();
+    let page = shown("KEY");
+    assert!(page.contains("data-outdated") && !page.contains("iPhone"), "{page}");
     assert!(!server.services.is_set_up());
+    // Neither are those of the account in use on a page that still shows the old one.
+    change(&server.services, &[("ASC_KEY_ID", "NEW"), ("PUBLIC_URL", "http://sign.example")], vec![]);
+    assert!(!shown("KEY").contains("iPhone"));
+    assert!(shown("NEW").contains("iPhone"));
+    // Settings that do not change the account leave the answer alone.
+    let services = server.services.clone();
+    let keep = move || change(&services, &[("KEEP_BUILDS", "4")], vec![]);
+    apple.account.lock().unwrap().meanwhile = Some(("GET /v1/devices".into(), Box::new(keep)));
+    assert!(shown("NEW").contains("iPhone"));
+}
+
+/// A form upload that stops in the middle of its file until `finish` is called.
+struct SlowForm {
+    stream: std::net::TcpStream,
+}
+
+impl SlowForm {
+    const REST: &str = "end\r\n--edge--\r\n";
+
+    /// Returns once the server has let the request in and reads its body.
+    fn start(server: &Server, client: &Client, path: &str, field: &str) -> SlowForm {
+        use std::io::{Read, Write};
+        let start = format!("--edge\r\ncontent-disposition: form-data; {field}\r\n\r\n");
+        let mut stream = std::net::TcpStream::connect(server.address).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+        write!(
+            stream,
+            "POST {path} HTTP/1.1\r\nhost: x\r\nconnection: close\r\nexpect: 100-continue\r\ncookie: {}\r\n\
+             x-requested-with: sideload-signer\r\ncontent-type: multipart/form-data; boundary=edge\r\n\
+             content-length: {}\r\n\r\n",
+            client.cookie.lock().unwrap(),
+            start.len() + SlowForm::REST.len()
+        )
+        .unwrap();
+        let mut answer = [0; 25];
+        stream.read_exact(&mut answer).unwrap();
+        assert_eq!(&answer, b"HTTP/1.1 100 Continue\r\n\r\n");
+        stream.write_all(start.as_bytes()).unwrap();
+        SlowForm { stream }
+    }
+
+    fn finish(mut self) -> String {
+        use std::io::{Read, Write};
+        self.stream.write_all(SlowForm::REST.as_bytes()).unwrap();
+        let mut answer = String::new();
+        self.stream.read_to_string(&mut answer).unwrap();
+        answer
+    }
+}
+
+#[test]
+fn a_session_that_ended_meanwhile_cannot_save_settings() {
+    let folder = tempfile::tempdir().unwrap();
+    let start = || Server::start(Services::build(settings(folder.path(), &[])).unwrap(), false);
+    let server = start();
+    let code = std::fs::read_to_string(folder.path().join("private/setup-code")).unwrap().trim().to_owned();
+    let owner = server.visitor();
+    owner.login(&[("password", &code), ("new_password", "first password")]);
+    let other = server.visitor();
+    other.login(&[("password", "first password")]);
+    let form = SlowForm::start(&server, &other, "/api/settings", "name=\"APP_PASSWORD\"\r\n\r\ntaken over ");
+    assert_eq!(save(&owner, &[("APP_PASSWORD", "second password")], &[]).status, 200);
+    let answer = form.finish();
+    assert!(answer.starts_with("HTTP/1.1 401") && !answer.contains("set-cookie"), "{answer}");
+    assert_eq!(server.visitor().login(&[("password", "second password")]).header("location"), "/");
+}
+
+#[test]
+fn a_file_that_arrives_after_its_job_was_cancelled_is_dropped() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, _apple) = signing_server(folder.path(), &[]);
+    let owner = server.owner();
+    let job = owner.upload(&ipa(&demo_app(&[], &[])));
+    owner.wait_for(&job, &["review"]);
+    let path = format!("/api/jobs/{job}/attachments");
+    let form = SlowForm::start(&server, &owner, &path, "name=\"file\"; filename=\"Tweak.dylib\"");
+    let arriving = server.services.runner.attachments_dir(&job);
+    let started = std::time::Instant::now();
+    while std::fs::read_dir(&arriving).map_or(0, Iterator::count) == 0 {
+        assert!(started.elapsed() < Duration::from_secs(10), "never stored");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(owner.post(&format!("/api/jobs/{job}/cancel")).status, 200);
+    let answer = form.finish();
+    assert!(answer.starts_with("HTTP/1.1 409"), "{answer}");
+    let data = owner.get(&format!("/api/jobs/{job}")).json();
+    assert_eq!((data["state"].as_str(), &data["attachments"]), (Some("cancelled"), &json!([])));
+}
+
+#[test]
+fn a_job_is_either_cancelled_or_signed() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, _apple) = signing_server(folder.path(), &[]);
+    let owner = server.owner();
+    let data = ipa(&demo_app(&[], &[]));
+    for round in 0..20 {
+        let job = owner.upload(&data);
+        let cancel = || assert_eq!(owner.post(&format!("/api/jobs/{job}/cancel")).status, 200);
+        if round % 2 == 0 {
+            cancel(); // while the app is read
+            owner.wait_for(&job, &["cancelled"]);
+            continue;
+        }
+        owner.wait_for(&job, &["review"]);
+        std::thread::scope(|scope| {
+            scope.spawn(cancel);
+            owner.post_json(&format!("/api/jobs/{job}/options"), json!({}));
+        });
+        let job = owner.wait_for(&job, &["cancelled", "done", "failed"]);
+        assert_ne!(job["state"], "failed", "{}", job["error"]);
+    }
+}
+
+#[test]
+fn finishing_an_upload_twice_at_once_makes_one_job() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, _apple) = signing_server(folder.path(), &[]);
+    let owner = server.owner();
+    let data = ipa(&demo_app(&[], &[]));
+    for _ in 0..10 {
+        let upload = owner.create_upload(data.len());
+        assert_eq!(owner.append(&upload, "0", &data).status, 204);
+        let finish = || owner.post(&format!("{upload}/finish")).status;
+        let (first, second) = std::thread::scope(|scope| {
+            let other = scope.spawn(finish);
+            (finish(), other.join().unwrap())
+        });
+        // The slower one either hears the same or that the other is still at it.
+        assert!([first, second].iter().all(|status| [200, 423].contains(status)), "{first} {second}");
+        assert!([first, second].contains(&200));
+    }
+    assert_eq!(server.services.store.all().len(), 10);
 }
 
 #[test]

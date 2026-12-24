@@ -92,21 +92,22 @@ async fn update_settings(
     State(site): State<Shared>, headers: HeaderMap, extensions: Extensions, form: Multipart,
 ) -> Result<Response> {
     let (changes, files) = settings::read(form).await?;
-    auth::save_settings(&site, changes, files).await?;
+    let auth = auth::save_settings(&site, &headers, changes, files).await?;
     // Stay logged in, even with a new password.
     let https = client(&site, &headers, super::peer(&extensions)).https;
-    Ok(([(header::SET_COOKIE, site.auth().cookie(https))], done()).into_response())
+    Ok(([(header::SET_COOKIE, auth.cookie(https))], done()).into_response())
 }
 
 /// Make a token, which replaces the previous one. It is shown this once; only its hash is kept.
-async fn create_token(State(site): State<Shared>) -> Result<Json<Value>> {
+async fn create_token(State(site): State<Shared>, headers: HeaderMap) -> Result<Json<Value>> {
     let (token, hash) = auth::new_token();
-    auth::save_settings(&site, Values::from([("api_token".into(), hash)]), BTreeMap::new()).await?;
+    auth::save_settings(&site, &headers, Values::from([("api_token".into(), hash)]), BTreeMap::new()).await?;
     Ok(Json(json!({"token": token})))
 }
 
-async fn delete_token(State(site): State<Shared>) -> Result<Json<Done>> {
-    auth::save_settings(&site, Values::from([("api_token".into(), String::new())]), BTreeMap::new()).await?;
+async fn delete_token(State(site): State<Shared>, headers: HeaderMap) -> Result<Json<Done>> {
+    let nothing = Values::from([("api_token".into(), String::new())]);
+    auth::save_settings(&site, &headers, nothing, BTreeMap::new()).await?;
     Ok(done())
 }
 
@@ -291,36 +292,43 @@ async fn attach_file(
     if !has_ending(&name, &[".dylib", ".deb", ".png"]) {
         return Err(Error::bad_request("Supported files: .dylib, .deb, .png"));
     }
-    {
-        let job = job.lock();
+    let check = |job: &Job| -> Result<()> {
         if job.state != JobState::Review {
             return Err(Error::conflict("Files can only be added while the job waits for options"));
         }
         if job.attachments.len() >= MOST_ATTACHMENTS && !job.attachments.contains(&name) {
             return Err(Error::conflict("Too many files for one app"));
         }
-    }
+        Ok(())
+    };
+    check(&job.lock())?;
     let folder = site.services.runner.attachments_dir(&job.id);
-    tokio::fs::create_dir_all(&folder).await?;
     let temporary = folder.join(format!(".{}", crate::random_hex::<8>()));
     let received = async {
+        // Only this one folder: cancelling the job deletes those around it, and they must not come back.
+        match tokio::fs::create_dir(&folder).await {
+            Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => return Err(error.into()),
+            _ => {}
+        }
         let mut output = tokio::fs::File::create(&temporary).await?;
         while let Some(chunk) = file.chunk().await.map_err(unreadable)? {
             output.write_all(&chunk).await?;
         }
         output.flush().await?;
-        tokio::fs::rename(&temporary, folder.join(&name)).await?;
+        drop(output);
+        // Receiving takes a while. The job is held, so signing cannot start between the check and the file.
+        let mut job = job.lock();
+        check(&job)?;
+        std::fs::rename(&temporary, folder.join(&name))?;
+        if !job.attachments.contains(&name) {
+            job.attachments.push(name.clone());
+        }
         Ok::<_, Error>(())
     };
     if let Err(error) = received.await {
         let _ = tokio::fs::remove_file(&temporary).await;
+        check(&job.lock())?; // explains a missing folder better
         return Err(error);
-    }
-    {
-        let mut job = job.lock();
-        if !job.attachments.contains(&name) {
-            job.attachments.push(name.clone());
-        }
     }
     job.info(format!("Attached {name}"));
     Ok(Json(Attached { name }))
@@ -365,8 +373,9 @@ async fn sign_again(
     site.require_signing()?;
     let build = find_build(&site, &id)?;
     let source = site.services.library.source_path(&build);
+    let gone = || Error::conflict("The original IPA of this build is no longer stored; please upload it again");
     if !build.has_source || !source.is_file() {
-        return Err(Error::conflict("The original IPA of this build is no longer stored; please upload it again"));
+        return Err(gone());
     }
     let job = blocking(move || -> Result<String> {
         let filename = if build.source.is_empty() { "source.ipa".into() } else { build.source.clone() };
@@ -377,7 +386,12 @@ async fn sign_again(
         std::fs::create_dir_all(runner.work_dir(&id))?;
         let target = runner.upload_path(&id);
         // A second name for the same file needs no time and no space; copying is the fallback.
-        std::fs::hard_link(&source, &target).or_else(|_| std::fs::copy(&source, &target).map(drop))?;
+        let linked = std::fs::hard_link(&source, &target).or_else(|_| std::fs::copy(&source, &target).map(drop));
+        if let Err(error) = linked {
+            let _ = std::fs::remove_dir_all(runner.work_dir(&id));
+            // A newer version may have been finished or this one deleted since the check above.
+            return Err(if source.is_file() { error.into() } else { gone() });
+        }
         let size = std::fs::metadata(&target)?.len();
         job.upload = Upload { bytes: size, seconds: 0.0, mb_per_s: None, reused: Some(true) }.to_map();
         let stage = job.stage("upload");

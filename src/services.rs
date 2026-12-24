@@ -103,10 +103,22 @@ impl ServiceStatus {
     }
 }
 
-#[derive(Default)]
 struct Status {
     value: Option<Value>,
-    collected: Option<Instant>,
+    /// When collecting `value` began, or the last change that made it outdated. What was asked before
+    /// this is not kept.
+    since: Instant,
+}
+
+impl Status {
+    /// To be created after the change, so an answer that does not know about it is not kept.
+    fn unknown() -> Status {
+        Status { value: None, since: Instant::now() }
+    }
+
+    fn recent(&self) -> Option<&Value> {
+        self.value.as_ref().filter(|_| self.since.elapsed() < STATUS_LIFETIME)
+    }
 }
 
 pub struct Services {
@@ -151,7 +163,7 @@ impl Services {
             library,
             runner,
             api_root: api_root.to_owned(),
-            status: Mutex::default(),
+            status: Mutex::new(Status::unknown()),
             refreshing: AtomicBool::new(false),
             gate: RwLock::new(()),
             unsaved_certificates: Mutex::default(),
@@ -201,7 +213,7 @@ impl Services {
         let same_account = account(&settings) == account(&before.settings);
         let has_devices = if same_account { before.has_devices.clone() } else { Arc::default() };
         *self.active.write().unwrap() = Arc::new(Active { settings, identity, provisioner, has_devices });
-        *self.status.lock().unwrap() = Status::default();
+        self.forget_status();
         Ok(())
     }
 
@@ -212,12 +224,20 @@ impl Services {
         active.provisioner.is_some() && has_address && active.has_devices.load(Ordering::Acquire)
     }
 
-    /// The devices Apple knows, possibly none. Takes a moment.
-    pub fn devices(&self) -> Result<Vec<Value>, String> {
+    /// The devices in the account of this team key, possibly none. Takes a moment.
+    /// None once another account is in use: the page that asks for these is outdated.
+    pub fn devices(&self, key_id: &str) -> Option<Result<Vec<Value>, String>> {
         let active = self.active();
-        let devices = self.apple(&active)?.devices().map_err(|error| error.detail)?;
-        active.has_devices.store(!devices.is_empty(), Ordering::Release);
-        Ok(devices)
+        if active.settings.asc_key_id != key_id {
+            return None;
+        }
+        let devices = self.apple(&active).and_then(|apple| apple.devices().map_err(|error| error.detail));
+        // An empty list says nothing: a device may have been added since Apple put it together.
+        if devices.as_ref().is_ok_and(|devices| !devices.is_empty()) {
+            active.has_devices.store(true, Ordering::Release);
+        }
+        let same_account = Arc::ptr_eq(&active.has_devices, &self.active().has_devices);
+        same_account.then_some(devices)
     }
 
     fn has_unfinished_jobs(&self) -> bool {
@@ -291,8 +311,13 @@ impl Services {
         let active = self.active();
         self.apple(&active)?.add_device(name, udid).map_err(|error| error.detail)?;
         active.has_devices.store(true, Ordering::Release);
-        *self.status.lock().unwrap() = Status::default();
+        self.forget_status();
         Ok(())
+    }
+
+    fn forget_status(&self) {
+        let mut status = self.status.lock().unwrap();
+        *status = Status::unknown();
     }
 
     /// The last known status, at once. An outdated one is renewed in the background.
@@ -302,7 +327,7 @@ impl Services {
         }
         let (value, fresh) = {
             let status = self.status.lock().unwrap();
-            (status.value.clone(), status.collected.is_some_and(|at| at.elapsed() < STATUS_LIFETIME))
+            (status.value.clone(), status.recent().is_some())
         };
         if !fresh && !self.refreshing.swap(true, Ordering::AcqRel) {
             let services = self.clone();
@@ -316,23 +341,24 @@ impl Services {
 
     /// The status, asking Apple when there is no recent one or `refresh` is set. Takes seconds.
     pub fn status(&self, refresh: bool) -> Value {
-        {
-            let status = self.status.lock().unwrap();
-            let fresh = status.collected.is_some_and(|at| at.elapsed() < STATUS_LIFETIME);
-            if let Some(value) = status.value.as_ref().filter(|_| fresh && !refresh) {
-                return value.clone();
-            }
-        }
-        self.collect_and_keep()
+        let known = if refresh { None } else { self.status.lock().unwrap().recent().cloned() };
+        known.unwrap_or_else(|| self.collect_and_keep())
     }
 
     fn collect_and_keep(&self) -> Value {
-        let active = self.active();
-        let value = self.collect(&active);
-        if Arc::ptr_eq(&active, &self.active()) {
-            *self.status.lock().unwrap() = Status { value: Some(value.clone()), collected: Some(Instant::now()) };
+        loop {
+            let since = Instant::now();
+            let value = self.collect(&self.active());
+            let mut status = self.status.lock().unwrap();
+            if since > status.since {
+                *status = Status { value: Some(value.clone()), since };
+                return value;
+            }
+            // Someone who asked later was faster. Without an answer something changed, so ask again.
+            if let Some(newer) = &status.value {
+                return newer.clone();
+            }
         }
-        value
     }
 
     fn collect(&self, active: &Active) -> Value {

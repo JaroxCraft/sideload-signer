@@ -2,7 +2,7 @@
 // button is pressed, and what was saved can be taken back.
 import { message, post } from "./api";
 import { ask, toast } from "./dialog";
-import { visit } from "./navigate";
+import { isStillOn, visit } from "./navigate";
 
 type Control = HTMLInputElement | HTMLSelectElement;
 
@@ -58,11 +58,14 @@ export function discard() {
   updateSaveBar();
 }
 
-async function store(values: FormData, done: string, undo?: FormData) {
+async function store(values: FormData, done: string, undo?: FormData, from = location.pathname) {
   await post("/api/settings", values);
-  document.querySelector("form.changed")?.classList.remove("changed");
-  await visit(location.pathname, "replace");
-  toast(done, undo && { name: "Undo", run: () => void store(undo, "Changed back").catch(failed) });
+  // On another page there may be a form with changes of its own.
+  if (isStillOn(from)) {
+    document.querySelector("form.changed")?.classList.remove("changed");
+    await visit(from, "replace");
+  }
+  toast(done, undo && { name: "Undo", run: () => void store(undo, "Changed back", undefined, from).catch(failed) });
 }
 
 const failed = (error: unknown) => toast(message(error));

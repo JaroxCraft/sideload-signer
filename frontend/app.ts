@@ -9,7 +9,7 @@ import { message, send } from "./api";
 import { ask, showToken, tell } from "./dialog";
 import { followJob } from "./job";
 import { morphInside } from "./morph";
-import { visit } from "./navigate";
+import { isStillOn, visit } from "./navigate";
 import { attach, backToStandard, submitOptions, updateOverview } from "./review";
 import { discard, removeCredential, saveSettings, updateSaveBar, useStandard } from "./settings";
 import { checkAddress, nameAddressButton, readKeyId, showChosen, submitStep, warnIfInsecure } from "./setup";
@@ -39,7 +39,7 @@ async function load(box: HTMLElement) {
     if (!box.isConnected) return;
     if (box.matches("a")) return void (box.outerHTML = html);
     box.innerHTML = html;
-    if (box.querySelector("[data-finished]")) return void visit("/", "replace");
+    if (box.querySelector("[data-outdated]")) return void (isStillOn("/") && visit("/", "replace"));
     ready(box);
   } catch (error) {
     if (box.isConnected) box.textContent = message(error);
@@ -56,17 +56,23 @@ function tick() {
 }
 setInterval(tick, 1000);
 
+/** Answers can overtake each other. Only one that was asked for later than what is shown counts. */
+let asked = 0;
+let answered = 0;
+
 /** Keep the unfinished apps in the sidebar current. */
 async function refreshRunning() {
   const list = document.getElementById("running");
   if (!list || document.hidden) return;
+  const turn = ++asked;
   try {
     const html = await send<string>("GET", list.dataset.refresh!);
-    if (!list.isConnected) return;
+    if (!list.isConnected || turn <= answered) return;
+    answered = turn;
     const before = list.querySelectorAll("li").length;
     morphInside(list, html);
     // One is finished: the start page has news.
-    if (list.querySelectorAll("li").length < before && location.pathname === "/") void visit("/", "replace");
+    if (list.querySelectorAll("li").length < before && isStillOn("/")) void visit("/", "replace");
   } catch {
     // The next round tries again.
   }
@@ -94,15 +100,17 @@ async function act(button: HTMLButtonElement) {
   const { confirm, explain, yes, no, go, post, delete: remove } = button.dataset;
   if (confirm && !(await ask(confirm, explain, yes, no))) return;
   button.disabled = true;
+  const from = location.pathname;
   try {
     if ("token" in button.dataset) {
       const { token } = await send<{ token: string }>("POST", "/api/token");
       await showToken(token);
-      return await visit("/settings/access", "replace");
+      if (isStillOn(from)) await visit(from, "replace");
+      return;
     }
     const answer = await send<{ url?: string }>(remove ? "DELETE" : "POST", remove ?? post!);
     const target = answer.url ?? go;
-    if (target) await visit(target, "push");
+    if (target && isStillOn(from)) await visit(target, "push");
   } catch (error) {
     button.disabled = false;
     void tell("That didn't work", message(error));
@@ -154,6 +162,7 @@ document.addEventListener("input", (event) => {
 });
 
 function pageReady() {
+  answered = asked; // the page brought its own list
   ready(document);
   bindUpload();
   updateSaveBar();
