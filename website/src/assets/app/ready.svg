@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 985 648">
+<rect x="-264" y="0" width="1249" height="1174.98" style="fill:light-dark(#f6f6f7,#0e0e0f)"/>
+<svg viewBox="0 0 24 24" x="44" y="41" width="18" height="18" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="stroke:light-dark(#5c5c62,#a9a9af)"><path d="m15 18-6-6 6-6"></path></svg>
+<text x="66" y="54.75" font-size="15" font-weight="500" style="fill:light-dark(#5c5c62,#a9a9af)">Apps</text>
+<rect x="48" y="80" width="96" height="96" rx="22.5" style="fill:light-dark(#ececee,#252528)"/>
+<image href="{icon.png}" x="48" y="80" width="96" height="96" style="clip-path:inset(0 round 22.5%)"/>
+<text x="168" y="110" font-size="30" font-weight="600" letter-spacing="-0.6" style="fill:light-dark(#161618,#f4f4f5)">UTM SE</text>
+<text x="168" y="140" font-size="17" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Version 5.0.9 (132), 231.3 MB</text>
+<text x="168" y="167.5" font-size="15" font-weight="400" style="fill:light-dark(#161618,#f4f4f5)">UTM-</text>
+<text x="207.14" y="167.5" font-size="15" font-weight="400" style="fill:light-dark(#161618,#f4f4f5)">SE.ipa</text>
+<rect x="481.89" y="106" width="132.25" height="44" rx="10" style="fill:light-dark(#ececee,#252528)"/>
+<svg viewBox="0 0 24 24" x="497.89" y="119" width="18" height="18" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="stroke:light-dark(#161618,#f4f4f5)"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path></svg>
+<text x="523.89" y="132.75" font-size="15" font-weight="550" style="fill:light-dark(#161618,#f4f4f5)">Sign again</text>
+<rect x="622.14" y="106" width="177.11" height="44" rx="10" style="fill:light-dark(#ececee,#252528)"/>
+<svg viewBox="0 0 24 24" x="638.14" y="119" width="18" height="18" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="stroke:light-dark(#161618,#f4f4f5)"><path d="M10 5H3"></path><path d="M12 19H3"></path><path d="M14 3v4"></path><path d="M16 17v4"></path><path d="M21 12h-9"></path><path d="M21 19h-5"></path><path d="M21 5h-7"></path><path d="M8 10v4"></path><path d="M8 12H3"></path></svg>
+<text x="664.14" y="132.75" font-size="15" font-weight="550" style="fill:light-dark(#161618,#f4f4f5)">Change and sign</text>
+<rect x="807.25" y="106" width="129.75" height="44" rx="10" style="fill:light-dark(#ececee,#252528)"/>
+<svg viewBox="0 0 24 24" x="823.25" y="119" width="18" height="18" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="stroke:light-dark(#161618,#f4f4f5)"><path d="M12 15V3"></path><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5"></path></svg>
+<text x="849.25" y="132.75" font-size="15" font-weight="550" style="fill:light-dark(#161618,#f4f4f5)">Download</text>
+<rect x="48" y="200" width="497" height="136.09" rx="16" style="fill:light-dark(#ffffff,#18181a)"/>
+<rect x="48.5" y="200.5" width="496" height="135.09" rx="15.5" fill="none" stroke-width="1" style="stroke:light-dark(#e3e3e6,#29292c)"/>
+<text x="73" y="249" font-size="24" font-weight="600" style="fill:light-dark(#161618,#f4f4f5)">365 days left</text>
+<rect x="73" y="270.59" width="447" height="8" rx="4" style="fill:light-dark(#ececee,#252528)"/>
+<rect x="73" y="270.59" width="447" height="8" rx="4" style="fill:light-dark(#1b7547,#56c991)"/>
+<text x="73" y="304.59" font-size="15" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Signed 23 Dec 2026</text>
+<text x="348.77" y="304.59" font-size="15" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Opens until 24 Dec 2027</text>
+<rect x="48" y="360.09" width="497" height="256.3" rx="16" style="fill:light-dark(#ffffff,#18181a)"/>
+<rect x="48.5" y="360.59" width="496" height="255.3" rx="15.5" fill="none" stroke-width="1" style="stroke:light-dark(#e3e3e6,#29292c)"/>
+<text x="73" y="402.09" font-size="17" font-weight="600" style="fill:light-dark(#161618,#f4f4f5)">About this version</text>
+<text x="73" y="435.89" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Notifications</text>
+<text x="73" y="457.89" font-size="15" font-weight="500" style="fill:light-dark(#161618,#f4f4f5)">On</text>
+<text x="308.5" y="435.89" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Extensions</text>
+<text x="308.5" y="457.89" font-size="15" font-weight="500" style="fill:light-dark(#161618,#f4f4f5)">1</text>
+<text x="73" y="499.39" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Needs</text>
+<text x="73" y="521.39" font-size="15" font-weight="500" style="fill:light-dark(#161618,#f4f4f5)">iOS 15.0 or later</text>
+<text x="308.5" y="499.39" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Signed</text>
+<text x="308.5" y="521.39" font-size="15" font-weight="500" style="fill:light-dark(#161618,#f4f4f5)">just now, took 4 s</text>
+<text x="73" y="562.89" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Changed settings</text>
+<text x="73" y="584.89" font-size="15" font-weight="500" style="fill:light-dark(#161618,#f4f4f5)">None, all standard</text>
+<text x="308.5" y="562.89" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Bundle ID</text>
+<text x="308.5" y="584.89" font-size="15" font-weight="500" style="fill:light-dark(#161618,#f4f4f5)">com.utmapp.UTM-SE</text>
+<rect x="48" y="640.39" width="497" height="201.8" rx="16" style="fill:light-dark(#ffffff,#18181a)"/>
+<rect x="48.5" y="640.89" width="496" height="200.8" rx="15.5" fill="none" stroke-width="1" style="stroke:light-dark(#e3e3e6,#29292c)"/>
+<rect x="569" y="200" width="368" height="428" rx="24" fill="#ffffff"/>
+<rect x="569.5" y="200.5" width="367" height="427" rx="23.5" fill="none" stroke-width="1" style="stroke:light-dark(#e3e3e6,#29292c)"/>
+<image href="{qr.svg}" x="594" y="225" width="318" height="318" style="clip-path:inset(0 round 0px)"/>
+<text x="665.33" y="573" font-size="17" font-weight="600" fill="#161618">Install on your iPhone</text>
+<text x="620.86" y="596.5" font-size="15" font-weight="400" fill="#5c5c62">Scan with the camera, then tap Install</text>
+</svg>

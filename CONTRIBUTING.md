@@ -87,6 +87,10 @@ make website-build    # build the site and check internal links
 The steps of the setup in the app link to the headings in `setup.md`. When you rename one, rename the
 other. Changes in `website/` alone do not cause a release.
 
+The pictures of the app in `website/src/assets/app/` are SVG drawn from the running app. To renew one, open the
+page in a browser, run `draw()` from `website/scripts/capture.js` once in a light and once in a dark scheme, and join
+both with `merge()`.
+
 Cloudflare builds and hosts the website, as set up in `website/wrangler.jsonc`. A push to `main` publishes it on
 [sideload.jarox.dev](https://sideload.jarox.dev). Other branches of this repository get a preview.
 

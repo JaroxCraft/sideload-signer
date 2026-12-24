@@ -11,6 +11,10 @@ const tools = ["Sideload Signer", "zsign, same compression", "zsign, no compress
 const shown = apps[2];
 const slowest = Math.max(...shown.times);
 const seconds = (time: number) => `${time.toFixed(time < 1 ? 2 : 1)} s`;
+const factor = (times: number[], index: number) => {
+  const factor = times[index] / times[0];
+  return `${factor.toFixed(factor < 1.1 ? 2 : 1)}x`;
+};
 ---
 
 <signing-race class="race" data-apps={JSON.stringify(apps)}>
@@ -30,6 +34,7 @@ const seconds = (time: number) => `${time.toFixed(time < 1 ? 2 : 1)} s`;
     </fieldset>
     <button class="button run" type="button" hidden>Run in real time</button>
   </div>
+  <p class="factor"><b>{factor(shown.times, 1)}</b> faster than zsign</p>
   <ol class="lanes">
     {
       tools.map((tool, index) => (
@@ -40,7 +45,8 @@ const seconds = (time: number) => `${time.toFixed(time < 1 ? 2 : 1)} s`;
             <span class="fill" style={`width:${(shown.times[index] / slowest) * 100}%`} />
           </span>
           <span class="result">
-            Signed file: <span>{shown.sizes[index]}</span>
+            Signed file: <span class="size">{shown.sizes[index]}</span>
+            {index > 0 && <span class="against">Sideload Signer is <span>{factor(shown.times, index)}</span> faster</span>}
           </span>
         </li>
       ))
@@ -64,10 +70,16 @@ const seconds = (time: number) => `${time.toFixed(time < 1 ? 2 : 1)} s`;
           lane,
           time: lane.querySelector(".time")!,
           fill: lane.querySelector<HTMLElement>(".fill")!,
-          size: lane.querySelector(".result span")!,
+          size: lane.querySelector(".size")!,
+          factor: lane.querySelector(".against span"),
         }));
+        const lead = this.querySelector(".factor b")!;
         const still = matchMedia("(prefers-reduced-motion: reduce)");
         const seconds = (time: number, digits = time < 1 ? 2 : 1) => `${time.toFixed(digits)} s`;
+        const factor = (times: number[], index: number) => {
+          const factor = times[index] / times[0];
+          return `${factor.toFixed(factor < 1.1 ? 2 : 1)}x`;
+        };
         const chosen = () => apps[Number(choice.querySelector<HTMLInputElement>(":checked")!.value)];
         let frame = 0;
 
@@ -77,17 +89,19 @@ const seconds = (time: number) => `${time.toFixed(time < 1 ? 2 : 1)} s`;
           run.textContent = "Run in real time";
           const app = chosen();
           const slowest = Math.max(...app.times);
-          lanes.forEach(({ lane, time, fill, size }, index) => {
+          lead.textContent = factor(app.times, 1);
+          lanes.forEach(({ lane, time, fill, size, factor: against }, index) => {
             lane.classList.remove("running");
             fill.style.width = `${(app.times[index] / slowest) * 100}%`;
             fill.style.transform = "";
             time.textContent = seconds(app.times[index]);
             size.textContent = app.sizes[index];
+            if (against) against.textContent = factor(app.times, index);
           });
         };
         const say = () => {
           const { name, times } = chosen();
-          status.textContent = `${name}: Sideload Signer ${seconds(times[0])}, zsign with the same compression ${seconds(times[1])}, without compression ${seconds(times[2])}`;
+          status.textContent = `${name}: Sideload Signer is ${factor(times, 1)} faster. It takes ${seconds(times[0])}, zsign ${seconds(times[1])}, or ${seconds(times[2])} without compression`;
         };
         const start = () => {
           const { times } = chosen();

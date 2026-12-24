@@ -1,0 +1,54 @@
+---
+// The app while it signs UTM SE, played back once at the speed it really had. Without motion only the result shows.
+import Picture from "./Picture.astro";
+import { picture } from "../pictures";
+
+/** Milliseconds after pressing Sign at which the page of the app changed to this. */
+const frames = [
+  ["signing-0", 0],
+  ["signing-1", 1554],
+  ["signing-2", 2954],
+  ["signing-3", 3956],
+  ["signing-4", 4304],
+  ["ready", 4505],
+] as const;
+const { viewBox } = picture("ready");
+---
+
+<figure class="signing">
+  <div class="window">
+    <svg
+      class="picture"
+      {viewBox}
+      role="img"
+      aria-label="Sideload Signer signing UTM SE. After 4 seconds it shows 365 days left, notifications on and a QR code to install the app"
+    >
+      {frames.map(([name, at]) => <g class="frame" style={`--at:${at}ms`} set:html={picture(name).content} />)}
+    </svg>
+  </div>
+  <div class="phone">
+    <Picture name="install" alt="The install page on a phone, with the button Install" />
+  </div>
+  <figcaption>
+    <span>Signing UTM SE, 237 MB, in real time</span>
+    <button class="replay" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 12a9 9 0 1 0 3-6.700L3 8"></path>
+        <path d="M3 3v5h5"></path>
+      </svg>
+      Play again
+    </button>
+  </figcaption>
+</figure>
+
+<script>
+  const figure = document.querySelector<HTMLElement>(".signing")!;
+  const replay = figure.querySelector<HTMLButtonElement>(".replay")!;
+  replay.hidden = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  replay.addEventListener("click", () => {
+    // Without its animations for a moment, everything starts from the beginning.
+    figure.classList.add("still");
+    void figure.offsetWidth;
+    figure.classList.remove("still");
+  });
+</script>

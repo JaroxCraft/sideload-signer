@@ -4,20 +4,21 @@ import "../styles/tokens.css";
 import "../styles/landing.css";
 import seal from "../assets/seal.svg?raw";
 import Commands from "../components/Commands.astro";
+import Picture from "../components/Picture.astro";
 import Race from "../components/Race.astro";
-import Shot from "../components/Shot.astro";
+import Reuse from "../components/Reuse.astro";
+import Signing from "../components/Signing.astro";
+import account from "../assets/icons/id-card.svg?raw";
+import address from "../assets/icons/lock.svg?raw";
+import phone from "../assets/icons/smartphone.svg?raw";
+import server from "../assets/icons/server.svg?raw";
 
 const repo = "https://github.com/JaroxCraft/sideload-signer";
-const title = "Sideload Signer: sign iOS apps on your own server in seconds";
+const title = "Sideload Signer: sign iOS apps on your own server";
 const description =
-  "Self-hosted iOS app signing. Drop an IPA into your browser, scan the QR code and install it on your iPhone, with push notifications. A 237 MB app is signed in 3.9 seconds.";
+  "Sign iOS apps on your own server, up to 16x faster than zsign. Drop an IPA into your browser, scan the QR code and install it on your iPhone with working notifications.";
 const picture = new URL("/social-preview.png", Astro.site).href;
 
-const install = [
-  "mkdir sideload-signer && cd sideload-signer",
-  `curl -LO ${repo.replace("github.com", "raw.githubusercontent.com")}/main/compose.yaml`,
-  "docker compose up -d --wait",
-];
 const script = [
   `JOB=$(curl -sfX POST "$UPLOAD/finish" -H "$AUTH" --json '{}' | jq -r .job)`,
   `curl -sf "$BASE/api/jobs/$JOB?wait=50" -H "$AUTH" | jq '{state, page: .build.page_url}'`,
@@ -26,12 +27,18 @@ const script = [
 const compared = ["Sideload Signer", "Sideloadly", "zsign"];
 const comparison = [
   ["What it is", "A web page on your own server", "A program for Windows and macOS", "A command-line program"],
+  ["Signing speed", "Up to 16x faster than zsign", "Not measured", "61.2 s for UTM SE, where Sideload Signer takes 3.9 s"],
   ["Apple account", "Paid membership only", "Free or paid", "None, but you bring the certificate and profiles"],
   ["Certificates and profiles", "Created for you", "Handled through your Apple ID", "You create them"],
-  ["Getting the app on your iPhone", "QR code or link, no computer needed", "From your computer over USB, or Wi-Fi after a first USB setup", "Not its job, except through a separate USB tool"],
+  ["Getting the app on your iPhone", "QR code or link", "From your computer over USB, or Wi-Fi after a first USB setup", "Not its job, except through a separate USB tool"],
   ["How long an app lasts", "Usually a year", "7 days with a free account, renewed by your computer. Up to a year with a paid one", "As long as your profile"],
-  ["Signing UTM SE, 237 MB", "3.9 s", "Not measured", "61.2 s, or 17.8 s without compression"],
-  ["Choose it if", "you have a server and a paid membership, and want to install without a computer", "you have a free Apple ID, or no server", "you build your own signing tools"],
+  ["Choose it if", "you have a server and a paid membership", "you have a free Apple ID, or no server", "you build your own signing tools"],
+];
+const needs = [
+  { icon: account, name: "A paid Apple Developer membership", text: "It costs 99 US dollars a year. Only paying members get the certificate and access to Apple's API." },
+  { icon: server, name: "A server that stays on", text: "Any x86-64 computer with Docker Compose works, such as an old PC or a small rented server." },
+  { icon: address, name: "An HTTPS address", text: "iOS refuses to install apps from anywhere else. With Tailscale you get one without a domain." },
+  { icon: phone, name: "Your iPhone or iPad", text: "You register it with Apple during the setup. Up to 100 of each fit into a membership year." },
 ];
 
 const about = {
@@ -88,90 +95,98 @@ const about = {
       <a class="wordmark" href="/" translate="no"><Fragment set:html={seal} />Sideload Signer</a>
       <nav aria-label="Main">
         <a class="nav-extra" href="#speed">Speed</a>
-        <a class="nav-extra" href="#install">Install</a>
         <a href="/docs/">Docs</a>
-        <a href={repo}>GitHub</a>
+        <a class="nav-extra" href={repo}>GitHub</a>
+        <a class="button small" href="/docs/install/">Get started</a>
       </nav>
     </header>
 
     <main id="main">
       <section class="wrap hero">
-        <h1>Sign iOS apps on your server in seconds</h1>
+        <h1>Sign iOS apps on your own server</h1>
         <div class="hero-text">
           <p class="lead">
-            Drop an IPA into your browser, scan the QR code and tap Install. Notifications keep
-            working, and the app usually lasts a year.
+            Drop an IPA into your browser, scan the QR code and tap Install. Written in Rust, it signs up
+            to 16x faster than zsign.
           </p>
           <div class="actions">
-            <a class="button" href="#install">Install on your server</a>
+            <a class="button" href="/docs/install/">Get started</a>
             <a class="text-link" href="#requirements">What you need</a>
           </div>
         </div>
-        <figure class="window">
-          <Shot
-            name="ready"
-            alt="Sideload Signer after signing UTM SE: 364 days left, notifications on, signing took 4 seconds, and a QR code to install the app on an iPhone"
-            widths={[640, 960, 1264, 1800, 2528]}
-            sizes="(max-width: 1248px) calc(100vw - 40px), 1200px"
-            first
-          />
-        </figure>
+        <Signing />
       </section>
 
       <section class="wrap speed" id="speed">
         <div class="speed-text">
-          <h2>A 237 MB app, signed in 3.9 seconds</h2>
+          <h2>Up to 16x faster than zsign</h2>
           <p>
-            The open-source signing tool zsign takes 61.2 seconds for the same app, UTM SE, at the same
-            compression. Pick an app, then run both at their real speed.
+            zsign is the open-source tool that Sideload Signer itself used until version 3. Pick an app and
+            run both in real time.
           </p>
         </div>
         <Race />
         <p class="fine">
-          Medians of 10 runs on a six-core Intel Core i5-8600K from 2017, with zsign 1.1.3, the same
-          certificate and the same profiles. Only signing is measured, from file to file. Uploading,
-          Apple's answers and installing come on top and depend on your connection.{" "}
-          <a href="/docs/benchmark/">How it was measured, and how to repeat it</a>
+          The 16x is UTM SE at the same compression, against zsign 1.1.3. All times are medians of 10 runs on a
+          six-core PC and cover only signing. Uploading and installing depend on your connection.{" "}
+          <a href="/docs/benchmark/">How it was measured</a>
         </p>
-        <dl class="reasons">
+      </section>
+
+      <section class="wrap rust" id="rust">
+        <div class="text">
+          <h2>Written in Rust, down to the signature</h2>
+          <p>
+            Signing changes only the first few kilobytes and the end of each program in an app. zsign
+            unpacks the whole app for that and packs it again. Sideload Signer reads the app straight from the IPA, works on
+            every core and copies what stayed the same.
+          </p>
+          <p>
+            An IPA is also a file from a stranger. Rust guards against the memory bugs that prepared files
+            exploit, and every size in them is checked against a limit.
+          </p>
+          <a class="text-link" href="/docs/architecture/">How it is built</a>
+        </div>
+        <Reuse />
+        <dl class="facts">
           <div>
-            <dt>It leaves finished work alone</dt>
-            <dd>A signature changes little of an app. Everything else is copied while still compressed.</dd>
+            <dt>13 MB</dt>
+            <dd>for the whole program, web page included</dd>
           </div>
           <div>
-            <dt>It never unpacks to disk</dt>
-            <dd>UTM SE unpacks to 1.7 GB. Sideload Signer reads it straight from the IPA.</dd>
+            <dt>4 MB</dt>
+            <dd>of memory while it waits for an app</dd>
           </div>
           <div>
-            <dt>It checks the result</dt>
-            <dd>The 3.9 seconds include reading the signed app again to verify every part.</dd>
+            <dt>1 container</dt>
+            <dd>with all its data in one folder, and no database</dd>
           </div>
         </dl>
       </section>
 
       <section class="wrap" id="how">
-        <h2>From file to Home Screen</h2>
+        <h2>From IPA to iPhone in three steps</h2>
         <ol class="steps">
           <li>
-            <div class="stage stage-apps">
-              <Shot name="apps" alt="A field to drop an IPA into, next to an app that is already signed" widths={[624, 936, 1248]} sizes="624px" />
+            <div class="stage stage-drop">
+              <Picture name="drop" alt="The field to drop an IPA into" />
             </div>
-            <h3>Drop in an IPA</h3>
-            <p>An IPA is an iPhone app as a file. The page opens in any browser, also on your iPhone.</p>
+            <h3>Drop in the IPA</h3>
+            <p>An IPA is an iPhone app in a single file. Any browser will do, also the one on your phone.</p>
           </li>
           <li>
             <div class="stage stage-review">
-              <Shot name="review" alt="Overview of all settings, marked as standard, with the button Sign UTM SE" widths={[384, 576, 768]} sizes="340px" />
+              <Picture name="review" alt="All settings at a glance, marked as standard, and the button Sign UTM SE" />
             </div>
             <h3>Press Sign</h3>
-            <p>The standard settings work for almost every app. The Apple side is done for you.</p>
+            <p>The standard settings fit almost every app. Sideload Signer gets the permission from Apple.</p>
           </li>
           <li>
             <div class="stage stage-install">
-              <Shot name="install" alt="Install page on an iPhone with the button Install" widths={[390, 585, 780]} sizes="300px" />
+              <Picture name="install" alt="The install page on a phone, with the button Install" />
             </div>
             <h3>Tap Install</h3>
-            <p>Scan the QR code with your iPhone and confirm. There is no cable and no app to set up.</p>
+            <p>Scan the QR code and confirm. The app downloads from your server to your Home Screen.</p>
           </li>
         </ol>
       </section>
@@ -179,12 +194,12 @@ const about = {
       <section class="wrap">
         <div class="push">
           <div class="text">
-            <h2>Notifications still arrive</h2>
+            <h2>Your notifications keep arriving</h2>
             <p>
-              Notifications are sent to an app's bundle ID. If signing changes that ID, they stop.
-              Sideload Signer keeps it and signs for Apple's production push service.
+              Messages reach an app through its bundle ID. Sign it with a different one and it goes quiet.
+              Sideload Signer keeps the ID and signs for Apple's production push service.
             </p>
-            <a class="text-link" href="/docs/signing/#bundle-ids-and-push-notifications">How signing works</a>
+            <a class="text-link" href="/docs/signing/#bundle-ids-and-push-notifications">How push survives signing</a>
           </div>
           <dl class="ids">
             <div>
@@ -205,24 +220,23 @@ const about = {
 
       <section class="wrap options">
         <div class="stage stage-options">
-          <Shot name="options" alt="Settings for name, version, bundle ID, icon and notifications before signing" widths={[520, 780, 1040]} sizes="(max-width: 600px) calc(100vw - 72px), 520px" />
+          <Picture name="options" alt="Settings for name, version, bundle ID, icon and notifications" />
         </div>
         <div class="text">
-          <h2>Change what you want, or nothing</h2>
-          <p>You see every setting before anything is signed.</p>
+          <h2>Change the app before you sign it</h2>
+          <p>Every setting is on one page and already filled in, so you only touch what you want to change.</p>
           <ul>
-            <li>Rename the app or give it another icon</li>
-            <li>Leave out widgets and extensions you don't need</li>
+            <li>Give it another name or icon</li>
+            <li>Leave out widgets and other extensions</li>
             <li>Add tweaks as <code>.dylib</code> or <code>.deb</code> files</li>
             <li>Install a second copy next to the original</li>
-            <li>Keep earlier versions, each with its own install link</li>
           </ul>
-          <a class="text-link" href="/docs/signing-options/">See all signing options</a>
+          <a class="text-link" href="/docs/signing-options/">All signing options</a>
         </div>
       </section>
 
       <section class="wrap" id="compare">
-        <h2>Which tool fits you</h2>
+        <h2>Sideload Signer, Sideloadly or zsign</h2>
         <table class="compare">
           <caption class="unseen">Sideload Signer, Sideloadly and zsign compared</caption>
           <thead>
@@ -257,97 +271,69 @@ const about = {
 
       <section class="wrap beside developers">
         <div class="text">
-          <h2>Sign from a script, too</h2>
+          <h2>Sign from your build script</h2>
           <p>
-            Everything the page does with apps also works over the API. Create a token, send the IPA from
-            your build and get the install page back.
+            Everything the page does with apps also works over the API. Create a token, send the IPA and get the
+            link to its install page back. Your server shows the full reference at <code>/api</code>.
           </p>
-          <a class="text-link" href="/docs/api/">See the full script</a>
+          <a class="text-link" href="/docs/api/">Copy the full script</a>
         </div>
-        <div class="text">
-          <Commands title="Sign an uploaded IPA and wait for it" lines={script} prompt={false} />
-          <ul>
-            <li>One Rust program, without a database</li>
-            <li>All data in one folder you can back up</li>
-            <li>API reference built in at <code>/api</code></li>
-          </ul>
-        </div>
+        <Commands title="Sign an uploaded IPA and wait for it" lines={script} prompt={false} />
       </section>
 
-      <section class="wrap install" id="install">
-        <h2>Install it on your server</h2>
-        <div class="install-parts">
-          <div class="text" id="requirements">
-            <h3>What you need</h3>
-            <ul>
-              <li>
-                A paid <a href="https://developer.apple.com/programs/">Apple Developer membership</a>,
-                99&nbsp;US dollars a&nbsp;year
-              </li>
-              <li>An x86-64 server with Docker Compose</li>
-              <li>
-                An HTTPS address your iPhone can open. <a href="/docs/https/">Tailscale is the easiest way</a>
-              </li>
-              <li>An iPhone or iPad. The setup registers it with Apple</li>
-            </ul>
-          </div>
-          <div class="text">
-            <Commands title="Run on your server" lines={install} />
-            <p>
-              Then open <code>http://&lt;your server&gt;:8000</code>, choose a password and follow the four
-              steps on the page. Do this on a network you trust, because this first address is{" "}
-              <a href="/docs/install/#on-a-network-you-dont-trust">not encrypted</a>.
-            </p>
-            <a class="text-link" href="/docs/install/">Read the setup guide</a>
+      <section class="wrap" id="requirements">
+        <div class="speed-text">
+          <h2>What you need</h2>
+          <div class="hero-text">
+            <p>The guide starts with an empty folder on your server and ends with your first signed app.</p>
+            <div class="actions">
+              <a class="button" href="/docs/install/">Get started</a>
+            </div>
           </div>
         </div>
+        <ul class="needs">
+          {
+            needs.map((need) => (
+              <li>
+                <Fragment set:html={need.icon} />
+                <h3>{need.name}</h3>
+                <p>{need.text}</p>
+              </li>
+            ))
+          }
+        </ul>
       </section>
 
       <section class="wrap beside questions">
-        <h2>Good to know</h2>
+        <h2>Questions before you start</h2>
         <div>
           <details>
             <summary>What does it cost?</summary>
-            <p>
-              Sideload Signer costs nothing. Apple charges 99 US dollars a year, or the local price, for the
-              developer membership.
-            </p>
+            <p>Sideload Signer is free. Apple charges 99 US dollars a year, or the local price, for the developer membership.</p>
           </details>
           <details>
-            <summary>Does a free Apple account work?</summary>
-            <p>
-              No. Apple only offers the certificate and the API with a paid membership. With a free account,
-              Sideloadly is a good choice.
-            </p>
+            <summary>Does it work with a free Apple account?</summary>
+            <p>No. Apple only offers the certificate and the API to paying members. With a free account, Sideloadly is a good choice.</p>
           </details>
           <details>
             <summary>How long does an app last?</summary>
-            <p>Usually a year. The start page warns you 30 days before. Then sign it again without another upload.</p>
+            <p>Usually a year. The start page warns you 30 days before it runs out, and signing it again takes one click and no upload.</p>
           </details>
           <details>
             <summary>Who can install my apps?</summary>
-            <p>
-              Only devices registered in your developer account can run them. Apple allows 100 iPhones and 100
-              iPads per membership year.
-            </p>
+            <p>Only devices registered in your developer account can run them. Anyone with the link can download the file, so treat links and QR codes like passwords.</p>
           </details>
           <details>
-            <summary>Where are my certificate and password?</summary>
-            <p>
-              On your server, in one folder. To sign apps, Sideload Signer only talks to Apple. You never enter
-              your Apple ID. Keep the service private or behind a VPN. <a href="/docs/security/">Read about security</a>
-            </p>
+            <summary>Is my Apple account safe?</summary>
+            <p>You never enter your Apple ID or its password. Sideload Signer uses a key that you create at Apple and can revoke there. The key and the certificate stay on your server, so keep it private or behind a VPN. <a href="/docs/security/">More about security</a></p>
           </details>
           <details>
             <summary>Can I sign apps from the App Store?</summary>
-            <p>
-              No. Files downloaded from the App Store are encrypted, and Sideload Signer can't sign or decrypt
-              them. It is made for your own apps, open-source apps and others you may modify and install.
-            </p>
+            <p>No. Files from the App Store are encrypted, and Sideload Signer can't decrypt them. It is meant for your own apps, open-source apps and others you may modify and install.</p>
           </details>
           <details>
-            <summary>Does it run on a Raspberry Pi?</summary>
-            <p>No. The image is only made for x86-64 servers.</p>
+            <summary>Does it run on a Raspberry Pi or another ARM server?</summary>
+            <p>Not yet. So far only an image for x86-64 is published.</p>
           </details>
         </div>
       </section>
@@ -356,8 +342,8 @@ const about = {
     <footer class="wrap foot">
       <nav class="columns" aria-label="Footer">
         <ul>
-          <li><a href="#install">Install</a></li>
-          <li><a href="/docs/install/">Setup guide</a></li>
+          <li><a href="/docs/install/">Get started</a></li>
+          <li><a href="#requirements">What you need</a></li>
           <li><a href="/docs/benchmark/">Benchmark</a></li>
         </ul>
         <ul>
@@ -366,8 +352,8 @@ const about = {
           <li><a href={`${repo}/blob/main/CHANGELOG.md`}>Changelog</a></li>
         </ul>
         <p>
-          Only sign apps you are allowed to modify and install. Not affiliated with Apple, Sideloadly, zsign
-          or the apps shown here.
+          Only sign apps you are allowed to modify and install. Not affiliated with Apple, Sideloadly, zsign,
+          UTM or the Rust Foundation.
         </p>
       </nav>
       <div class="legal">

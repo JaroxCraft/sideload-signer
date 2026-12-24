@@ -16,7 +16,7 @@ Median of 10 runs, in seconds. Lower is better.
 | UTM SE 5.0.9 | 237 MB | **3.87** | 61.22 | 17.79 |
 | Provenance 3.3.0 | 1.1 GB | **13.77** | 106.41 | 38.16 |
 
-At the same compression, Sideload Signer was 4 to 16 times as fast. How much it gains depends on the app: the more of it is program code, the longer zsign compresses.
+At the same compression, Sideload Signer was 4.4x faster for Feather, 7.9x for Delta, 15.8x for UTM SE and 7.7x for Provenance. The "up to 16x" on the start page is UTM SE. Against zsign without compression it was 1.05x, 1.5x, 4.6x and 2.8x faster. A multiplier is the time of zsign divided by the time of Sideload Signer. How much it gains depends on the app: the more of it is program code, the longer zsign compresses.
 
 Without compression, which is zsign's own standard, the small app Feather takes about the same time in both. The signed files are then larger, and your iPhone has to download them:
 
@@ -37,6 +37,10 @@ Without compression, which is zsign's own standard, the small app Feather takes 
 - **Computer:** Intel Core i5-8600K with 6 cores, Docker Desktop on Windows 11. One run to warm up came before the 10 measured ones.
 
 Sideload Signer uses all cores, so it gains less on a server with one or two.
+
+## Size and memory
+
+Measured on 24 December 2026 with the image built from the source code: the program is 12.8 MB, with the web page, its font and its icons inside. A new instance that waits for work uses 3.6 MiB of memory, as shown by `docker stats`. Signing uses more, depending on the app.
 
 ## What the switch from zsign changed
 

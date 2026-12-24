@@ -18,13 +18,13 @@ Only sign apps you are allowed to modify and install. The license of the app and
 
 ## Trademarks
 
-Apple, App Store, iPad, iPhone and macOS are trademarks of Apple Inc. IOS is a trademark or registered trademark of Cisco in the U.S. and other countries and is used under license. Docker, Sideloadly, Tailscale, zsign and all other names belong to their owners. They are only used to say what Sideload Signer works with or is compared to.
+Apple, App Store, iPad, iPhone and macOS are trademarks of Apple Inc. IOS is a trademark or registered trademark of Cisco in the U.S. and other countries and is used under license. Rust is a trademark of the Rust Foundation. Docker, Sideloadly, Tailscale, zsign and all other names belong to their owners. They are only used to say what Sideload Signer works with or is compared to.
 
 Sideload Signer is not affiliated with, or endorsed by, any of them.
 
 ## Pictures
 
-The pictures of Sideload Signer show the real program with the open-source apps [UTM SE](https://github.com/utmapp/UTM) and [Delta](https://github.com/rileytestut/Delta). Their names and icons belong to their authors, who have nothing to do with this website. The server address in the pictures is made up.
+The pictures of Sideload Signer are drawn from the real program while it signs the open-source app [UTM SE](https://github.com/utmapp/UTM). Its name and icon belong to its authors, who have nothing to do with this website. The icon is under the Apache License 2.0. The server address behind the QR code is made up.
 
 ## Comparisons
 
@@ -34,3 +34,4 @@ The [measurements](/docs/benchmark/) can be repeated by anyone. Facts about othe
 
 - **[Onest](https://github.com/googlefonts/onest)**, copyright The Onest Project Authors, under the [SIL Open Font License 1.1](https://openfontlicense.org)
 - **[Astro](https://github.com/withastro/astro)** and **[Starlight](https://github.com/withastro/starlight)**, under the MIT License
+- **[Lucide](https://github.com/lucide-icons/lucide)** icons, copyright Lucide Icons and Contributors, under the ISC License

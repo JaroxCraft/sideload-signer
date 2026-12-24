@@ -137,6 +137,7 @@ code {
 }
 .bar nav {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px 24px;
   font-size: 16px;
@@ -218,6 +219,15 @@ code {
 .button:active {
   transform: scale(0.98);
 }
+/* In the header, where the button of the first screen should stay the loudest */
+.bar nav .small {
+  padding: 6px 14px;
+  background: var(--active);
+  color: var(--text);
+}
+.bar nav .small:hover {
+  background: var(--line);
+}
 .text-link {
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
@@ -249,26 +259,115 @@ code {
   line-height: 1.5;
   text-wrap: pretty;
 }
-/* The one field of colour. The app stands on its lower edge. */
-.window {
+.picture {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--sans);
+}
+
+/* The app at work, and the phone that gets the result */
+.signing {
   grid-column: 1 / -1;
-  padding: clamp(20px, 4vw, 56px) clamp(20px, 4vw, 56px) 0;
-  border-radius: 16px;
-  background: #ff6a2b;
+  display: grid;
+  grid-template-columns: minmax(0, 985fr) minmax(0, 270fr);
+  align-items: end;
+  gap: 16px 32px;
+}
+.window,
+.phone {
+  border: 1px solid var(--line);
+  background: var(--stage);
   overflow: hidden;
 }
-.shot {
-  display: block;
-  max-width: 100%;
-  height: auto;
+.window {
+  border-radius: 16px;
 }
-:root[data-theme="light"] .only-dark,
-:root[data-theme="dark"] .only-light {
+.frame {
+  animation: frame 1ms var(--at) backwards;
+}
+@keyframes frame {
+  from {
+    visibility: hidden;
+  }
+}
+/* Only as long as something is signed */
+.turn {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: turn 900ms linear 5;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+/* Any phone, not one in particular */
+.phone {
+  border: 8px solid var(--text);
+  border-radius: 36px;
+  animation: arrive 700ms var(--ease) 4600ms backwards;
+}
+:root[data-theme="dark"] .phone {
+  border-color: #3a3a3f;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+.still :is(.frame, .turn),
+.still .phone {
+  animation: none;
+}
+.signing figcaption {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 44px;
+  font-size: 15px;
+  color: var(--text-2);
+}
+.replay {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: 600 15px var(--sans);
+  cursor: pointer;
+  transition:
+    background-color 150ms var(--ease),
+    transform 150ms var(--ease);
+}
+.replay[hidden] {
   display: none;
 }
-.window .shot {
-  width: 100%;
-  border-radius: 12px 12px 0 0;
+.replay:hover {
+  background: var(--active);
+}
+.replay:active {
+  transform: scale(0.98);
+}
+.replay svg,
+.needs svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.replay svg {
+  width: 18px;
+  height: 18px;
 }
 
 /* Signing times */
@@ -353,6 +452,22 @@ code {
 .run {
   min-width: 176px;
 }
+.factor {
+  margin-top: 32px;
+  font-size: 20px;
+  line-height: 1.3;
+}
+.factor b {
+  display: block;
+  font-size: clamp(56px, 8vw, 104px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+.against::before {
+  content: "\00b7";
+  margin-inline: 6px;
+}
 .lanes {
   display: grid;
   gap: 24px;
@@ -416,14 +531,91 @@ code {
   font-size: 15px;
   color: var(--text-2);
 }
-.reasons {
+/* Rust: what is copied and what is new */
+.rust {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  align-items: center;
+  gap: 48px 64px;
+}
+.reuse {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.reuse text {
+  fill: var(--text-2);
+  font: 15px var(--sans);
+}
+.reuse .middle {
+  fill: var(--text);
+  font-weight: 600;
+  text-anchor: middle;
+}
+.reuse .side {
+  fill: var(--accent);
+  font-weight: 600;
+}
+.reuse .end {
+  text-anchor: end;
+}
+.reuse .path {
+  fill: var(--surface);
+}
+.reuse .block {
+  fill: var(--edge);
+}
+.reuse .stale {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+.reuse .fresh {
+  fill: var(--primary-bg);
+}
+.facts {
+  grid-column: 1 / -1;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 24px 48px;
 }
-.reasons dt {
-  margin-bottom: 4px;
+.facts dt {
+  font-size: clamp(28px, 3.2vw, 44px);
   font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.028em;
+}
+.facts dd {
+  max-width: 26ch;
+  margin-top: 4px;
+}
+
+/* What you need */
+#requirements .speed-text {
+  align-items: start;
+}
+.needs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px 64px;
+  margin-top: 56px;
+  padding: 0;
+  list-style: none;
+}
+.needs li {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 4px 20px;
+}
+.needs svg {
+  grid-row: 1 / 3;
+  width: 32px;
+  height: 32px;
+  color: var(--accent);
+}
+.needs p {
+  max-width: 48ch;
 }
 
 /* The three steps, each with the part of the app it is about */
@@ -452,29 +644,24 @@ code {
   background: var(--stage);
   overflow: hidden;
 }
-.stage .shot {
+.stage .picture {
   flex: none;
-  max-width: none;
 }
-.stage-apps {
+.stage-drop,
+.stage-install {
   align-items: center;
-  justify-content: flex-start;
 }
-.stage-apps .shot {
-  width: 624px;
-  margin-left: 8px;
+.stage-drop .picture {
+  width: min(294px, 100% - 48px);
 }
 .stage-review {
   align-items: flex-end;
   padding-bottom: 32px;
 }
-.stage-review .shot {
-  width: min(340px, 100% - 24px);
+.stage-review .picture {
+  width: min(330px, 100% - 32px);
 }
-.stage-install {
-  align-items: center;
-}
-.stage-install .shot {
+.stage-install .picture {
   width: min(340px, 100%);
 }
 .options {
@@ -487,9 +674,9 @@ code {
   height: 560px;
   padding-top: 48px;
 }
-.stage-options .shot {
-  width: min(520px, 100% - 32px);
-  height: max-content;
+.stage-options .picture {
+  width: min(499px, 100% - 32px);
+  align-self: flex-start;
 }
 
 /* Comparison: a table, or one block for each question on narrow screens */
@@ -535,16 +722,7 @@ code {
   display: none;
 }
 
-.install {
-  scroll-margin-top: 24px;
-}
-.install-parts {
-  display: grid;
-  grid-template-columns: 5fr 7fr;
-  gap: 40px 64px;
-  margin-top: 40px;
-}
-.text .terminal {
+.beside .terminal {
   width: 100%;
   min-width: 0;
 }
@@ -804,11 +982,42 @@ details[open]::details-content {
 /* Parts rise into place as they are scrolled to, where the browser can do it on its own */
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
-    :is(.speed-text, .race, .reasons > div, .steps > li, .push, .options > *, .developers > *, .install-parts > *) {
+    :is(.speed-text, .race, .rust > *, .steps > li, .push, .options > *, .developers > *, .needs > li) {
       animation: rise linear both;
       animation-timeline: view();
       animation-range: entry 0% entry 60%;
     }
+  }
+}
+/* The copied blocks come down together, only the new ones are made. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .rust {
+      view-timeline: --rust;
+    }
+    .reuse .reused,
+    .reuse .fresh {
+      animation: down linear both;
+      animation-timeline: --rust;
+      animation-range: entry 60% cover 45%;
+    }
+    .reuse .fresh {
+      animation-name: made;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+  }
+}
+@keyframes down {
+  from {
+    transform: translateY(-208px);
+  }
+}
+@keyframes made {
+  0%,
+  60% {
+    opacity: 0;
+    transform: scaleY(0.2);
   }
 }
 @keyframes rise {
@@ -822,10 +1031,11 @@ details[open]::details-content {
   .hero,
   .speed-text,
   .options,
-  .install-parts,
   .beside,
   .push,
-  .reasons,
+  .rust,
+  .facts,
+  .needs,
   .steps {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -885,18 +1095,30 @@ details[open]::details-content {
   .wrap {
     padding-inline: 20px;
   }
-  /* The whole window would be too small to read, so its menu stays outside. */
-  .window {
-    height: 400px;
-    padding-right: 0;
+  /* The whole window would be too small to read, so it runs past the edge, with the phone in front. */
+  .signing {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .window .shot {
-    width: 860px;
-    max-width: none;
-    object-fit: cover;
-    object-position: right;
-    aspect-ratio: 990 / 700;
-    border-radius: 12px 0 0;
+  .window {
+    height: 440px;
+  }
+  .window .picture {
+    width: 700px;
+    margin-left: -20px;
+  }
+  .phone {
+    grid-area: 1 / 1;
+    justify-self: end;
+    width: 172px;
+    margin: 0 12px -20px 0;
+    border-width: 6px;
+    border-radius: 28px;
+  }
+  .window {
+    grid-area: 1 / 1;
+  }
+  .reuse text {
+    font-size: 26px;
   }
   .race,
   .push {
@@ -947,6 +1169,7 @@ details[open]::details-content {
   *::before,
   *::after,
   details::details-content {
+    animation: none !important;
     transition: none !important;
   }
 }

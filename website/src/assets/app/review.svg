@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 370 734.296875">
+<rect x="-832" y="-199" width="1249" height="2213.55" style="fill:light-dark(#f6f6f7,#0e0e0f)"/>
+<circle cx="-468" cy="647.59" r="9" fill="none" stroke="#ff6a2b" stroke-width="1.5"/>
+<circle cx="-468" cy="647.59" r="5" fill="#ff6a2b"/>
+<circle cx="-468" cy="733.09" r="9" fill="none" stroke-width="1.5" style="stroke:light-dark(#000000,#ffffff)"/>
+<rect x="1" y="1" width="368" height="664.3" rx="16" style="fill:light-dark(#ffffff,#18181a)"/>
+<rect x="1.5" y="1.5" width="367" height="663.3" rx="15.5" fill="none" stroke-width="1" style="stroke:light-dark(#e3e3e6,#29292c)"/>
+<rect x="149" y="26" width="72" height="72" rx="22.5" style="fill:light-dark(#ececee,#252528)"/>
+<image href="{icon.png}" x="149" y="26" width="72" height="72" style="clip-path:inset(0 round 22.5%)"/>
+<text x="161.05" y="118" font-size="13" font-weight="400" style="fill:light-dark(#161618,#f4f4f5)">UTM SE</text>
+<text x="26" y="156.5" font-size="17" font-weight="600" style="fill:light-dark(#161618,#f4f4f5)">All standard</text>
+<text x="26" y="191.3" font-size="15" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">This works for almost every app. You don't</text>
+<text x="26" y="213.8" font-size="15" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">have to change anything.</text>
+<rect x="26" y="236.3" width="318" height="1" style="fill:light-dark(#e3e3e6,#29292c)"/>
+<text x="26" y="265.3" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Name under the icon</text>
+<text x="292.17" y="265.3" font-size="14" font-weight="450" style="fill:light-dark(#161618,#f4f4f5)">UTM SE</text>
+<text x="26" y="296.3" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Version</text>
+<text x="310.64" y="296.3" font-size="14" font-weight="450" style="fill:light-dark(#161618,#f4f4f5)">5.0.9</text>
+<text x="26" y="327.3" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Bundle ID</text>
+<text x="205.98" y="327.3" font-size="14" font-weight="450" style="fill:light-dark(#161618,#f4f4f5)">com.utmapp.UTM-SE</text>
+<text x="26" y="358.3" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Icon</text>
+<text x="256.67" y="358.3" font-size="14" font-weight="450" style="fill:light-dark(#161618,#f4f4f5)">From the app</text>
+<text x="26" y="389.3" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Works with</text>
+<text x="260.95" y="389.3" font-size="14" font-weight="450" style="fill:light-dark(#161618,#f4f4f5)">Notifications</text>
+<text x="26" y="420.3" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Remove all extensions</text>
+<text x="322.98" y="420.3" font-size="14" font-weight="450" style="fill:light-dark(#161618,#f4f4f5)">Off</text>
+<text x="26" y="451.3" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Extensions</text>
+<text x="319.28" y="451.3" font-size="14" font-weight="450" style="fill:light-dark(#161618,#f4f4f5)">All 1</text>
+<text x="26" y="482.3" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Tweaks</text>
+<text x="263.73" y="482.3" font-size="14" font-weight="450" style="fill:light-dark(#161618,#f4f4f5)">None added</text>
+<text x="26" y="513.3" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Tweaks in extensions</text>
+<text x="322.98" y="513.3" font-size="14" font-weight="450" style="fill:light-dark(#161618,#f4f4f5)">Off</text>
+<text x="26" y="544.3" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Lowest iOS version</text>
+<text x="317.55" y="544.3" font-size="14" font-weight="450" style="fill:light-dark(#161618,#f4f4f5)">15.0</text>
+<text x="26" y="575.3" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Compression</text>
+<text x="253.3" y="575.3" font-size="14" font-weight="450" style="fill:light-dark(#161618,#f4f4f5)">As in Settings</text>
+<text x="26" y="606.3" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Every iPhone and iPad</text>
+<text x="322.98" y="606.3" font-size="14" font-weight="450" style="fill:light-dark(#161618,#f4f4f5)">Off</text>
+<text x="26" y="637.3" font-size="14" font-weight="400" style="fill:light-dark(#5c5c62,#a9a9af)">Show in Files</text>
+<text x="322.98" y="637.3" font-size="14" font-weight="450" style="fill:light-dark(#161618,#f4f4f5)">Off</text>
+<rect x="1" y="681.3" width="368" height="52" rx="10" fill="#ff6a2b"/>
+<text x="132.39" y="712.55" font-size="17" font-weight="650" fill="#140700">Sign UTM SE</text>
+</svg>
