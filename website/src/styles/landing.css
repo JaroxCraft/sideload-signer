@@ -952,9 +952,19 @@ details[open]::details-content {
     align-items: flex-start;
   }
 }
-/* No room for them beside the other links. */
-@media (max-width: 480px) {
+/* The links make room for the button, the least important ones first. */
+@media (max-width: 640px) {
   .nav-extra {
+    display: none;
+  }
+}
+@media (max-width: 440px) {
+  .nav-faq {
+    display: none;
+  }
+}
+@media (max-width: 374px) {
+  .nav-docs {
     display: none;
   }
 }
