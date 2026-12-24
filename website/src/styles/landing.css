@@ -1,4 +1,4 @@
-/* The landing page. */
+/* The landing page. Its fields are the greys of the app. Colour comes from the icons and the orange of the logo. */
 * {
   box-sizing: border-box;
 }
@@ -31,9 +31,10 @@ h3 {
   text-wrap: balance;
 }
 h1 {
-  font-size: clamp(34px, 4.6vw, 64px);
-  line-height: 1.04;
-  letter-spacing: -0.035em;
+  /* Two lines on every screen, also on the smallest phones */
+  font-size: max(min(9.2vw, 36px), min(6.7vw, 92px));
+  line-height: 1.02;
+  letter-spacing: -0.045em;
 }
 h2 {
   font-size: clamp(28px, 3.2vw, 44px);
@@ -226,11 +227,13 @@ code {
   background: var(--line);
 }
 .text-link {
+  color: var(--accent);
+  font-weight: 600;
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
 .text-link:hover {
-  color: var(--accent);
+  text-decoration-thickness: 2px;
 }
 .actions {
   display: flex;
@@ -239,489 +242,371 @@ code {
   gap: 16px 24px;
 }
 
-/* First screen: the words, then the app itself */
+/* First screen: the words, then the apps on their way under the seal */
 .hero {
-  display: grid;
-  grid-template-columns: 7fr 5fr;
-  align-items: end;
-  gap: 40px 64px;
-  padding-block: clamp(40px, 8vh, 88px) 0;
+  padding-top: clamp(36px, 7vh, 72px);
+  overflow-x: clip;
 }
 .hero-text {
   display: grid;
+  justify-items: start;
   gap: 24px;
+  margin-top: 24px;
 }
 .lead {
+  max-width: 34em;
   font-size: 20px;
   line-height: 1.5;
   text-wrap: pretty;
 }
-.picture {
-  display: block;
-  width: 100%;
-  height: auto;
-  font-family: var(--sans);
+/* Drawings are only to look at: no pointer, no hover, nothing to select. */
+.belt,
+.steps svg,
+.stage {
+  cursor: default;
+  pointer-events: none;
+  user-select: none;
 }
-
-/* The app at work, and the phone that gets the result */
-.signing {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: minmax(0, 985fr) minmax(0, 270fr);
-  align-items: end;
-  gap: 16px 32px;
-}
-.window,
-.phone {
-  border: 1px solid var(--line);
-  background: var(--stage);
-  overflow: hidden;
-}
-.window {
-  border-radius: 16px;
-}
-.frame {
-  animation: frame 1ms var(--at) backwards;
-}
-@keyframes frame {
-  from {
-    visibility: hidden;
-  }
-}
-/* Only as long as something is signed */
-.turn {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: turn 900ms linear 5;
-}
-@keyframes turn {
-  to {
-    transform: rotate(1turn);
-  }
-}
-/* Any phone, not one in particular */
-.phone {
-  border: 8px solid var(--text);
-  border-radius: 36px;
-  animation: arrive 700ms var(--ease) 4600ms backwards;
-}
-:root[data-theme="dark"] .phone {
-  border-color: #3a3a3f;
-}
-@keyframes arrive {
-  from {
-    opacity: 0;
-    transform: translateY(40px);
-  }
-}
-.still :is(.frame, .turn),
-.still .phone {
-  animation: none;
-}
-.signing figcaption {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-  min-height: 44px;
-  font-size: 15px;
-  color: var(--text-2);
-}
-.replay {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--text);
-  font: 600 15px var(--sans);
-  cursor: pointer;
-  transition:
-    background-color 150ms var(--ease),
-    transform 150ms var(--ease);
-}
-.replay[hidden] {
-  display: none;
-}
-.replay:hover {
-  background: var(--active);
-}
-.replay:active {
-  transform: scale(0.98);
-}
-.replay svg,
-.needs svg {
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.replay svg {
-  width: 18px;
-  height: 18px;
-}
-
-/* Signing times */
-.speed {
-  display: grid;
-  gap: 40px;
-}
-.speed-text {
-  display: grid;
-  grid-template-columns: 7fr 5fr;
-  align-items: end;
-  gap: 24px 64px;
-}
-.race {
-  display: block;
-  padding: 32px;
-  border-radius: 16px;
-  background: var(--surface);
-}
-.race-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.race fieldset {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  min-width: 0;
-  margin: 0;
-  padding: 4px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--bg);
-}
-.race [hidden] {
-  display: none;
-}
-.race label {
+.belt {
+  --icon: clamp(84px, 11vw, 148px);
+  --pitch: calc(var(--icon) * 1.18);
   position: relative;
-  cursor: pointer;
+  height: calc(var(--icon) * 2.3);
+  margin-top: clamp(28px, 5vh, 56px);
 }
-.race input {
+.before,
+.after {
   position: absolute;
   inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.race label > span {
-  display: block;
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 28px;
-  transition: background-color 150ms var(--ease);
-}
-.race small {
-  margin-left: 4px;
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--text-2);
-}
-.race label:hover > span {
-  background: var(--active);
-}
-.race :checked + span,
-.race label:hover :checked + span {
-  background: var(--text);
-  color: var(--bg);
-}
-.race :checked + span small {
-  color: inherit;
-}
-.race :focus-visible + span {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.run {
-  min-width: 176px;
-}
-.factor {
-  margin-top: 32px;
-  font-size: 20px;
-  line-height: 1.3;
-}
-.factor b {
-  display: block;
-  font-size: clamp(56px, 8vw, 104px);
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.045em;
-}
-.against::before {
-  content: "\00b7";
-  margin-inline: 6px;
-}
-.lanes {
-  display: grid;
-  gap: 24px;
-  margin: 32px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.lanes li {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
-  gap: 4px 16px;
-}
-.tool {
-  font-weight: 600;
-}
-.time {
-  font-size: 28px;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-}
-.running .time {
-  font-variant-numeric: tabular-nums;
-}
-.track {
-  grid-column: 1 / -1;
-  height: 24px;
-  border-radius: 6px;
-  background: var(--bg);
-  overflow: hidden;
-}
-.fill {
-  display: block;
-  height: 100%;
-  min-width: 2px;
-  border-radius: 6px;
-  background: var(--edge);
-  transform-origin: left;
-}
-.result {
-  grid-column: 1 / -1;
-  font-size: 14px;
-  color: var(--muted);
-}
-.running .result {
-  visibility: hidden;
-}
-.ours .time {
-  font-size: 44px;
-  letter-spacing: -0.035em;
-}
-.ours .track {
-  height: 40px;
-}
-.ours .fill {
-  background: var(--primary-bg);
-}
-.fine {
-  max-width: 90ch;
-  font-size: 15px;
-  color: var(--text-2);
-}
-/* Rust: what is copied and what is new */
-.rust {
-  display: grid;
-  grid-template-columns: 5fr 7fr;
+  display: flex;
   align-items: center;
-  gap: 48px 64px;
+  justify-content: center;
 }
-.reuse {
-  display: block;
-  width: 100%;
-  height: auto;
+.before {
+  clip-path: inset(0 50% 0 -50vw);
 }
-.reuse text {
-  fill: var(--text-2);
-  font: 15px var(--sans);
+.after {
+  clip-path: inset(0 -50vw 0 50%);
 }
-.reuse .middle {
-  fill: var(--text);
-  font-weight: 600;
-  text-anchor: middle;
+.row {
+  display: flex;
+  flex: none;
+  /* Half a step to the side, so one app is right under the seal */
+  padding-left: var(--pitch);
 }
-.reuse .side {
-  fill: var(--accent);
-  font-weight: 600;
+.row svg {
+  flex: none;
+  width: var(--pitch);
+  height: var(--icon);
 }
-.reuse .end {
-  text-anchor: end;
+.row svg:nth-child(odd) {
+  transform: translateY(6%) rotate(3deg);
 }
-.reuse .path {
-  fill: var(--surface);
+.row svg:nth-child(even) {
+  transform: translateY(-6%) rotate(-4deg);
 }
-.reuse .block {
-  fill: var(--edge);
+.before .row {
+  filter: grayscale(1);
+  opacity: 0.32;
 }
-.reuse .stale {
-  fill: none;
-  stroke: var(--edge);
-  stroke-width: 2;
-  stroke-dasharray: 6 5;
+:root[data-theme="dark"] .before .row {
+  filter: grayscale(1) brightness(1.3) contrast(0.6);
+  opacity: 0.5;
 }
-.reuse .fresh {
-  fill: var(--primary-bg);
+.stamp {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 100%;
+  margin-left: calc(var(--icon) * -1.15);
 }
-.facts {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 24px 48px;
-}
-.facts dt {
-  font-size: clamp(28px, 3.2vw, 44px);
-  font-weight: 600;
-  line-height: 1.12;
-  letter-spacing: -0.028em;
-}
-.facts dd {
-  max-width: 26ch;
-  margin-top: 4px;
+.wheel {
+  transform-origin: 12px 12px;
+  stroke: var(--bg);
+  stroke-width: 0.9;
+  paint-order: stroke;
 }
 
-/* What you need */
-#requirements .speed-text {
-  align-items: start;
-}
-.needs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 40px 64px;
-  margin-top: 56px;
-  padding: 0;
-  list-style: none;
-}
-.needs li {
-  display: grid;
-  grid-template-columns: 32px 1fr;
-  gap: 4px 20px;
-}
-.needs svg {
-  grid-row: 1 / 3;
-  width: 32px;
-  height: 32px;
-  color: var(--accent);
-}
-.needs p {
-  max-width: 48ch;
-}
-
-/* The three steps, each with the part of the app it is about */
+/* The three steps, one strip */
 .steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 40px 24px;
   margin: 40px 0 0;
   padding: 0;
+  border-radius: 28px;
   list-style: none;
-}
-.steps h3 {
-  margin-top: 24px;
-}
-.steps p {
-  max-width: 40ch;
-  margin-top: 4px;
-}
-/* The background of the app, so its pictures have no visible edge */
-.stage {
-  display: flex;
-  justify-content: center;
-  height: 400px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--stage);
   overflow: hidden;
 }
-.stage .picture {
-  flex: none;
+.steps li {
+  display: flex;
+  flex-direction: column;
+  padding: 36px 32px 0;
+  background: var(--active);
 }
-.stage-drop,
-.stage-install {
+.steps svg {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  margin: auto auto 36px;
+  padding-top: 32px;
+}
+/* It goes on below the edge of its field. */
+.steps .phone {
+  max-width: 336px;
+  margin-bottom: 0;
+}
+.steps h3 {
+  font-size: 26px;
+  line-height: 1.2;
+}
+.steps p {
+  max-width: 36ch;
+  margin-top: 8px;
+}
+.steps .sign {
+  background: #1c1c1f;
+  color: #ffffff;
+}
+.tray,
+.rays {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rays {
+  stroke: var(--primary-bg);
+  stroke-width: 6;
+}
+.file {
+  transform: rotate(-5deg);
+  transform-origin: 160px 100px;
+}
+.file text {
+  fill: #140700;
+  font: 700 21px var(--sans);
+}
+.sealed {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Signing times, as one picture */
+.speed {
+  display: grid;
+  grid-template-columns: 5fr 6fr;
   align-items: center;
+  gap: 48px 80px;
 }
-.stage-drop .picture {
-  width: min(294px, 100% - 48px);
+.speed b {
+  display: block;
+  margin: 2px 0 6px -0.01em;
+  font-size: clamp(88px, 12vw, 172px);
+  font-weight: 600;
+  line-height: 0.88;
+  letter-spacing: -0.05em;
 }
-.stage-review {
-  align-items: flex-end;
-  padding-bottom: 32px;
+.times {
+  display: grid;
+  gap: 28px;
 }
-.stage-review .picture {
-  width: min(330px, 100% - 32px);
+.times dt {
+  font-weight: 600;
 }
-.stage-install .picture {
-  width: min(340px, 100%);
+.times dd {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-right: 88px;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 72px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
 }
+.time {
+  flex: none;
+  height: 72px;
+  border-radius: 14px;
+  background: var(--edge);
+}
+.times div:first-child .time {
+  background: var(--primary-bg);
+}
+figcaption,
+.fine {
+  font-size: 15px;
+  color: var(--text-2);
+}
+figcaption {
+  margin-top: 24px;
+}
+.fine {
+  max-width: 90ch;
+}
+
+/* A part of the app, in a window so it reads as a picture */
 .options {
   display: grid;
   grid-template-columns: 7fr 5fr;
   align-items: center;
   gap: 48px 64px;
 }
-.stage-options {
+.stage {
   height: 560px;
-  padding-top: 48px;
+  padding: 48px 48px 0;
+  border-radius: 28px;
+  background: var(--active);
+  overflow: hidden;
 }
-.stage-options .picture {
-  width: min(499px, 100% - 32px);
-  align-self: flex-start;
+.window {
+  max-width: 560px;
+  margin-inline: auto;
+  border-radius: 14px;
+  background: var(--stage);
+  overflow: hidden;
+}
+.window-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 44px;
+  padding-inline: 16px;
+  background: var(--surface);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.window-bar i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--edge);
+  opacity: 0.55;
+}
+.window-bar span {
+  margin-inline: auto;
+  padding-right: 47px;
+}
+.picture {
+  display: block;
+  width: calc(100% - 48px);
+  height: auto;
+  margin: 24px;
+  font-family: var(--sans);
 }
 
-/* Comparison: a table, or one block for each question on narrow screens */
+/* Yes, no and partly */
+.mark {
+  flex: none;
+  width: 30px;
+  height: 30px;
+}
+.mark :is(use, circle) {
+  fill: var(--ok);
+}
+.mark path {
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mark.no circle {
+  fill: var(--bad);
+}
+.mark.partly circle {
+  fill: var(--edge);
+}
+
+/* Comparison */
 .compare {
   width: 100%;
   margin-block: 40px 24px;
-  border-collapse: collapse;
-  text-align: left;
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: fixed;
 }
 .compare :is(th, td) {
-  padding: 16px 0 16px 24px;
-  vertical-align: top;
-  font-weight: 400;
+  padding: 16px 12px;
+  text-align: center;
+  vertical-align: middle;
 }
-.compare :is(th, td):first-child {
+.compare thead td {
+  width: 32%;
+}
+.compare tr > :first-child {
   padding-left: 0;
-}
-.compare tbody tr {
-  border-top: 1px solid var(--line);
-}
-.compare tbody th {
-  color: var(--text-2);
+  text-align: left;
+  font-weight: 500;
 }
 .compare thead th {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
+  line-height: 1.3;
 }
-.compare :is(th, td):nth-child(2) {
-  padding-right: 24px;
+.compare tbody :is(th, td) {
+  height: 84px;
+  border-top: 1px solid var(--line);
+}
+.compare .mark {
+  display: block;
+  margin-inline: auto;
+}
+.compare small {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--text-2);
+}
+.compare tr > :nth-child(2) {
   background: var(--surface);
 }
-.compare tbody td:nth-child(2) {
-  font-weight: 600;
-}
 .compare thead :nth-child(2) {
-  border-radius: 16px 16px 0 0;
+  border-radius: 20px 20px 0 0;
 }
 .compare tbody tr:last-child :nth-child(2) {
-  border-radius: 0 0 16px 16px;
+  border-radius: 0 0 20px 20px;
 }
-.compare b {
-  display: none;
+.compare td:nth-child(2) .mark {
+  width: 40px;
+  height: 40px;
 }
 
-.beside .terminal {
-  width: 100%;
-  min-width: 0;
+/* The end: the seal again, as the edge of a whole field */
+.close {
+  --bump: 72px;
+  padding-block: calc(var(--bump) + 56px) 104px;
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  text-align: center;
+  mask:
+    radial-gradient(circle at 50% var(--bump), #000 calc(var(--bump) - 0.5px), #0000 var(--bump)) 50% 0 /
+      calc(var(--bump) * 1.7) var(--bump) repeat-x,
+    linear-gradient(#000 0 0) 0 var(--bump) / 100% 100% no-repeat;
+}
+.close h2 {
+  font-size: clamp(38px, 6.2vw, 88px);
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+.close p {
+  max-width: 34em;
+  margin: 20px auto 28px;
+  font-size: 20px;
+  line-height: 1.5;
+}
+.button.dark {
+  background: var(--primary-text);
+  color: #ffffff;
+}
+.button.dark:hover {
+  background: #3a1a08;
+}
+.close :focus-visible {
+  outline-color: var(--primary-text);
 }
 
 /* A heading with its text beside it */
@@ -757,7 +642,7 @@ code {
   align-items: center;
   gap: 48px 64px;
   padding: 56px;
-  border-radius: 16px;
+  border-radius: 28px;
   background: var(--surface);
 }
 .ids {
@@ -787,131 +672,23 @@ code {
   overflow-wrap: anywhere;
 }
 .ids span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 600;
 }
-.ids .lost {
-  color: var(--muted);
-}
-.ids .lost span {
-  color: var(--bad);
+.ids .mark {
+  width: 24px;
+  height: 24px;
 }
 .ids .kept {
   border-color: transparent;
   background: var(--accent-soft);
 }
-.ids .kept span {
-  color: var(--ok);
-}
-
-/* Shell commands. A long one goes on in the next line, further in. */
-.terminal {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  overflow: hidden;
-}
-.terminal-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 56px;
-  padding: 6px 10px 6px 24px;
-  border-bottom: 1px solid var(--line);
-  font-size: 14px;
-  color: var(--muted);
-}
-.terminal pre {
-  padding: 20px 24px;
-  font: 15px/1.6 var(--mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.terminal code {
-  display: grid;
-  gap: 8px;
-  font: inherit;
-}
-.terminal code span {
-  padding-left: 2ch;
-  text-indent: -2ch;
-}
-.terminal .prompt span::before {
-  content: "$ ";
-  color: var(--muted);
-  user-select: none;
-}
-
-.copy {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-width: 112px;
-  height: 44px;
-  padding-inline: 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--text);
-  font: 600 14px var(--sans);
-  cursor: pointer;
-  transition:
-    background-color 150ms var(--ease),
-    border-color 150ms var(--ease),
-    transform 150ms var(--ease);
-}
-.copy[hidden] {
-  display: none;
-}
-.copy:hover {
-  background: var(--active);
-}
-.copy:active {
-  transform: scale(0.96);
-}
-.copy svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.copy .sheets {
-  transform-origin: center;
-  transition:
-    opacity 150ms var(--ease),
-    transform 250ms var(--ease);
-}
-.copy .tick {
-  stroke-width: 2.2;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  opacity: 0;
-  transition:
-    stroke-dashoffset 300ms var(--ease),
-    opacity 100ms;
-}
-.copy.copied {
-  border-color: var(--ok);
-  color: var(--ok);
-}
-.copy.copied .sheets {
-  opacity: 0;
-  transform: scale(0.5);
-}
-.copy.copied .tick {
-  stroke-dashoffset: 0;
-  opacity: 1;
-  transition-delay: 80ms;
-}
 
 /* Questions, each one opens on its own */
 .questions {
   grid-template-columns: 1fr 2fr;
-  margin-bottom: clamp(88px, 11vw, 152px);
 }
 details {
   border-bottom: 1px solid var(--line);
@@ -969,6 +746,10 @@ details[open]::details-content {
   background: var(--primary-bg);
   color: var(--primary-text);
 }
+.close ::selection {
+  background: var(--primary-text);
+  color: #ffffff;
+}
 
 .legal-links {
   display: flex;
@@ -976,67 +757,93 @@ details[open]::details-content {
   gap: 4px 20px;
 }
 
-/* Parts rise into place as they are scrolled to, where the browser can do it on its own */
 @media (prefers-reduced-motion: no-preference) {
+  /* Once when the page opens: the apps roll in and the seal comes down on them. */
+  .row {
+    animation: roll 1400ms var(--ease) backwards;
+  }
+  .stamp {
+    animation: stamp 700ms var(--ease) backwards;
+  }
+  /* After that, only scrolling moves something. */
   @supports (animation-timeline: view()) {
-    :is(.speed-text, .race, .rust > *, .steps > li, .push, .options > *, .developers > *, .needs > li) {
-      animation: rise linear both;
+    .row {
+      animation:
+        roll 1400ms var(--ease) backwards,
+        convey linear both;
+      animation-timeline: auto, scroll();
+      animation-range: normal, 0 900px;
+    }
+    .wheel {
+      animation: turn linear both;
+      animation-timeline: scroll();
+      animation-range: 0 900px;
+    }
+    .file,
+    .sealed,
+    .time {
+      animation: drop linear both;
       animation-timeline: view();
-      animation-range: entry 0% entry 60%;
+      animation-range: entry 40% cover 38%;
+    }
+    .sealed {
+      animation-name: press;
+    }
+    .time {
+      transform-origin: left;
+      animation-name: grow;
     }
   }
 }
-/* The copied blocks come down together, only the new ones are made. */
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) {
-    .rust {
-      view-timeline: --rust;
-    }
-    .reuse .reused,
-    .reuse .fresh {
-      animation: down linear both;
-      animation-timeline: --rust;
-      animation-range: entry 60% cover 45%;
-    }
-    .reuse .fresh {
-      animation-name: made;
-      transform-box: fill-box;
-      transform-origin: center;
-    }
-  }
-}
-@keyframes down {
+@keyframes roll {
   from {
-    transform: translateY(-208px);
+    transform: translateX(calc(var(--pitch) * -2));
   }
 }
-@keyframes made {
-  0%,
-  60% {
+@keyframes stamp {
+  from {
     opacity: 0;
-    transform: scaleY(0.2);
+    transform: scale(1.15) rotate(-14deg);
   }
 }
-@keyframes rise {
+@keyframes convey {
+  to {
+    translate: calc(var(--pitch) * 2) 0;
+  }
+}
+@keyframes turn {
+  to {
+    transform: rotate(90deg);
+  }
+}
+@keyframes drop {
   from {
-    opacity: 0.2;
-    transform: translateY(24px);
+    transform: translateY(-70px) rotate(8deg);
+  }
+}
+@keyframes press {
+  from {
+    opacity: 0;
+    scale: 1.6;
+  }
+  60% {
+    opacity: 1;
+  }
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0.05);
   }
 }
 
 @media (max-width: 900px) {
-  .hero,
-  .speed-text,
   .options,
   .beside,
   .push,
-  .rust,
-  .facts,
-  .needs,
+  .speed,
   .steps {
     grid-template-columns: minmax(0, 1fr);
   }
-  .hero,
   .beside {
     gap: 28px;
   }
@@ -1046,106 +853,84 @@ details[open]::details-content {
   .options .stage {
     order: 1;
   }
-  .stage {
-    height: 360px;
+  .steps svg {
+    max-width: 300px;
   }
-  .stage-options {
-    height: 480px;
-    padding-top: 32px;
+}
+@media (min-width: 561px) and (max-width: 900px) {
+  .steps li {
+    display: grid;
+    grid-template-columns: 1fr 280px;
+    column-gap: 40px;
+    padding-top: 28px;
   }
-  .compare,
-  .compare :is(tbody, tr, th, td) {
-    display: block;
-  }
-  .compare thead {
-    display: none;
-  }
-  .compare tbody tr {
-    padding-block: 24px;
-  }
-  .compare :is(th, td) {
+  .steps svg {
+    grid-area: 1 / 2 / 3;
+    margin: 0 0 28px;
     padding: 0;
   }
+  .steps h3 {
+    align-self: end;
+  }
+}
+@media (max-width: 700px) {
+  /* The question goes above its four answers. */
+  .compare,
+  .compare :is(thead, tbody) {
+    display: block;
+  }
+  .compare tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .compare thead td {
+    display: none;
+  }
+  .compare :is(thead th, tbody td) {
+    padding: 12px 4px;
+  }
+  .compare thead th {
+    font-size: 14px;
+    align-content: end;
+  }
   .compare tbody th {
-    margin-bottom: 12px;
-    font-size: 20px;
+    grid-column: 1 / -1;
+    width: auto;
+    height: auto;
+    padding: 16px 0 4px;
     font-weight: 600;
-    color: var(--text);
   }
   .compare tbody td {
-    display: grid;
-    grid-template-columns: 9rem 1fr;
-    gap: 12px;
-    padding: 8px 12px;
+    height: auto;
+    border: 0;
   }
-  .compare tbody tr td:nth-child(2) {
-    padding: 8px 12px;
-    border-radius: 10px;
+  .compare tr > :nth-child(2),
+  .compare tbody tr:last-child :nth-child(2) {
+    border-radius: 14px;
   }
-  .compare b {
-    display: block;
-    font-weight: 400;
-    color: var(--text-2);
+  .compare small {
+    font-size: 13px;
   }
 }
 @media (max-width: 560px) {
   .wrap {
     padding-inline: 20px;
   }
-  /* The whole window would be too small to read, so it runs past the edge, with the phone in front. */
-  .signing {
-    grid-template-columns: minmax(0, 1fr);
+  .belt {
+    --icon: 84px;
   }
-  .window {
-    height: 440px;
-  }
-  .window .picture {
-    width: 700px;
-    margin-left: -20px;
-  }
-  .phone {
-    grid-area: 1 / 1;
-    justify-self: end;
-    width: 172px;
-    margin: 0 12px -20px 0;
-    border-width: 6px;
-    border-radius: 28px;
-  }
-  .window {
-    grid-area: 1 / 1;
-  }
-  .reuse text {
-    font-size: 26px;
-  }
-  .race,
   .push {
     padding: 20px;
   }
-  .race fieldset {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    width: 100%;
+  .steps li {
+    padding-inline: 24px;
   }
-  .race label > span {
-    padding: 8px 12px;
+  .stage {
+    height: 440px;
+    padding: 24px 20px 0;
   }
-  .race small {
-    display: block;
-    margin: 0;
-    line-height: 20px;
-  }
-  .run {
-    width: 100%;
-  }
-  .compare tbody td {
-    grid-template-columns: 6.5rem 1fr;
-  }
-  .terminal-bar {
-    padding-left: 16px;
-  }
-  .terminal pre {
-    padding: 16px;
-    font-size: 13px;
+  .close {
+    --bump: 44px;
   }
   .legal {
     flex-direction: column;

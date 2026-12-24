@@ -118,7 +118,7 @@ testing. Pull requests from forks are checked but not published, as GitHub gives
 ## Benchmark
 
 `make benchmark` signs four open-source apps with this code and with zsign, and prints the medians. It takes about
-an hour. The results are in `website/src/content/docs/docs/benchmark.md` and `website/src/components/Race.astro`;
+an hour. The results are in `website/src/content/docs/docs/benchmark.md` and `website/src/pages/index.astro`;
 change both together, and never mix numbers from different runs or computers in one chart.
 
 ## Conventions

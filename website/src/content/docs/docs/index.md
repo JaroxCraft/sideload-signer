@@ -9,10 +9,10 @@ Signed apps usually stay valid for a year. You don't need a Mac or a cable, and 
 
 ## What you need
 
-- **A paid Apple Developer account.** Free accounts don't work, because they have no access to the API and the certificate type used here.
-- **An iPhone or iPad** registered in that account.
-- **An x86-64 server** with Docker Compose. A home server or a small VM is enough.
-- **An HTTPS address** your iPhone trusts. iOS refuses to install apps without one.
+- **A paid Apple Developer account.** It costs 99 US dollars a year, or the local price. Free accounts don't work, because they have no access to the API and the certificate type used here.
+- **An iPhone or iPad.** You register it with Apple during the setup. Up to 100 of each fit into a membership year.
+- **An x86-64 server that stays on,** with Docker Compose. An old PC or a small rented server is enough.
+- **An HTTPS address** your iPhone trusts. iOS refuses to install apps without one. [With Tailscale](/docs/https/#tailscale) you get one without a domain.
 
 ## Set it up
 

@@ -24,7 +24,9 @@ Sideload Signer is not affiliated with, or endorsed by, any of them.
 
 ## Pictures
 
-The pictures of Sideload Signer are drawn from the real program while it signs the open-source app [UTM SE](https://github.com/utmapp/UTM). Its name and icon belong to its authors, who have nothing to do with this website. The icon is under the Apache License 2.0. The server address behind the QR code is made up.
+The picture of Sideload Signer is drawn from the real program. The server address in it is made up. The picture on the iPhone is a real screenshot, taken while UTM SE was being installed. Only the text under the icon was translated into English. The iPhone around it is our own drawing, with sizes from [Xem Studio](https://xemstudio.com/objects/iphone-16-pro/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+
+The app icons are examples of open-source apps and come from their source code: [Delta](https://github.com/rileytestut/Delta), [Feather](https://github.com/claration/Feather), [iSH](https://github.com/ish-app/ish), [Nextcloud](https://github.com/nextcloud/ios), [PPSSPP](https://github.com/hrydgard/ppsspp), [RetroArch](https://github.com/libretro/RetroArch), [UTM SE](https://github.com/utmapp/UTM) and [VLC](https://github.com/videolan/vlc-ios). Their names and icons belong to their authors, who have nothing to do with this website.
 
 ## Comparisons
 
