@@ -2,6 +2,7 @@
 import "../styles/font.css";
 import "../styles/tokens.css";
 import "../styles/landing.css";
+import notification from "../assets/notification.webp";
 import seal from "../assets/seal.svg?raw";
 import Apps from "../components/Apps.astro";
 import Belt from "../components/Belt.astro";
@@ -177,25 +178,18 @@ const about = {
           <div class="text">
             <h2>Your notifications keep arriving</h2>
             <p>
-              Messages reach an app through its bundle ID. Sign it with a different one and it goes quiet.
-              Sideload Signer keeps the ID and signs for Apple's production push service.
+              Many signing tools change the ID that Apple delivers messages to, and the app goes quiet. Sideload
+              Signer keeps it.
             </p>
             <a class="text-link" href="/docs/signing/#bundle-ids-and-push-notifications">How push survives signing</a>
           </div>
-          <dl class="ids">
-            <div>
-              <dt>The app's own ID</dt>
-              <dd><code>com.example.app</code></dd>
-            </div>
-            <div>
-              <dt>Signed with another ID</dt>
-              <dd><code>com.example.app.X7K2</code><span><Mark is="no" />No push</span></dd>
-            </div>
-            <div class="kept">
-              <dt>Signed by Sideload Signer</dt>
-              <dd><code>com.example.app</code><span><Mark is="yes" />Push works</span></dd>
-            </div>
-          </dl>
+          <img
+            src={notification.src}
+            width={notification.width}
+            height={notification.height}
+            decoding="sync"
+            alt="An iPhone notification from Nextcloud: Anna shared “Holiday photos” with you"
+          />
         </div>
       </section>
 
@@ -221,6 +215,17 @@ const about = {
 
       <section class="wrap" id="compare">
         <h2>How it compares</h2>
+        <fieldset class="versus">
+          <legend class="unseen">Compare Sideload Signer with</legend>
+          {
+            compared.slice(1).map((tool, index) => (
+              <label translate="no">
+                <input class="unseen" type="radio" name="versus" value={index} checked={index === 0} />
+                <span>{tool}</span>
+              </label>
+            ))
+          }
+        </fieldset>
         <table class="compare">
           <caption class="unseen">Sideload Signer, SideStore, Feather and Sideloadly compared</caption>
           <thead>
