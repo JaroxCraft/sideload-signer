@@ -1,7 +1,9 @@
 # Contributing
 
-Thanks for helping! Bug reports with a job log (download it from the job page; it contains no secrets)
+Thanks for helping! Bug reports with a job log (download it from the job page; it names your devices, so check it first)
 are just as welcome as pull requests.
+
+Every command is in the [Makefile](Makefile). `make` lists them, with those of the website apart from the rest.
 
 ## Docker development
 
@@ -13,26 +15,14 @@ command to build the stack and wait for it to be ready. The first start compiles
 make dev
 ```
 
-`make dev` prints the URL Docker published for the web service. Use `make url` to print it
-again or `make open` to launch your default browser. To start the stack and open the
-browser in one step, run `make dev open`. On Linux, opening the browser requires `xdg-open`.
-
-For your first login, retrieve the one-time setup code from the running container.
-
-```sh
-make setup-code
-```
-
-Open the printed URL and enter the setup code to create your login. Set `DEV_PORT`
+`make dev` prints the address of the web service. Open it and choose a password. If `./data-dev/`
+already holds credentials or apps but no password, the page asks for a code, which `make setup-code`
+prints. Set `DEV_PORT`
 in `.env` to change the host port. Keep development on localhost. Use `make logs` to
 follow output and `make stop` to shut down the stack.
 
-To run the tests inside Docker without installing local tools, use Compose directly after `make dev`.
-The [Make targets for checks](#checks) run on the host.
-
-```sh
-docker compose -f compose.dev.yaml exec web cargo test --locked
-```
+To run the tests inside Docker without installing local tools, use `make dev-test` after `make dev`.
+The [checks](#checks) run on the host.
 
 Before you add credentials you can inspect IPAs. Finish or cancel pending jobs before saving
 credentials in **Settings**. Signing can change Apple resources. OTA installation requires a reachable,
@@ -55,8 +45,7 @@ exact version, so maintenance backfills cannot replace moving aliases.
 
 Keep **Allow GitHub Actions to create and approve pull requests** enabled under Settings → Actions
 → General. The workflow does not approve or merge PRs. It uses the built-in token, so do not rely
-on its bot-created tags starting a second workflow. The initial manifest starts at `2.2.0` and
-`bootstrap-sha` excludes already documented history from the first release.
+on its bot-created tags starting a second workflow.
 
 For deployments use a separate directory with a copy of `compose.yaml`.
 Set `SIGNER_VERSION` in that directory's `.env` to an existing exact version, then run
@@ -74,15 +63,37 @@ make test     # build browser assets and run all tests
 
 The tests need no Apple account. They build small programs, IPAs and certificates on the spot and talk to
 a stand-in for Apple's server (`tests/suite/support.rs`). To run the service itself, use
-`DATA_DIR=./data cargo run` and open http://127.0.0.1:8000.
+`make run` and open http://127.0.0.1:8000.
 
 ## Frontend
 
 Edit the TypeScript and CSS in `frontend/`; the HTML is in `src/web/pages/`.
-`make build` checks types and writes the browser files to `static/`, together with the Onest typeface
-and the [Lucide](https://lucide.dev) icons listed in `frontend/build.mjs`.
+The commands that need them write the browser files to `static/`, together with the Onest typeface
+and the [Lucide](https://lucide.dev) icons listed in `frontend/build.ts`.
 They are not committed: the Docker image builds them, and release builds of the program contain them.
-Debug builds read them from disk. `bun run dev` rebuilds them on every change.
+Debug builds read them from disk. `make watch` rebuilds them on every change.
+
+## Website and documentation
+
+The landing page and the documentation live in `website/`, an Astro project with its own dependencies.
+The pages are Markdown files in `website/src/content/docs/`. The `slug` at the top of a page is its address, so a new
+one needs `slug: docs/<name>`.
+
+```sh
+make website-install  # once
+make website-dev      # live reload
+make website-build    # build the site and check internal links
+```
+
+The steps of the setup in the app link to the headings in `setup.md`. When you rename one, rename the
+other. Changes in `website/` alone do not cause a release.
+
+The pictures of the app in `website/src/assets/app/` are SVG drawn from the running app. To renew one, open the
+page in a browser, run `draw()` from `website/scripts/capture.js` once in a light and once in a dark scheme, and join
+both with `merge()`.
+
+Cloudflare builds and hosts the website, as set up in `website/wrangler.jsonc`. A push to `main` publishes it on
+[sideload.jarox.dev](https://sideload.jarox.dev). Other branches of this repository get a preview.
 
 ## Checks
 
@@ -93,16 +104,23 @@ release tags run the checks in the image publishing workflow before pushing to G
 With GNU Make, Rust and Bun installed, run the same checks as CI from the repo root:
 
 ```sh
-make install
-make check    # formatting, clippy, types and all tests
+make install website-install
+make check          # formatting, clippy, types and all tests
+make website-build  # the website and its links
 ```
 
-`make lint` and `make test` run parts of it. A second job builds and starts the runtime image. To build
-that image locally, run `make docker-build`. The development stack has a workflow of its own
+`make lint` and `make test` run the parts of `make check`. A second job builds and starts the runtime image. To build
+that image locally, run `make image`. The development stack has a workflow of its own
 (`development.yml`), which runs only when a file it depends on changes.
 
 Once both jobs pass, the image is published as `ghcr.io/jaroxcraft/sideload-signer:pr-<number>` for
 testing. Pull requests from forks are checked but not published, as GitHub gives them no write access.
+
+## Benchmark
+
+`make benchmark` signs four open-source apps with this code and with zsign, and prints the medians. It takes about
+an hour. The results are in `website/src/content/docs/benchmark.md` and `website/src/pages/index.astro`;
+change both together, and never mix numbers from different runs or computers in one chart.
 
 ## Conventions
 
@@ -112,7 +130,8 @@ testing. Pull requests from forks are checked but not published, as GitHub gives
 * Keep the defaults safe: a change must never make an IPA fail that signed before. Prefer repairing
   or removing a broken extension (with a warning) over failing the job.
 * New options go into `SigningOptions` (with validation and a label in `summary()`), the form in
-  `src/web/pages/review.rs`, `options()` in `frontend/review.ts` and `docs/advanced-options.md`.
+  `src/web/pages/review.rs`, `options()` in `frontend/review.ts` and
+  `website/src/content/docs/signing-options.md`.
 * The API documentation comes from the code: `#[utoipa::path]` and the comment on a handler, `ToSchema` and
   the comments on the fields of its answer. Register handlers with `routes!`; a test compares the result
   with real answers. [Scalar](https://scalar.com) shows it at `/api`.
@@ -123,4 +142,4 @@ testing. Pull requests from forks are checked but not published, as GitHub gives
 
 ## Architecture
 
-See [docs/architecture.md](docs/architecture.md) for the module layout and the job pipeline.
+See [Architecture](website/src/content/docs/architecture.md) for the module layout and the job pipeline.

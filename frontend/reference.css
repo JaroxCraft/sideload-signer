@@ -9,7 +9,7 @@
 
 :root {
   --scalar-font: "Onest", system-ui, sans-serif;
-  --scalar-custom-header-height: 56px;
+  --scalar-custom-header-height: 64px;
   --scalar-radius: 8px;
   --scalar-radius-lg: 10px;
   --scalar-radius-xl: 14px;
@@ -68,16 +68,16 @@ body {
 .bar {
   align-items: center;
   background: inherit;
-  border-bottom: 1px solid #29292c;
+  box-shadow: inset 0 -1px #29292c;
   box-sizing: border-box;
   display: flex;
   font:
     500 15px/1.4 "Onest",
     system-ui,
     sans-serif;
-  height: 56px;
+  height: var(--scalar-custom-header-height);
   justify-content: space-between;
-  padding: 0 16px;
+  padding: 0 14px;
   position: sticky;
   top: 0;
   z-index: 100;
@@ -94,20 +94,27 @@ body {
   text-decoration: none;
 }
 
-.bar-home svg {
-  height: 26px;
-  width: 26px;
+/* With the padding around it, the logo is where frame.css puts it. */
+.bar .bar-home {
+  font-size: 16px;
+  font-weight: 600;
+  gap: 8px;
+  line-height: 24px;
 }
 
-.bar .line {
-  fill: none;
-  height: 18px;
-  margin-right: -4px;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.75;
-  width: 18px;
+.bar-home svg {
+  height: 24px;
+  width: 24px;
+}
+
+@media (max-width: 799.98px) {
+  :root {
+    --scalar-custom-header-height: 56px;
+  }
+
+  .bar {
+    padding: 0 6px;
+  }
 }
 
 .bar a:focus-visible {
@@ -137,7 +144,7 @@ body {
   }
 
   .bar {
-    border-color: #e3e3e6;
+    box-shadow: inset 0 -1px #e3e3e6;
   }
 
   .bar-wait {

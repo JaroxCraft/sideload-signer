@@ -9,6 +9,7 @@ use super::app::lifetime;
 use super::format::{ENDS_SOON_DAYS, bytes, days, urgency};
 use super::layout::{upload_limit, usable};
 use super::parts::{build_icon, file_label, icon, resign_button};
+use super::setup;
 use super::status::summary;
 use crate::apple::provisioning::can_be_extended;
 use crate::count;
@@ -20,8 +21,8 @@ const RECENT: usize = 5;
 
 pub fn home(site: &Arc<Site>) -> Html {
     let apps = site.services.library.apps();
-    if apps.is_empty() {
-        return first_steps(site);
+    if apps.is_empty() && !site.services.is_set_up() {
+        return setup::setup(site);
     }
     let newest: Vec<&Arc<Build>> = apps.iter().map(|builds| &builds[0]).collect();
     let next = newest.iter().filter_map(|build| Some((build.days_left()?, build))).min_by_key(|(left, _)| *left);
@@ -39,7 +40,7 @@ pub fn home(site: &Arc<Site>) -> Html {
         header class="top" {
             h1 { "Apps" }
             p {
-                (count(newest.len(), "app"))
+                @if newest.is_empty() { "None yet. Add an IPA to sign your first one." } @else { (count(newest.len(), "app")) }
                 @if let Some((left, build)) = next {
                     @if left < 0 { ". " (build.name) " has expired" } @else { ". " (build.name) " expires first, in " (days(left)) }
                 }
@@ -96,27 +97,6 @@ fn add_tile(site: &Site) -> Html {
             (icon!("plus"))
             b { "Sign an app" }
             small { span class="not-ios" { "Drop an IPA here or choose one, " } span class="ios" { "Choose an IPA, " } "up to " (upload_limit(site)) }
-        }
-    }
-}
-
-fn first_steps(site: &Site) -> Html {
-    let ready = site.services.ready();
-    let state = |done: bool| if done { "done" } else { "" };
-    html! {
-        header class="top" { h1 { @if ready { "Sign your first app" } @else { "Set up signing" } } p { "Three steps, and the first one only once" } }
-        ol class="steps" {
-            li class=(state(ready)) {
-                h2 { "Connect your Apple account" }
-                p { "Add your distribution certificate and an App Store Connect key." }
-                @if ready { p class="good" { (icon!("check")) "Connected" } } @else { a class="button primary" href="/settings" { "Open settings" } }
-            }
-            li {
-                h2 { "Add an IPA" }
-                p { "You see every setting before anything is signed." }
-                @if usable(site) { (add_tile(site)) }
-            }
-            li { h2 { "Install it" } p { "Scan the code with your iPhone, or open this page on the phone and tap Install." } }
         }
     }
 }

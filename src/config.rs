@@ -249,6 +249,11 @@ impl Settings {
         self.overrides.contains_key(name) || self.overrides.contains_key(&format!("{name}_FILE"))
     }
 
+    /// Neither a certificate nor an environment variable is in the way of a new certificate.
+    pub fn can_create_certificate(&self) -> bool {
+        self.cert_p12.is_none() && !self.is_locked("CERT_P12") && !self.is_locked("CERT_P12_PASSWORD")
+    }
+
     /// The settings with `changes` applied. New files are written, but nothing is in effect until
     /// [`PendingSettings::commit`]; dropping the result deletes the new files again.
     /// An empty upload means "remove this file".
@@ -271,13 +276,20 @@ impl Settings {
                 continue;
             }
             let ending = if name == "CERT_P12" { "p12" } else { "p8" };
-            let path = folder.join(format!("{}.{ending}", crate::random_hex(8)));
+            let path = folder.join(format!("{}.{ending}", crate::random_hex::<8>()));
             pending.new_files.push(path.clone());
             write_private(&path, &content).map_err(|error| format!("Cannot save settings: {error}"))?;
             saved.insert(name, path.to_string_lossy().into_owned());
         }
         pending.settings = Settings::resolve(self.overrides.clone(), saved)?;
         Ok(pending)
+    }
+
+    /// Nothing worth protecting is stored yet: no credentials, no token, and no app at any stage.
+    pub fn is_fresh(&self) -> bool {
+        let is_empty = |folder: PathBuf| std::fs::read_dir(folder).is_ok_and(|mut files| files.next().is_none());
+        let no_apps = [self.builds_dir(), self.jobs_dir(), self.uploads_dir()].into_iter().all(is_empty);
+        self.cert_p12.is_none() && self.asc_key_file.is_none() && self.api_token.is_empty() && no_apps
     }
 
     pub fn max_upload_bytes(&self) -> u64 {

@@ -11,6 +11,7 @@ mod parts;
 pub mod public;
 mod review;
 mod settings;
+mod setup;
 mod status;
 
 use std::time::Duration;
@@ -50,6 +51,7 @@ pub fn routes() -> Router<Shared> {
         .route("/partials/health", get(health))
         .route("/partials/signing", get(signing))
         .route("/partials/status", get(status_details))
+        .route("/partials/devices", get(devices))
 }
 
 fn missing(site: &Shared, detail: &str) -> Response {
@@ -77,6 +79,8 @@ struct Options {
     log: usize,
     /// The last change of a job the page knows.
     revision: u64,
+    /// The team key the page shows.
+    key: String,
 }
 
 async fn activity(State(site): State<Shared>) -> Html {
@@ -156,6 +160,17 @@ async fn signing(State(site): State<Shared>) -> Html {
     let services = site.services.clone();
     blocking(move || services.status(false)).await;
     status::summary(&site)
+}
+
+/// The iPhones Apple knows, for the setup.
+async fn devices(State(site): State<Shared>, Query(options): Query<Options>) -> Html {
+    let (services, key) = (site.services.clone(), options.key.clone());
+    match blocking(move || services.devices(&key)).await {
+        // This was the last thing that was not known, or the account of the page is not in use anymore.
+        Some(Ok(_)) if site.services.is_set_up() => setup::outdated(),
+        None => setup::outdated(),
+        Some(found) => setup::devices(&options.key, found),
+    }
 }
 
 async fn status_details(State(site): State<Shared>, Query(options): Query<Options>) -> Html {

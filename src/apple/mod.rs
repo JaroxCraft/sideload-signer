@@ -4,6 +4,6 @@ pub mod api;
 pub mod der;
 pub mod identity;
 pub mod ocsp;
-mod pkcs12;
+pub mod pkcs12;
 pub mod provisioning;
 mod x509;

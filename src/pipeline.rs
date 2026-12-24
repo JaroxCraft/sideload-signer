@@ -142,10 +142,12 @@ impl Runner {
         if options != SigningOptions::default() {
             job.options = as_map(options.to_json());
         }
-        let handle = self.store.add(job)?;
+        // First, because the job can be cancelled as soon as it is in the store.
         let context = Context { options: Mutex::new(options), ..Context::default() };
-        self.contexts.lock().unwrap().insert(handle.id.clone(), Arc::new(context));
-        self.enqueue(&handle.id);
+        let id = job.id.clone();
+        self.contexts.lock().unwrap().insert(id.clone(), Arc::new(context));
+        let handle = self.store.add(job).inspect_err(|_| drop(self.contexts.lock().unwrap().remove(&id)))?;
+        self.enqueue(&id);
         Ok(handle)
     }
 
@@ -173,7 +175,6 @@ impl Runner {
 
     /// Go on with a job that waited for the user's options.
     pub fn continue_with(&self, job: &JobHandle, options: SigningOptions) -> Result<(), String> {
-        let context = self.context(&job.id);
         job.update(|job| {
             if job.state != JobState::Review {
                 return Err("This job is not waiting for options.".to_owned());
@@ -181,7 +182,7 @@ impl Runner {
             job.options = as_map(options.to_json());
             job.review_requested = false;
             job.state = JobState::Queued;
-            *context.options.lock().unwrap() = options;
+            *self.context(&job.id).options.lock().unwrap() = options;
             Ok(())
         })
         .map_err(|error| format!("Could not save the job: {error}"))??;
@@ -191,14 +192,22 @@ impl Runner {
 
     /// A running job stops at its next check, a waiting one right away.
     pub fn cancel(&self, job: &JobHandle) {
-        self.context(&job.id).cancelled.store(true, Ordering::Relaxed);
         let mut queue = self.queue.lock().unwrap();
-        let waiting = matches!(job.state(), JobState::Queued | JobState::Review);
-        if waiting {
-            queue.retain(|id| *id != job.id);
-            drop(queue);
-            self.finish(job, JobState::Cancelled, "Cancelled.");
+        let mut details = job.lock();
+        if details.state.finished() {
+            return;
         }
+        // Set while the job is held, so it cannot start to wait for options without noticing.
+        self.context(&job.id).cancelled.store(true, Ordering::Relaxed);
+        if !matches!(details.state, JobState::Queued | JobState::Review) {
+            return;
+        }
+        // From here on nobody else can continue it, cancel it or attach files while it is taken down.
+        details.state = JobState::Running;
+        drop(details);
+        queue.retain(|id| *id != job.id);
+        drop(queue);
+        self.finish(job, JobState::Cancelled, "Cancelled.");
     }
 
     /// 1 for the next job in line, 0 when the job is not waiting.
@@ -256,7 +265,12 @@ impl Runner {
         context.check()?;
         if job.lock().review_requested {
             job.info("Waiting for your options.");
-            let _ = job.update(|job| job.state = JobState::Review);
+            {
+                let mut job = job.lock();
+                context.check()?; // see `cancel`
+                job.state = JobState::Review;
+            }
+            let _ = job.update(|_| ());
             return Ok(());
         }
         self.sign_app(job, &context, tree, app)
@@ -267,7 +281,6 @@ impl Runner {
         job.write(if state == JobState::Failed { "error" } else { "info" }, message);
         // Working files go first: once a page shows the job as finished, nothing of it is left.
         let _ = std::fs::remove_dir_all(self.work_dir(&job.id));
-        self.contexts.lock().unwrap().remove(&job.id);
         let saved = job.update(|job| {
             job.state = state;
             job.finished = Some(now());
@@ -283,6 +296,7 @@ impl Runner {
         if let Err(error) = saved {
             log::error!(job = job.id.as_str(); "Could not save the job: {error}");
         }
+        self.contexts.lock().unwrap().remove(&job.id);
     }
 
     fn read_app(&self, job: &JobHandle) -> Result<(Tree, AppInfo), Stop> {
@@ -667,7 +681,7 @@ impl Attempt<'_> {
         let build = {
             let job = job.lock();
             Build {
-                build_id: new_id(2),
+                build_id: new_id::<2>(),
                 bundle_id: app.bundle_id.clone(),
                 name: app.name.clone(),
                 version: app.version.clone(),

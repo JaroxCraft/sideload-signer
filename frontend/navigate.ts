@@ -6,6 +6,21 @@ import { morph } from "./morph";
 
 const PAGES = /^\/($|jobs|builds|settings|status)/;
 let loading: AbortController | undefined;
+/** Another page than the one that is shown is on its way. */
+let leaving = false;
+/** Goes up whenever another page takes the place of the one that is shown. */
+let place = 0;
+
+export const isOn = (path: string) => location.pathname === path && !leaving;
+
+/**
+ * To be called before waiting for the server. The answer tells afterwards whether people still look at the
+ * same page: nobody is pulled away from the one they went to in the meantime.
+ */
+export function stay() {
+  const before = place;
+  return () => place === before && !leaving;
+}
 
 const styleOf = (page: Document) => page.querySelector("link[rel=stylesheet]")?.getAttribute("href");
 
@@ -28,7 +43,7 @@ function shareIcon(address: string) {
  * Bring the sidebar up to date. It is never exchanged: a browser drops a click when the element goes away
  * between pressing and releasing.
  */
-function updateFrame(next: Document) {
+export function updateFrame(next: Document) {
   for (const part of [".side > .button", ".tabs", "#running", "#health"]) {
     const [current, fresh] = [document.querySelector(part), next.querySelector(part)];
     if (!current || !fresh) continue;
@@ -72,6 +87,9 @@ async function goBack() {
   loading = new AbortController();
   const { signal } = loading;
   const known = left.get(location.pathname + location.search);
+  // A page from memory is there at once and can be used while it is brought up to date.
+  leaving = !known;
+  place++;
   document.dispatchEvent(new Event("page-leave"));
   keep();
   shown = location.pathname + location.search;
@@ -100,6 +118,8 @@ async function goBack() {
     // Without a connection the page from memory stays.
     if (!known) return location.reload();
   }
+  if (leaving) place++; // until now the old page was still there
+  leaving = false;
   document.dispatchEvent(new Event("page-ready"));
 }
 
@@ -108,6 +128,7 @@ export async function visit(url: string, history: "push" | "replace") {
   loading?.abort();
   loading = new AbortController();
   const { signal } = loading;
+  leaving = new URL(url, location.href).pathname !== shown.split("?")[0];
   try {
     const response = await fetch(url, { signal });
     const next = new DOMParser().parseFromString(await response.text(), "text/html");
@@ -128,6 +149,8 @@ export async function visit(url: string, history: "push" | "replace") {
       updateFrame(next);
       if (history === "push") scrollTo({ top: 0, behavior: "instant" });
       shareIcon(from);
+      if (location.pathname !== from) place++;
+      leaving = false;
       document.dispatchEvent(new Event("page-ready"));
     };
     // Clicks during a transition can get lost, so there is only one when an icon travels.
@@ -162,5 +185,7 @@ addEventListener("popstate", async () => {
   if (await mayLeave()) void visit(wanted, "replace");
 });
 addEventListener("beforeunload", (event) => {
+  // The browser may ask, and whoever stays is still on this page.
+  leaving = false;
   if (unsaved()) event.preventDefault();
 });

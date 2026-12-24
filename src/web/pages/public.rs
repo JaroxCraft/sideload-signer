@@ -5,13 +5,15 @@ use std::sync::Arc;
 use maud::{Html, html};
 
 use super::format::{bytes, date, urgency};
-use super::layout::{alone, brand_mark};
-use super::parts::build_icon;
+use super::layout::alone;
+use super::parts::{build_icon, insecure_note};
+use super::settings::DOCS;
 use crate::library::Build;
 use crate::web::Site;
 use crate::web::install::install_url;
 
-pub fn login(site: &Site, setup: bool, next: &str, failed: u8) -> Html {
+/// `code` is the setup code while everyone may choose the password (see `auth.rs`).
+pub fn login(site: &Site, setup: bool, code: Option<&str>, next: &str, failed: u8) -> Html {
     let command = |id: &str, command: &str| {
         html! {
             div class="command" { code id=(id) { (command) } button type="button" class="button" data-copy=(id) { "Copy" } }
@@ -22,9 +24,12 @@ pub fn login(site: &Site, setup: bool, next: &str, failed: u8) -> Html {
     } else {
         "docker compose exec -u app sideload-signer"
     };
+    let code_file = site.services.active().settings.private_dir().join("setup-code");
+    let code_file = code_file.display();
     let problem = match (failed, setup) {
         (0, _) => None,
         (2, _) => Some("Choose a different password with at least 8 characters."),
+        (_, true) if code.is_some() => Some("This page was out of date. Please try again."),
         (_, true) => Some("That is not the setup code."),
         (_, false) => Some("Wrong password."),
     };
@@ -33,29 +38,35 @@ pub fn login(site: &Site, setup: bool, next: &str, failed: u8) -> Html {
         "Log in · Sideload Signer",
         "login",
         html! {
-            div class="brand" { (brand_mark()) "Sideload Signer" }
             h1 { @if setup { "Choose a password" } @else { "Log in" } }
-            @if setup {
+            @if code.is_some() {
+                p { "It protects this service. Then we set up signing together, step by step." }
+            } @else if setup {
                 p { "To prove this is your server, read the one-time code on it:" }
-                (command("setup-command", &format!("{compose} cat /data/private/setup-code")))
+                (command("setup-command", &format!("{compose} cat {code_file}")))
                 p { "Or in the console of the container:" }
-                (command("console-command", "start cat /data/private/setup-code"))
+                (command("console-command", &format!("start cat {code_file}")))
+                p { a href={ (DOCS) "/install/#if-it-asks-for-a-setup-code" } target="_blank" rel="noopener" { "Why is there a code?" } }
             }
+            @if setup { (insecure_note()) }
             form method="post" action="/login" {
                 input type="hidden" name="next" value=(next);
-                div class="field" {
-                    label for="password" { @if setup { "Setup code" } @else { "Password" } }
-                    input id="password" type="password" name="password" autocomplete=(if setup { "off" } else { "current-password" }) autofocus required;
+                @if let Some(code) = code { input type="hidden" name="password" value=(code); }
+                @else {
+                    div class="field" {
+                        label for="password" { @if setup { "Setup code" } @else { "Password" } }
+                        input id="password" type="password" name="password" autocomplete=(if setup { "off" } else { "current-password" }) autofocus required;
+                    }
                 }
                 @if setup {
                     div class="field" {
                         label for="new_password" { "New password" }
-                        input id="new_password" type="password" name="new_password" autocomplete="new-password" minlength="8" required;
+                        input id="new_password" type="password" name="new_password" autocomplete="new-password" minlength="8" autofocus[code.is_some()] required;
                         p class="hint" { "At least 8 characters." }
                     }
                 }
                 @if let Some(problem) = problem { p class="bad" role="alert" { (problem) } }
-                button class="button primary" { @if setup { "Save and log in" } @else { "Log in" } }
+                button class="button primary" { @if code.is_some() { "Continue" } @else if setup { "Save and log in" } @else { "Log in" } }
             }
         },
     )

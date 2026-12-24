@@ -9,9 +9,18 @@ import { message, send } from "./api";
 import { ask, showToken, tell } from "./dialog";
 import { followJob } from "./job";
 import { morphInside } from "./morph";
-import { visit } from "./navigate";
+import { isOn, stay, visit } from "./navigate";
 import { attach, backToStandard, submitOptions, updateOverview } from "./review";
 import { discard, removeCredential, saveSettings, updateSaveBar, useStandard } from "./settings";
+import {
+  checkAddress,
+  isFillingIn,
+  nameAddressButton,
+  readKeyId,
+  showChosen,
+  submitStep,
+  warnIfInsecure,
+} from "./setup";
 import { bindUpload } from "./upload";
 
 const BUSY_REFRESH = 2000;
@@ -27,6 +36,7 @@ function ready(part: ParentNode) {
       delete input.dataset.iosAccept;
     }
   for (const box of part.querySelectorAll<HTMLElement>("[data-load]")) void load(box);
+  bindUpload();
   updateOverview();
   tick();
 }
@@ -36,12 +46,23 @@ async function load(box: HTMLElement) {
   try {
     const html = await send<string>("GET", box.dataset.load!);
     if (!box.isConnected) return;
-    if (box.matches("a")) box.outerHTML = html;
-    else box.innerHTML = html;
+    if (box.matches("a")) return void (box.outerHTML = html);
+    box.innerHTML = html;
+    if (box.querySelector("[data-outdated]")) renew();
+    else ready(box);
   } catch (error) {
     if (box.isConnected) box.textContent = message(error);
   }
 }
+
+/** Show the setup again once a part of it says that the page is outdated, but not while someone fills it in. */
+function renew() {
+  const mark = document.querySelector<HTMLElement>("[data-outdated]");
+  if (!mark || !isOn("/") || isFillingIn()) return;
+  delete mark.dataset.outdated; // once is enough
+  void visit("/", "replace");
+}
+setInterval(renew, 1000);
 
 /** Times that count up. */
 function tick() {
@@ -53,17 +74,26 @@ function tick() {
 }
 setInterval(tick, 1000);
 
+/** Answers can overtake each other. Only one that was asked for later than what is shown counts. */
+let asked = 0;
+let answered = 0;
+
 /** Keep the unfinished apps in the sidebar current. */
 async function refreshRunning() {
   const list = document.getElementById("running");
   if (!list || document.hidden) return;
+  const turn = ++asked;
   try {
     const html = await send<string>("GET", list.dataset.refresh!);
-    if (!list.isConnected) return;
+    if (!list.isConnected || turn <= answered) return;
+    answered = turn;
     const before = list.querySelectorAll("li").length;
     morphInside(list, html);
-    // One is finished: the start page has news.
-    if (list.querySelectorAll("li").length < before && location.pathname === "/") void visit("/", "replace");
+    // One is finished: the start page has news. They can wait for someone who is typing.
+    if (list.querySelectorAll("li").length < before && isOn("/")) {
+      document.querySelector<HTMLElement>(".page")!.dataset.outdated = "";
+      renew();
+    }
   } catch {
     // The next round tries again.
   }
@@ -91,18 +121,22 @@ async function act(button: HTMLButtonElement) {
   const { confirm, explain, yes, no, go, post, delete: remove } = button.dataset;
   if (confirm && !(await ask(confirm, explain, yes, no))) return;
   button.disabled = true;
+  const isHere = stay();
   try {
     if ("token" in button.dataset) {
       const { token } = await send<{ token: string }>("POST", "/api/token");
       await showToken(token);
-      return await visit("/settings/access", "replace");
+      if (isHere()) await visit(location.pathname, "replace");
+      return;
     }
     const answer = await send<{ url?: string }>(remove ? "DELETE" : "POST", remove ?? post!);
     const target = answer.url ?? go;
-    if (target) await visit(target, "push");
+    if (target && isHere()) await visit(target, target === location.pathname ? "replace" : "push");
   } catch (error) {
-    button.disabled = false;
     void tell("That didn't work", message(error));
+  } finally {
+    // Also after success: going back shows the same button again.
+    button.disabled = false;
   }
 }
 
@@ -119,19 +153,31 @@ document.addEventListener("click", (event) => {
 });
 document.addEventListener("submit", (event) => {
   const form = event.target as HTMLFormElement;
-  const known = form.matches("#options, #settings");
+  const known = form.matches("#options, #settings, .step");
   if (!known) return; // login, logout and dialogs
   event.preventDefault();
   if (form.id === "options") void submitOptions(form);
-  else void saveSettings(form);
+  else if (form.id === "settings") void saveSettings(form);
+  else void submitStep(form, ready);
 });
 document.addEventListener("change", (event) => {
   const input = event.target as HTMLInputElement;
   if (input.matches("[data-attach]")) void attach(input);
+  if (input.type === "file") showChosen(input);
+  if (input.name === "ASC_KEY_FILE") readKeyId(input);
   if (input.id === "log-debug") document.getElementById("log")!.classList.toggle("all", input.checked);
 });
+// The fields are only empty after this event.
+document.addEventListener("reset", (event) =>
+  setTimeout(() => {
+    const form = event.target as HTMLFormElement;
+    for (const input of form.querySelectorAll<HTMLInputElement>("input[type=file]")) showChosen(input);
+  }),
+);
 document.addEventListener("input", (event) => {
-  const form = (event.target as HTMLInputElement).form;
+  const input = event.target as HTMLInputElement;
+  const form = input.form;
+  if ("address" in input.dataset) nameAddressButton(input);
   if (form?.id === "settings") updateSaveBar();
   if (form?.id !== "options") return;
   form.classList.add("changed");
@@ -139,9 +185,11 @@ document.addEventListener("input", (event) => {
 });
 
 function pageReady() {
+  answered = asked; // the page brought its own list
   ready(document);
-  bindUpload();
   updateSaveBar();
+  checkAddress();
+  warnIfInsecure();
   void followJob(ready);
 }
 document.addEventListener("page-ready", pageReady);

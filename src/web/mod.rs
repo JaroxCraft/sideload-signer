@@ -8,10 +8,11 @@ mod install;
 mod openapi;
 mod pages;
 mod settings;
+mod setup;
 mod uploads;
 
 use std::net::{IpAddr, SocketAddr};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, Uri, header};
@@ -35,6 +36,8 @@ pub use auth::hash_password;
 pub struct Site {
     pub services: Arc<Services>,
     auth: RwLock<Arc<Auth>>,
+    /// Held while settings are saved, so the login always follows the settings that were saved last.
+    saving: Mutex<()>,
     /// Pages reload themselves when their files change, and apps can be read before signing is set up.
     pub development: bool,
     pub asset_version: String,
@@ -93,6 +96,7 @@ pub fn app(services: Arc<Services>, development: bool) -> std::io::Result<Router
         uploads: uploads::Uploads::new(services.active().settings.uploads_dir()),
         services,
         auth: RwLock::new(Arc::new(auth)),
+        saving: Mutex::new(()),
         development,
         asset_version: if development { "dev".into() } else { assets::version() },
         login_checks: tokio::sync::Semaphore::new(2),
@@ -112,6 +116,7 @@ pub fn app(services: Arc<Services>, development: bool) -> std::io::Result<Router
     let private = Router::new()
         .merge(pages::routes())
         .merge(api)
+        .merge(setup::routes())
         .route("/api/openapi.json", axum::routing::get(describe))
         .route_layer(middleware::from_fn_with_state(site.clone(), auth::require_login));
     let router = Router::new()
@@ -198,8 +203,10 @@ fn peer(extensions: &Extensions) -> IpAddr {
 
 /// Run work that blocks (disk, Apple, password checks) away from the threads that serve requests.
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
-    match tokio::task::spawn_blocking(work).await {
-        Ok(result) => result,
-        Err(error) => std::panic::resume_unwind(error.into_panic()),
-    }
+    result_of(tokio::task::spawn_blocking(work)).await
+}
+
+/// Wait for a task. It goes on even when the request that waits is dropped.
+async fn result_of<T>(task: tokio::task::JoinHandle<T>) -> T {
+    task.await.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))
 }

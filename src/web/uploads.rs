@@ -24,7 +24,7 @@ use utoipa_axum::routes;
 use super::api::Queued;
 use super::error::{Error, ErrorBody, Result};
 use super::openapi::Binary;
-use super::{Shared, blocking};
+use super::{Shared, blocking, result_of};
 use crate::config::Settings;
 use crate::jobs::{Job, StageState, Upload, new_id, now};
 use crate::signing::options::SigningOptions;
@@ -118,6 +118,20 @@ impl Uploads {
             return Err(Error::new(StatusCode::GONE, "Upload expired."));
         }
         Ok(session)
+    }
+
+    /// Open a new session. One at a time, so the limit holds.
+    fn create(&self, details: &Details) -> Result<String> {
+        let _busy = self.busy.lock().unwrap();
+        if std::fs::read_dir(&self.root)?.count() >= MOST_SESSIONS {
+            return Err(Error::conflict("Too many unfinished uploads. Cancel some or wait a day."));
+        }
+        let id = new_id::<3>();
+        let folder = self.root.join(&id);
+        std::fs::create_dir(&folder)?;
+        std::fs::write(folder.join("meta.json"), serde_json::to_vec(details).expect("plain data"))?;
+        std::fs::File::create(folder.join("file"))?;
+        Ok(id)
     }
 
     fn sweep(&self) {
@@ -261,15 +275,7 @@ async fn open_session(site: &Shared, filename: &str, request: Request) -> Result
     if length > free {
         return Err(Error::new(StatusCode::INSUFFICIENT_STORAGE, "There is not enough free space for this file."));
     }
-    if std::fs::read_dir(&site.uploads.root)?.count() >= MOST_SESSIONS {
-        return Err(Error::conflict("Too many unfinished uploads. Cancel some or wait a day."));
-    }
-    let id = new_id(3);
-    let folder = site.uploads.root.join(&id);
-    std::fs::create_dir(&folder)?;
-    let details = Details { filename, length, started: now() };
-    std::fs::write(folder.join("meta.json"), serde_json::to_vec(&details).expect("plain data"))?;
-    std::fs::File::create(folder.join("file"))?;
+    let id = site.uploads.create(&Details { filename, length, started: now() })?;
     Ok((StatusCode::CREATED, [(header::LOCATION, format!("/api/uploads/{id}"))]).into_response())
 }
 
@@ -293,6 +299,11 @@ async fn upload_offset(State(site): State<Shared>, Path(id): Path<String>, heade
 /// Any size up to the whole file. Proxies often limit requests; the web page sends 8 MiB at a time.
 #[utoipa::path(patch, path = "/api/uploads/{id}", tag = "Uploads", params(("id" = String, Path, description = "Id of the upload, from its address"), ("Tus-Resumable" = String, Header, description = "Version of the protocol", example = "1.0.0"), ("Upload-Offset" = u64, Header, description = "Where the piece starts. Must be what the server has", example = 0)), request_body(content = Binary, content_type = "application/offset+octet-stream"), responses((status = 204, description = "Stored. `Upload-Offset` is the new position"), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
 async fn send_piece(State(site): State<Shared>, Path(id): Path<String>, request: Request) -> Response {
+    // A lost connection drops the request, but the session must stay in use until everything is written.
+    result_of(tokio::spawn(store_piece(site, id, request))).await
+}
+
+async fn store_piece(site: Shared, id: String, request: Request) -> Response {
     let (head, mut body) = request.into_parts();
     let result = receive(&site, &id, &head.headers, &mut body).await;
     if result.is_err() {
@@ -361,7 +372,7 @@ async fn cancel_upload(State(site): State<Shared>, Path(id): Path<String>, heade
 /// Finish an upload
 ///
 /// Turns it into a job. With settings in the body the app is signed right away; `{}` takes the standard ones. Without a body the
-/// job reads the app and waits for its settings. Asking again gives the same answer.
+/// job reads the app and waits for its settings. The same request again names the same job.
 #[utoipa::path(post, path = "/api/uploads/{id}/finish", tag = "Uploads", params(("id" = String, Path, description = "Id of the upload, from its address")), request_body(content = Option<SigningOptions>, example = json!({})), responses((status = 200, description = "The job", body = Queued), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
 async fn finish_upload(
     State(site): State<Shared>, Path(id): Path<String>, options: Option<Json<Map<String, Value>>>,
@@ -371,14 +382,29 @@ async fn finish_upload(
     if options.as_ref().is_some_and(|options| *options != options.clone().without_attachments()) {
         return Err(Error::bad_request("Tweaks and icons can only be added to a job that waits for its settings"));
     }
-    if options.is_some() || !site.inspection_only() {
+    let sign_now = options.is_some();
+    if sign_now || !site.inspection_only() {
         site.require_signing()?;
     }
-    let answer = Queued::new(id.clone());
-    // The hand-over moves the file away, so a job without one is already on its way.
-    if site.services.store.get(&id).is_some() && !site.uploads.root.join(&id).join("file").exists() {
-        return Ok(answer);
+    // The hand-over moves the file away, so a job without one is already on its way. Asked again after a
+    // failure, because another request may have done it at the same time.
+    let handed_over = || site.services.store.get(&id).is_some() && !site.uploads.root.join(&id).join("file").exists();
+    let mut created = false;
+    if !handed_over() {
+        match check_and_hand_over(site.clone(), id.clone(), options).await {
+            Ok(()) => created = true,
+            Err(error) if !handed_over() => return Err(error),
+            Err(_) => {}
+        }
     }
+    // Handed over before, but without settings. Whoever wants it signed right away would wait forever.
+    if sign_now && site.services.store.get(&id).is_some_and(|job| job.lock().review_requested) {
+        return Err(Error::conflict(format!("This job waits for its settings. Send them to /api/jobs/{id}/options.")));
+    }
+    Ok(Queued::new(id, created))
+}
+
+async fn check_and_hand_over(site: Shared, id: String, options: Option<SigningOptions>) -> Result<()> {
     {
         let session = site.uploads.session(&id)?;
         let size = session.received()?;
@@ -393,12 +419,11 @@ async fn finish_upload(
             return Err(Error::bad_request("This is not an IPA (not a ZIP archive)"));
         }
     }
-    let result = blocking(move || {
+    blocking(move || {
         let session = site.uploads.session(&id)?;
         site.services.while_settings_stay(|| hand_over(&site, &session, options))
-    });
-    result.await?;
-    Ok(answer)
+    })
+    .await
 }
 
 fn hand_over(site: &Shared, session: &Session, options: Option<SigningOptions>) -> Result<()> {

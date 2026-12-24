@@ -1,6 +1,6 @@
 //! Pieces that several pages use.
 
-/// A line icon by its name on lucide.dev. It has to be listed in `frontend/build.mjs`.
+/// A line icon by its name on lucide.dev. It has to be listed in `frontend/build.ts`.
 macro_rules! icon {
     ($name:literal) => {
         maud::Html::from_already_escaped(include_str!(concat!("../../../static/icons/", $name, ".svg")).to_owned())
@@ -12,6 +12,7 @@ use maud::{Html, html};
 use serde_json::Value;
 
 use super::format::date_text;
+use super::settings::DOCS;
 use crate::library::Build;
 
 pub fn app_icon(url: Option<&str>, name: &str, size: &str) -> Html {
@@ -22,6 +23,13 @@ pub fn app_icon(url: Option<&str>, name: &str, size: &str) -> Html {
             span class={ "icon blank " (size) } aria-hidden="true" { (name.chars().next().unwrap_or('?').to_uppercase()) }
         }
     }
+}
+
+/// A place to drop a file on or to choose it. `what` says which one, such as "the .p8 file". The script puts
+/// the name of the chosen file there.
+pub fn file_field(what: &str, input: Html) -> Html {
+    let text = format!("Drop {what} here, or choose it");
+    html! { div class="file" { (icon!("upload")) span data-empty=(text) { (text) } (input) } }
 }
 
 pub fn build_icon(build: &Build, size: &str) -> Html {
@@ -159,4 +167,14 @@ pub fn verification_table(verify: &serde_json::Map<String, Value>) -> Html {
 
 pub fn part_name(part: &Value) -> &str {
     Some(text(part, "relpath")).filter(|relpath| !relpath.is_empty()).unwrap_or("App")
+}
+
+/// Shown by `frontend/setup.ts` when others on the network could read what is entered.
+pub fn insecure_note() -> Html {
+    html! {
+        p class="notice" data-insecure hidden {
+            "This page is not encrypted. Others on this network could read your password and keys. If you don't trust everyone on it, "
+            a href={ (DOCS) "/install/#on-a-network-you-dont-trust" } target="_blank" rel="noopener" { "open the page securely first" } "."
+        }
+    }
 }

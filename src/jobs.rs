@@ -39,8 +39,8 @@ pub fn now() -> f64 {
 }
 
 /// Date, time and a few random characters: sortable and hard to guess.
-pub fn new_id(random: usize) -> String {
-    format!("{}-{}", jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S"), crate::random_hex(random))
+pub fn new_id<const RANDOM: usize>() -> String {
+    format!("{}-{}", jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S"), crate::random_hex::<RANDOM>())
 }
 
 /// `review` waits for its settings.
@@ -328,7 +328,15 @@ pub struct JobHandle {
     job: Mutex<Job>,
     path: PathBuf,
     changes: watch::Sender<u64>,
-    last_save: Mutex<Option<Instant>>,
+    file: Mutex<SavedFile>,
+}
+
+/// Held while the file of a job is written or deleted.
+#[derive(Default)]
+struct SavedFile {
+    last_save: Option<Instant>,
+    /// Whoever still uses the job must not bring its file back.
+    deleted: bool,
 }
 
 impl JobHandle {
@@ -338,7 +346,7 @@ impl JobHandle {
             id: job.id.clone(),
             job: Mutex::new(job),
             changes: watch::Sender::new(1),
-            last_save: Mutex::new(None),
+            file: Mutex::default(),
         }
     }
 
@@ -366,7 +374,7 @@ impl JobHandle {
     fn touch(&self, change: impl FnOnce(&mut Job)) {
         change(&mut self.lock());
         self.changes.send_modify(|count| *count += 1);
-        let due = self.last_save.lock().unwrap().is_none_or(|last| last.elapsed() >= SAVE_INTERVAL);
+        let due = self.file.lock().unwrap().last_save.is_none_or(|last| last.elapsed() >= SAVE_INTERVAL);
         if due && let Err(error) = self.save() {
             log::error!(job = self.id.as_str(); "Could not save the job: {error}");
         }
@@ -374,13 +382,22 @@ impl JobHandle {
 
     /// Written to a temporary file first, so a crash never leaves half a job behind.
     fn save(&self) -> std::io::Result<()> {
-        let mut last_save = self.last_save.lock().unwrap();
+        let mut file = self.file.lock().unwrap();
+        if file.deleted {
+            return Ok(());
+        }
         let data = serde_json::to_vec(&self.lock().view(0)).expect("jobs are plain data");
         let temporary = self.path.with_extension("tmp");
         std::fs::write(&temporary, data)?;
         std::fs::rename(&temporary, &self.path)?;
-        *last_save = Some(Instant::now());
+        file.last_save = Some(Instant::now());
         Ok(())
+    }
+
+    fn delete_file(&self) {
+        let mut file = self.file.lock().unwrap();
+        file.deleted = true;
+        let _ = std::fs::remove_file(&self.path);
     }
 
     fn save_or_log(&self, change: impl FnOnce(&mut Job)) {
@@ -513,8 +530,9 @@ impl JobStore {
     }
 
     pub fn delete(&self, id: &str) {
-        if self.jobs.lock().unwrap().remove(id).is_some() {
-            let _ = std::fs::remove_file(self.folder.join(format!("{id}.json")));
+        let removed = self.jobs.lock().unwrap().remove(id);
+        if let Some(job) = removed {
+            job.delete_file();
             let _ = std::fs::remove_file(self.icon_path(id));
         }
     }

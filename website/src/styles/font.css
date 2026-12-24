@@ -1,0 +1,8 @@
+/* Every click loads a new page. The font is inside this file, which browsers read before they show
+ * anything, so text never appears in another font first. */
+@font-face {
+  font-family: "Onest Variable";
+  src: url("@fontsource-variable/onest/files/onest-latin-wght-normal.woff2?inline") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}

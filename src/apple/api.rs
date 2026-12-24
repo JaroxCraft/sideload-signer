@@ -10,12 +10,12 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use ring::rand::SystemRandom;
 use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 use serde_json::{Value, json};
 
-use super::identity::pem_content;
+use super::identity::{is_for_key, pem_content};
 
 pub const API_ROOT: &str = "https://api.appstoreconnect.apple.com";
 const TOKEN_LIFETIME_SECONDS: u64 = 1200; // Apple allows at most 20 minutes
@@ -77,6 +77,11 @@ pub struct AppStoreConnect {
 
 fn id_of(item: &Value) -> String {
     item["id"].as_str().unwrap_or_default().to_owned()
+}
+
+fn certificate_in(item: &Value) -> Option<Vec<u8>> {
+    let content = STANDARD.decode(item["attributes"]["certificateContent"].as_str()?).ok()?;
+    (!content.is_empty()).then_some(content)
 }
 
 impl AppStoreConnect {
@@ -247,6 +252,26 @@ impl AppStoreConnect {
 
     pub fn certificates(&self) -> Result<Vec<Value>> {
         self.list("/v1/certificates?limit=200")
+    }
+
+    /// Answer a certificate request with an Apple Distribution certificate.
+    pub fn create_certificate(&self, request_pem: &str) -> Result<Vec<u8>> {
+        let attributes = json!({"certificateType": "DISTRIBUTION", "csrContent": request_pem});
+        let body = json!({"data": {"type": "certificates", "attributes": attributes}});
+        let answer = self.request("POST", "/v1/certificates", Some(body))?;
+        certificate_in(&answer["data"])
+            .ok_or_else(|| ApiError::unreachable(&"unreadable certificate", "POST", "/v1/certificates"))
+    }
+
+    /// The certificate Apple already made for this private key (PKCS#8).
+    pub fn find_certificate(&self, key: &[u8]) -> Result<Option<Vec<u8>>> {
+        Ok(self.certificates()?.iter().filter_map(certificate_in).find(|certificate| is_for_key(certificate, key)))
+    }
+
+    pub fn add_device(&self, name: &str, udid: &str) -> Result<()> {
+        let attributes = json!({"name": name, "udid": udid, "platform": "IOS"});
+        let body = json!({"data": {"type": "devices", "attributes": attributes}});
+        self.request("POST", "/v1/devices", Some(body)).map(drop)
     }
 
     /// Enabled iPhones and iPads.

@@ -4,11 +4,12 @@
 use maud::{Html, html};
 
 use super::format::{bytes, date, days, urgency};
-use super::parts::icon;
+use super::parts::{file_field, icon};
 use crate::jobs::JobState;
 use crate::web::Site;
 
 pub const PROJECT: &str = "https://github.com/JaroxCraft/sideload-signer";
+pub const DOCS: &str = "https://sideload.jarox.dev/docs";
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Area {
@@ -83,10 +84,13 @@ impl Control<'_> {
     fn input(&self, name: &str, title: &str, kind: &str, value: &str, extra: &[(&str, &str)]) -> Html {
         let find = |name: &str| extra.iter().find(|(key, _)| *key == name).map(|(_, value)| *value);
         let secret = matches!(kind, "password" | "file");
-        html! {
+        let input = html! {
             input id=(name) name=(name) data-name=(title) type=(kind) value=[(!secret).then_some(value)] accept=[find("accept")] data-ios-accept=[find("ios")]
                 min=[find("min")] minlength=[find("minlength")] placeholder=[find("placeholder")] autocomplete=(find("autocomplete").unwrap_or("off"))
                 required[matches!(kind, "number" | "url")] disabled[self.locked(name)];
+        };
+        html! {
+            @if kind == "file" { (file_field(&format!("the {} file", find("accept").and_then(|list| list.split(',').next()).unwrap_or_default()), input)) } @else { (input) }
             (self.lock_note(name))
         }
     }
@@ -110,9 +114,9 @@ impl Control<'_> {
 }
 
 /// Fields for a new file stay closed while there is a working one, so nothing is replaced by accident.
-fn replace(exists: bool, title: &str, fields: Html) -> Html {
+fn replace(exists: bool, title: &str, file: &str, fields: Html) -> Html {
     html! {
-        @if exists { details class="replace" { summary { (title) } div class="fields" { (fields) } } }
+        @if exists { details class="replace" { summary data-drop={ "Drop the " (file) " file here" } { (title) } div class="fields" { (fields) } } }
         @else { div class="fields" { (fields) } }
     }
 }
@@ -122,6 +126,7 @@ pub fn signing(site: &Site) -> Html {
     let settings = &active.settings;
     let control = Control { site };
     let has_key = settings.asc_key_file.as_ref().is_some_and(|path| path.is_file());
+    let has_certificate = settings.cert_p12.is_some();
     let has_password = !settings.cert_password.is_empty();
     let removable = |name: &str| !control.locked(name);
     html! {
@@ -136,8 +141,15 @@ pub fn signing(site: &Site) -> Html {
                         p class=(urgency(Some(left))) { "Valid until " (date(identity.expires)) ", " (days(left)) }
                     }
                 }
-                (replace(active.identity.is_some(), "Replace the certificate", html! {
-                    div class="field" { (named("CERT_P12", "Distribution certificate (.p12)"))
+                @if active.identity.is_none() && has_certificate {
+                    div class="current" { b { "The stored certificate cannot be used" } p { "Add another one, or remove it below to create a new one." } }
+                }
+                @if has_key && settings.can_create_certificate() {
+                    div class="current" { b { "No certificate" } p { "This service can make one in your Apple account, or you add your own." } }
+                    div class="actions" { button type="button" class="button" data-post=(super::setup::create_certificate(&settings.asc_key_id)) data-go="/settings" { "Create a certificate" } }
+                }
+                (replace(active.identity.is_some(), "Replace the certificate", ".p12", html! {
+                    div class="field wide" { (named("CERT_P12", "Distribution certificate (.p12)"))
                         (control.input("CERT_P12", "Certificate", "file", "", &[("accept", ".p12,.pfx"), ("ios", "application/x-pkcs12")])) }
                     div class="field" { (named("CERT_P12_PASSWORD", "Its password"))
                         (control.input("CERT_P12_PASSWORD", "Certificate password", "password", "", &[("placeholder", if has_password { "Unchanged" } else { "" })]))
@@ -146,7 +158,7 @@ pub fn signing(site: &Site) -> Html {
             }))
             (setting(html! { "Apple team key" }, html! { p { "Lets this service register App IDs and make profiles for you. Create it in App Store Connect under Users and Access, Integrations." } }, html! {
                 @if has_key { div class="current" { b { "Key " (settings.asc_key_id) } p { "Stored privately on your server" } } }
-                (replace(has_key, "Replace the key or its IDs", html! {
+                (replace(has_key, "Replace the key or its IDs", ".p8", html! {
                     div class="field wide" { (named("ASC_KEY_FILE", "Team key (.p8)"))
                         (control.input("ASC_KEY_FILE", "Team key", "file", "", &[("accept", ".p8"), ("ios", "application/octet-stream")])) }
                     div class="field" { (named("ASC_KEY_ID", "Key ID")) (control.input("ASC_KEY_ID", "Key ID", "text", &settings.asc_key_id, &[])) }
@@ -154,10 +166,10 @@ pub fn signing(site: &Site) -> Html {
                 }))
             }))
         }))
-        @if (active.identity.is_some() && removable("CERT_P12")) || (has_key && removable("ASC_KEY_FILE")) {
+        @if (has_certificate && removable("CERT_P12")) || (has_key && removable("ASC_KEY_FILE")) {
             (setting(html! { "Remove credentials" }, html! { p { "Deletes them from this server. Nothing can be signed until you add new ones. Installed apps and install links keep working." } }, html! {
                 div class="actions" {
-                    @if active.identity.is_some() && removable("CERT_P12") { button type="button" class="button danger" data-remove="CERT_P12" data-confirm="Remove the certificate?" { "Remove certificate" } }
+                    @if has_certificate && removable("CERT_P12") { button type="button" class="button danger" data-remove="CERT_P12" data-confirm="Remove the certificate?" { "Remove certificate" } }
                     @if has_key && removable("ASC_KEY_FILE") { button type="button" class="button danger" data-remove="ASC_KEY_FILE" data-confirm="Remove the team key?" { "Remove key" } }
                 }
             }))

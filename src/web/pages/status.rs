@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::format::{ago, bytes, date_text, days, urgency};
 use super::parts::{icon, text};
-use super::settings::PROJECT;
+use super::settings::{DOCS, PROJECT};
 use crate::count;
 use crate::jobs::now;
 use crate::web::Site;
@@ -21,6 +21,12 @@ pub fn status(refresh: bool) -> Html {
         div data-load={ "/partials/status?refresh=" (u8::from(refresh)) } {
             div class="grid" aria-hidden="true" { @for _ in 0..3 { div class="card waiting" {} } }
             p class="spoken" role="status" { "Asking Apple about the certificate and devices" }
+        }
+        // On phones the sidebar has no room for these.
+        div class="links" {
+            a class="leaves" href={ (DOCS) "/" } target="_blank" rel="noopener" { "Docs" (icon!("arrow-up-right")) }
+            a class="leaves" href=(PROJECT) target="_blank" rel="noopener" { "GitHub" (icon!("arrow-up-right")) }
+            a class="leaves" href={ (PROJECT) "/blob/main/CHANGELOG.md" } target="_blank" rel="noopener" { "What changed" (icon!("arrow-up-right")) }
         }
     }
 }
@@ -102,7 +108,6 @@ pub fn status_details(site: &Site, status: &Value) -> Html {
                     dt { "Signed apps" } dd { (bytes(number("library_bytes"))) }
                     dt { "Address" } dd { (settings.public_url) }
                     dt { "Version" } dd { (crate::VERSION) }
-                    dt { "Project" } dd { a href=(PROJECT) target="_blank" rel="noopener" { "Source code" } ", " a href={ (PROJECT) "/blob/main/CHANGELOG.md" } target="_blank" rel="noopener" { "what changed" } }
                 }
             }
         }

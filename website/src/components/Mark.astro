@@ -1,0 +1,14 @@
+---
+// Yes in the shape of the seal, no as a cross, and partly for what depends on the Apple account.
+interface Props {
+  is: "yes" | "no" | "partly";
+}
+const { is } = Astro.props;
+const signs = { yes: "m8.500 12.200 2.400 2.400 4.700-4.900", no: "m9 9 6 6m0-6-6 6", partly: "M8.500 12h7" };
+const names = { yes: "Yes", no: "No", partly: "Partly" };
+---
+
+<svg class={`mark ${is}`} viewBox="2 2 20 20" role="img" aria-label={names[is]}>
+  {is === "yes" ? <use href="#seal-shape" /> : <circle cx="12" cy="12" r="9" />}
+  <path d={signs[is]}></path>
+</svg>

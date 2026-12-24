@@ -256,6 +256,18 @@ pub fn credentials(team: &str) -> Credentials {
     }
 }
 
+/// What Apple does with a certificate request: check it and issue a certificate that names the team.
+fn answer_request(pem: &str) -> Vec<u8> {
+    let mut request = rcgen::CertificateSigningRequestParams::from_pem(pem).unwrap();
+    let name = &mut request.params.distinguished_name;
+    name.push(DnType::CommonName, format!("Apple Distribution: Made ({TEAM})"));
+    name.push(DnType::OrganizationalUnitName, TEAM);
+    request.params.serial_number = Some(SerialNumber::from(0xc5_u64));
+    let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
+    let authority = CertificateParams::new(Vec::<String>::new()).unwrap();
+    request.signed_by(&Issuer::new(authority, key)).unwrap().der().to_vec()
+}
+
 // Apple
 
 #[derive(Default)]
@@ -272,8 +284,13 @@ pub struct Account {
     pub requests: Vec<String>,
     /// Answers given instead of the usual ones: how a request starts, status and body.
     pub refuse: Vec<(String, u16, Value)>,
+    /// Runs once while a request that starts like this waits for its answer.
+    pub meanwhile: Option<(String, Box<dyn FnOnce() + Send>)>,
     /// Until when new profiles are valid.
     pub expires: String,
+    /// Apple makes the next certificate, but its answer comes without it.
+    pub lose_certificate: bool,
+    certificate: String,
     created: usize,
 }
 
@@ -344,6 +361,9 @@ impl Apple {
 impl Account {
     fn answer(&mut self, request: &str, body: &Value) -> (u16, Value) {
         self.requests.push(request.to_owned());
+        if let Some((_, action)) = self.meanwhile.take_if(|(start, _)| request.starts_with(&**start)) {
+            action();
+        }
         if let Some(index) = self.refuse.iter().position(|(start, ..)| request.starts_with(start)) {
             let (_, status, body) = self.refuse.remove(index);
             return (status, body);
@@ -355,7 +375,27 @@ impl Account {
         let profile = |id: &str| self.profiles.iter().find(|profile| profile.id == id).cloned();
         let ids = |ids: &[String]| ids.iter().map(|id| json!({"id": id})).collect();
         match (method, parts.as_slice()) {
-            ("GET", ["certificates"]) => list(vec![json!({"id": "CERT", "attributes": {"serialNumber": self.serial}})]),
+            ("GET", ["certificates"]) => {
+                let attributes = json!({"serialNumber": self.serial, "certificateContent": self.certificate});
+                list(vec![json!({"id": "CERT", "attributes": attributes})])
+            }
+            ("POST", ["certificates"]) => {
+                let attributes = &body["data"]["attributes"];
+                assert_eq!(attributes["certificateType"], "DISTRIBUTION");
+                let certificate = answer_request(attributes["csrContent"].as_str().unwrap());
+                self.serial = "C5".into();
+                self.certificate = base64::engine::general_purpose::STANDARD.encode(certificate);
+                if std::mem::take(&mut self.lose_certificate) {
+                    return (201, json!({"data": {"id": "CERT"}}));
+                }
+                (201, json!({"data": {"id": "CERT", "attributes": {"certificateContent": self.certificate}}}))
+            }
+            ("POST", ["devices"]) => {
+                let attributes = &body["data"]["attributes"];
+                let text = |name: &str| attributes[name].as_str().unwrap().to_owned();
+                self.devices.push((text("udid"), text("name")));
+                (201, json!({"data": {"id": text("udid")}}))
+            }
             ("GET", ["devices"]) => list(
                 self.devices
                     .iter()
