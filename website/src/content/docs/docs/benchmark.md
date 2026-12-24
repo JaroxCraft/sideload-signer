@@ -50,7 +50,7 @@ This was the signing step inside the running service. The computer, app and numb
 
 ## Repeat it
 
-You need Git, GNU Make and Docker with Linux containers. In a copy of the [repository](https://github.com/JaroxCraft/sideload-signer), run:
+You need Git, GNU Make and Docker with Linux containers on an x86-64 computer. On ARM, such as a Mac with Apple silicon, Docker has to emulate x86-64, so the times say little. In a copy of the [repository](https://github.com/JaroxCraft/sideload-signer), run:
 
 ```sh
 make benchmark

@@ -56,9 +56,12 @@ dev-test:
 image:
 	docker build -t sideload-signer:local .
 
+# zsign is only published for x86-64, and both programs have to run on the same kind of processor.
+# The name makes a second run fail at once, because both would write to the same folder.
 benchmark:
-	docker build -t sideload-signer-benchmark -f benchmark/Dockerfile .
-	docker run --rm -v sideload-signer-benchmark:/work sideload-signer-benchmark
+	docker build --platform linux/amd64 -t sideload-signer-benchmark -f benchmark/Dockerfile .
+	docker run --rm --platform linux/amd64 --name sideload-signer-benchmark \
+		-v sideload-signer-benchmark:/work sideload-signer-benchmark
 
 # App with Rust and Bun
 

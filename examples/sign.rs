@@ -28,6 +28,12 @@ fn open(ipa: &str, team: &str) -> Result<(Tree, AppInfo), Failure> {
     Ok((tree, app))
 }
 
+fn finish(job: SignJob, output: &Path, redirects_app_groups: bool) -> Result<(), Failure> {
+    sign(job, output, &|_, _| true).map_err(|error| format!("{error:?}"))?;
+    let report = verify(output, redirects_app_groups)?;
+    if report.ok() { Ok(()) } else { Err(report.to_json().to_string().into()) }
+}
+
 fn main() -> Result<(), Failure> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
@@ -60,11 +66,15 @@ fn main() -> Result<(), Failure> {
                 zip_level: level.parse()?,
                 recompress: false,
             };
-            sign(job, Path::new(output), &|_, _| true).map_err(|error| format!("{error:?}"))?;
-            let report = verify(Path::new(output), app.redirects_app_groups)?;
-            if !report.ok() {
-                return Err(report.to_json().to_string().into());
+            // The app is read while it is signed, so the output only gets its name at the end: it may be the
+            // input itself, also through a link.
+            let unfinished = format!("{output}.{}.part", std::process::id());
+            let result = finish(job, Path::new(&unfinished), app.redirects_app_groups)
+                .and_then(|()| Ok(std::fs::rename(&unfinished, output)?));
+            if result.is_err() {
+                let _ = std::fs::remove_file(&unfinished);
             }
+            result?;
         }
         _ => return Err("see the top of examples/sign.rs for how to call this".into()),
     }
