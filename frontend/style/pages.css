@@ -735,8 +735,22 @@
   display: grid;
   min-height: 100vh;
   min-height: 100dvh;
-  padding: 32px 20px;
+  padding: 72px 20px;
   place-items: center;
+}
+
+.alone .brand {
+  left: 24px;
+  padding: 0;
+  position: absolute;
+  top: 20px;
+}
+
+@media (max-width: 799.98px) {
+  .alone .brand {
+    left: 16px;
+    top: 16px;
+  }
 }
 
 .alone main {
@@ -749,11 +763,6 @@
   border: 1px solid var(--line);
   border-radius: 24px;
   padding: 32px;
-}
-
-.login .brand {
-  margin-bottom: 32px;
-  padding: 0;
 }
 
 .login > p {

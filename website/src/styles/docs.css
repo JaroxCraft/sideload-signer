@@ -49,10 +49,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Header */
+/* Header. Its invisible border would move the logo up by half a pixel. */
+.page > .header {
+  border-bottom: 0;
+}
 .site-title {
   gap: 8px;
   font-size: 1rem;
+  line-height: 24px;
   color: var(--text);
 }
 .site-title img {

@@ -4,7 +4,6 @@
 use maud::{DOCTYPE, Html, html};
 
 use super::layout::brand_mark;
-use super::parts::icon;
 use crate::web::Site;
 
 pub fn reference(site: &Site) -> Html {
@@ -25,7 +24,7 @@ pub fn reference(site: &Site) -> Html {
             }
             body {
                 header class="bar" {
-                    a class="bar-home" href="/" { (icon!("chevron-left")) (brand_mark()) "Sideload Signer" }
+                    a class="bar-home" href="/" { (brand_mark()) "Sideload Signer" }
                     a class="bar-link" href="/settings/access" { "Get a token" }
                 }
                 main id="reference" { p class="bar-wait" { "Loading the API documentation" } }

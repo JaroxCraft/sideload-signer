@@ -107,10 +107,8 @@ code {
   align-items: center;
   justify-content: space-between;
   height: 3.5rem;
-  /* Centres the logo at the same height as the one in the docs header. */
-  padding-bottom: 2px;
 }
-/* The logo sits where Starlight puts it in the docs, so it does not jump between the two. */
+/* The logo sits where it is in the docs and in the app (frontend/style/frame.css), so it never jumps. */
 @media (min-width: 50rem) {
   .bar {
     height: 4rem;
@@ -125,9 +123,8 @@ code {
   gap: 8px;
   font-size: 16px;
   font-weight: 600;
+  line-height: 24px;
   text-decoration: none;
-}
-.wordmark {
   white-space: nowrap;
 }
 .wordmark svg {

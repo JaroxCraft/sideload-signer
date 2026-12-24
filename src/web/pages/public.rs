@@ -5,7 +5,7 @@ use std::sync::Arc;
 use maud::{Html, html};
 
 use super::format::{bytes, date, urgency};
-use super::layout::{alone, brand_mark};
+use super::layout::alone;
 use super::parts::{build_icon, insecure_note};
 use super::settings::DOCS;
 use crate::library::Build;
@@ -38,7 +38,6 @@ pub fn login(site: &Site, setup: bool, code: Option<&str>, next: &str, failed: u
         "Log in · Sideload Signer",
         "login",
         html! {
-            div class="brand" { (brand_mark()) "Sideload Signer" }
             h1 { @if setup { "Choose a password" } @else { "Log in" } }
             @if code.is_some() {
                 p { "It protects this service. Then we set up signing together, step by step." }

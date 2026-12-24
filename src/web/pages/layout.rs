@@ -159,6 +159,9 @@ pub fn health(site: &Arc<Site>) -> Html {
 pub fn alone(site: &Site, title: &str, class: &str, content: Html) -> Html {
     html! {
         (DOCTYPE)
-        html lang="en" { head { (head(site, title)) } body class="alone" { main class=(class) { (content) } } }
+        html lang="en" { head { (head(site, title)) } body class="alone" {
+            header class="brand" { (brand_mark()) "Sideload Signer" }
+            main class=(class) { (content) }
+        } }
     }
 }
