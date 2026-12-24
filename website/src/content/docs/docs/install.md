@@ -34,7 +34,7 @@ ssh -L 8000:localhost:8000 <user>@<your server>
 
 ## If it asks for a setup code
 
-An instance that already holds credentials, an API token or apps, but has no password, asks for a one-time code. This happens after you [reset the password](/docs/configuration/#reset-a-forgotten-password). Read the code on your server:
+An instance that already holds credentials, an API token, apps or jobs, but has no password, asks for a one-time code. This happens after you [reset the password](/docs/configuration/#reset-a-forgotten-password). Read the code on your server:
 
 ```sh
 docker compose exec -u app sideload-signer cat /data/private/setup-code

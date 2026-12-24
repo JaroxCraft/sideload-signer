@@ -2,7 +2,7 @@
 // button is pressed, and what was saved can be taken back.
 import { message, post } from "./api";
 import { ask, toast } from "./dialog";
-import { isStillOn, visit } from "./navigate";
+import { stay, visit } from "./navigate";
 
 type Control = HTMLInputElement | HTMLSelectElement;
 
@@ -59,9 +59,11 @@ export function discard() {
 }
 
 async function store(values: FormData, done: string, undo?: FormData, from = location.pathname) {
-  await post("/api/settings", values);
   // On another page there may be a form with changes of its own.
-  if (isStillOn(from)) {
+  const isHere = stay();
+  const shown = location.pathname === from;
+  await post("/api/settings", values);
+  if (shown && isHere()) {
     document.querySelector("form.changed")?.classList.remove("changed");
     await visit(from, "replace");
   }

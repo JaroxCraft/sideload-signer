@@ -285,9 +285,10 @@ impl Settings {
         Ok(pending)
     }
 
-    /// Nothing worth protecting is stored yet: no credentials, no token and no apps.
+    /// Nothing worth protecting is stored yet: no credentials, no token, no apps and no jobs.
     pub fn is_fresh(&self) -> bool {
-        let no_apps = std::fs::read_dir(self.builds_dir()).is_ok_and(|mut apps| apps.next().is_none());
+        let is_empty = |folder: PathBuf| std::fs::read_dir(folder).is_ok_and(|mut files| files.next().is_none());
+        let no_apps = is_empty(self.builds_dir()) && is_empty(self.jobs_dir());
         self.cert_p12.is_none() && self.asc_key_file.is_none() && self.api_token.is_empty() && no_apps
     }
 

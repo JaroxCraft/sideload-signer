@@ -8,12 +8,19 @@ const PAGES = /^\/($|jobs|builds|settings|status)/;
 let loading: AbortController | undefined;
 /** Another page than the one that is shown is on its way. */
 let leaving = false;
+/** Goes up whenever another page takes the place of the one that is shown. */
+let place = 0;
+
+export const isOn = (path: string) => location.pathname === path && !leaving;
 
 /**
- * Whether the page `from` is still the one people look at. Asked after waiting for the server and before
- * showing something else: nobody is pulled away from the page they went to in the meantime.
+ * To be called before waiting for the server. The answer tells afterwards whether people still look at the
+ * same page: nobody is pulled away from the one they went to in the meantime.
  */
-export const isStillOn = (from: string) => location.pathname === from && !leaving;
+export function stay() {
+  const before = place;
+  return () => place === before && !leaving;
+}
 
 const styleOf = (page: Document) => page.querySelector("link[rel=stylesheet]")?.getAttribute("href");
 
@@ -79,8 +86,10 @@ async function goBack() {
   loading?.abort();
   loading = new AbortController();
   const { signal } = loading;
-  leaving = true;
   const known = left.get(location.pathname + location.search);
+  // A page from memory is there at once and can be used while it is brought up to date.
+  leaving = !known;
+  place++;
   document.dispatchEvent(new Event("page-leave"));
   keep();
   shown = location.pathname + location.search;
@@ -109,6 +118,7 @@ async function goBack() {
     // Without a connection the page from memory stays.
     if (!known) return location.reload();
   }
+  if (leaving) place++; // until now the old page was still there
   leaving = false;
   document.dispatchEvent(new Event("page-ready"));
 }
@@ -139,6 +149,7 @@ export async function visit(url: string, history: "push" | "replace") {
       updateFrame(next);
       if (history === "push") scrollTo({ top: 0, behavior: "instant" });
       shareIcon(from);
+      if (location.pathname !== from) place++;
       leaving = false;
       document.dispatchEvent(new Event("page-ready"));
     };
@@ -174,5 +185,7 @@ addEventListener("popstate", async () => {
   if (await mayLeave()) void visit(wanted, "replace");
 });
 addEventListener("beforeunload", (event) => {
+  // The browser may ask, and whoever stays is still on this page.
+  leaving = false;
   if (unsaved()) event.preventDefault();
 });

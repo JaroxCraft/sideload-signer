@@ -164,12 +164,12 @@ async fn signing(State(site): State<Shared>) -> Html {
 
 /// The iPhones Apple knows, for the setup.
 async fn devices(State(site): State<Shared>, Query(options): Query<Options>) -> Html {
-    let services = site.services.clone();
-    match blocking(move || services.devices(&options.key)).await {
+    let (services, key) = (site.services.clone(), options.key.clone());
+    match blocking(move || services.devices(&key)).await {
         // This was the last thing that was not known, or the account of the page is not in use anymore.
         Some(Ok(_)) if site.services.is_set_up() => setup::outdated(),
         None => setup::outdated(),
-        Some(found) => setup::devices(found),
+        Some(found) => setup::devices(&options.key, found),
     }
 }
 

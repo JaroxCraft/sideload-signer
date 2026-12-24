@@ -135,6 +135,8 @@ fn an_upload_can_be_resumed_after_a_restart() {
     assert_eq!(done.status, 200, "{}", done.text());
     // The browser may not have heard the answer and asks again.
     assert_eq!(owner.post(&format!("{upload}/finish")).json(), done.json());
+    // Signing right away is something else: that job would never be signed by itself.
+    assert_eq!(owner.post_json(&format!("{upload}/finish"), json!({})).status, 409);
     owner.wait_for(done.json()["job"].as_str().unwrap(), &["review"]);
 }
 
@@ -342,6 +344,17 @@ fn only_the_first_visitor_of_an_empty_instance_needs_no_code() {
 }
 
 #[test]
+fn an_instance_with_jobs_does_not_give_its_code_away() {
+    let folder = tempfile::tempdir().unwrap();
+    // In development, apps can be read without credentials, so jobs can be all there is.
+    std::fs::create_dir(folder.path().join("jobs")).unwrap();
+    std::fs::write(folder.path().join("jobs/old.json"), r#"{"id":"old","state":"cancelled"}"#).unwrap();
+    let server = Server::start(Services::build(settings(folder.path(), &[])).unwrap(), true);
+    let code = std::fs::read_to_string(folder.path().join("private/setup-code")).unwrap();
+    assert!(!server.visitor().get("/login").text().contains(code.trim()));
+}
+
+#[test]
 fn the_setup_leads_from_a_key_to_a_signed_app() {
     let folder = tempfile::tempdir().unwrap();
     let apple = Apple::start(1);
@@ -354,9 +367,9 @@ fn the_setup_leads_from_a_key_to_a_signed_app() {
     let requests = |start: &str| {
         apple.account.lock().unwrap().requests.iter().filter(|request| request.starts_with(start)).count()
     };
-    let certificate = || owner.post("/api/setup/certificate");
+    let certificate = || owner.post(CREATE_CERTIFICATE);
     assert!(owner.get("/").text().contains("Connect your Apple account"));
-    assert_eq!((server.visitor().post("/api/setup/certificate").status, certificate().status), (401, 400));
+    assert_eq!((server.visitor().post(CREATE_CERTIFICATE).status, certificate().status), (401, 400));
 
     // A key Apple refuses is not stored.
     let key = credentials(TEAM).p8;
@@ -377,15 +390,21 @@ fn the_setup_leads_from_a_key_to_a_signed_app() {
     apple.account.lock().unwrap().refuse.push(("POST /v1/certificates".into(), 409, full));
     assert!(certificate().text().contains("You already have a certificate. Revoke"));
     assert!(!server.services.ready());
+    // A page that still shows another account changes nothing in this one.
+    let outdated = owner.post("/api/setup/certificate?key=OLD");
+    assert_eq!((outdated.status, outdated.text().contains("Another team key")), (400, true));
     let made = certificate();
     assert_eq!(made.status, 200, "{}", made.text());
     assert_eq!((certificate().status, requests("POST /v1/certificates")), (400, 2));
     assert_eq!(server.services.active().identity.as_ref().unwrap().team_id, TEAM);
 
     assert!(owner.get("/partials/devices?key=KEY").text().contains("UDID"));
-    let device = |udid: &str| owner.post_json("/api/setup/device", json!({"name": "My iPhone", "udid": udid})).status;
-    assert_eq!((device("00008110"), requests("POST /v1/devices")), (400, 0));
-    assert_eq!(device(" 00008110-000A1B2C3D4E5F60 "), 200);
+    let device = |key: &str, udid: &str| {
+        owner.post_json(&format!("/api/setup/device?key={key}"), json!({"name": "My iPhone", "udid": udid})).status
+    };
+    assert_eq!((device("KEY", "00008110"), requests("POST /v1/devices")), (400, 0));
+    assert_eq!((device("OLD", "00008110-000A1B2C3D4E5F60"), requests("POST /v1/devices")), (400, 0));
+    assert_eq!(device("KEY", " 00008110-000A1B2C3D4E5F60 "), 200);
     assert!(owner.get("/partials/devices?key=KEY").text().contains("1 device: My iPhone"));
     assert!(owner.get("/").text().contains("Set the address"));
     assert_eq!(save(&owner, &[("PUBLIC_URL", "https://sign.example")], &[]).status, 200);
@@ -424,6 +443,9 @@ fn only_one_first_password_wins() {
     }
 }
 
+/// As the page of [`with_team_key`] asks for it.
+const CREATE_CERTIFICATE: &str = "/api/setup/certificate?key=KEY";
+
 /// A server whose settings hold a team key, but no certificate yet.
 fn with_team_key(folder: &std::path::Path, more: &[(&str, &str)]) -> (Server, Apple) {
     let apple = Apple::start(1);
@@ -449,13 +471,13 @@ fn a_new_certificate_never_replaces_newer_settings_and_is_not_lost() {
     let uploaded = credentials("OTHER").p12;
     let upload = move || change(&services, &[("CERT_P12_PASSWORD", EXPORT_PASSWORD)], vec![("CERT_P12", uploaded)]);
     apple.account.lock().unwrap().meanwhile = Some(("POST /v1/certificates".into(), Box::new(upload)));
-    let answer = owner.post("/api/setup/certificate");
+    let answer = owner.post(CREATE_CERTIFICATE);
     assert_eq!((answer.status, answer.text().contains("changed somewhere else")), (400, true));
     assert_eq!(server.services.active().identity.as_ref().unwrap().team_id, "OTHER");
 
     // Once there is room for it, the one Apple already made is used.
     assert_eq!(save(&owner, &[("remove_CERT_P12", "on")], &[]).status, 200);
-    let answer = owner.post("/api/setup/certificate");
+    let answer = owner.post(CREATE_CERTIFICATE);
     assert_eq!(answer.status, 200, "{}", answer.text());
     assert_eq!(server.services.active().identity.as_ref().unwrap().team_id, TEAM);
     let made =
@@ -471,11 +493,11 @@ fn an_unsaved_certificate_survives_a_switch_to_another_account_and_back() {
     let services = server.services.clone();
     let switch = move || change(&services, &[("ASC_ISSUER_ID", "ANOTHER")], vec![]);
     apple.account.lock().unwrap().meanwhile = Some(("POST /v1/certificates".into(), Box::new(switch)));
-    assert_eq!(owner.post("/api/setup/certificate").status, 400);
+    assert_eq!(owner.post(CREATE_CERTIFICATE).status, 400);
     // The other account gets its own, and the first one is still there afterwards.
-    assert_eq!(owner.post("/api/setup/certificate").status, 200);
+    assert_eq!(owner.post(CREATE_CERTIFICATE).status, 200);
     assert_eq!(save(&owner, &[("remove_CERT_P12", "on"), ("ASC_ISSUER_ID", "ISSUER")], &[]).status, 200);
-    assert_eq!(owner.post("/api/setup/certificate").status, 200);
+    assert_eq!(owner.post(CREATE_CERTIFICATE).status, 200);
     let made =
         apple.account.lock().unwrap().requests.iter().filter(|request| *request == "POST /v1/certificates").count();
     assert_eq!(made, 2);
@@ -496,7 +518,7 @@ fn devices_of_another_account_are_not_shown_and_do_not_finish_the_setup() {
     let folder = tempfile::tempdir().unwrap();
     let (server, apple) = with_team_key(folder.path(), &[]);
     change(&server.services, &[("PUBLIC_URL", "https://sign.example")], vec![]);
-    assert_eq!(server.owner().post("/api/setup/certificate").status, 200);
+    assert_eq!(server.owner().post(CREATE_CERTIFICATE).status, 200);
     server.services.devices("KEY").unwrap().unwrap();
     assert!(server.services.is_set_up());
     // Other settings keep what is known, another account does not.
@@ -647,7 +669,7 @@ fn finishing_an_upload_twice_at_once_makes_one_job() {
 fn a_broken_certificate_can_be_removed() {
     let folder = tempfile::tempdir().unwrap();
     let (server, apple) = with_team_key(folder.path(), &[]);
-    assert_eq!(server.owner().post("/api/setup/certificate").status, 200);
+    assert_eq!(server.owner().post(CREATE_CERTIFICATE).status, 200);
     let file = server.services.active().settings.cert_p12.clone().unwrap();
     drop(server);
     std::fs::remove_file(file).unwrap();
@@ -662,7 +684,7 @@ fn a_broken_certificate_can_be_removed() {
     assert!(owner.get("/settings").text().contains("Remove certificate"));
     assert_eq!(save(&owner, &[("remove_CERT_P12", "on")], &[]).status, 200);
     assert!(owner.get("/").text().contains("Create a certificate"));
-    assert_eq!(owner.post("/api/setup/certificate").status, 200);
+    assert_eq!(owner.post(CREATE_CERTIFICATE).status, 200);
 }
 
 #[test]

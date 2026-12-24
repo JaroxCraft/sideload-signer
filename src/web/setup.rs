@@ -1,7 +1,7 @@
 //! What the setup on the start page needs beyond the settings: a tested key, a certificate and devices.
 //! Only for our own pages, so none of this is in the API documentation.
 
-use axum::extract::{DefaultBodyLimit, Multipart, State};
+use axum::extract::{DefaultBodyLimit, Multipart, Query, State};
 use axum::routing::post;
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -30,8 +30,14 @@ async fn connect(State(site): State<Shared>, form: Multipart) -> Result<Json<Val
     Ok(Json(json!({"ok": true})))
 }
 
-async fn certificate(State(site): State<Shared>) -> Result<Json<Value>> {
-    blocking(move || site.services.create_certificate()).await.map_err(Error::bad_request)?;
+/// The Key ID of the account that the page showed.
+#[derive(Deserialize)]
+struct Account {
+    key: String,
+}
+
+async fn certificate(State(site): State<Shared>, Query(account): Query<Account>) -> Result<Json<Value>> {
+    blocking(move || site.services.create_certificate(&account.key)).await.map_err(Error::bad_request)?;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -47,7 +53,9 @@ fn is_udid(text: &str) -> bool {
     is_hex(text, 40) || text.split_once('-').is_some_and(|(chip, rest)| is_hex(chip, 8) && is_hex(rest, 16))
 }
 
-async fn device(State(site): State<Shared>, Json(device): Json<Device>) -> Result<Json<Value>> {
+async fn device(
+    State(site): State<Shared>, Query(account): Query<Account>, Json(device): Json<Device>,
+) -> Result<Json<Value>> {
     let (name, udid) = (device.name.trim().to_owned(), device.udid.trim().to_owned());
     if name.is_empty() || name.chars().count() > LONGEST_DEVICE_NAME {
         return Err(Error::bad_request("Give the iPhone a name with up to 50 characters."));
@@ -56,6 +64,6 @@ async fn device(State(site): State<Shared>, Json(device): Json<Device>) -> Resul
     if !is_udid(&udid) {
         return Err(Error::bad_request("That is not a UDID. It looks like 00008110-000A1B2C3D4E5F60."));
     }
-    blocking(move || site.services.add_device(&name, &udid)).await.map_err(Error::bad_request)?;
+    blocking(move || site.services.add_device(&account.key, &name, &udid)).await.map_err(Error::bad_request)?;
     Ok(Json(json!({"ok": true})))
 }

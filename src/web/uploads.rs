@@ -372,7 +372,7 @@ async fn cancel_upload(State(site): State<Shared>, Path(id): Path<String>, heade
 /// Finish an upload
 ///
 /// Turns it into a job. With settings in the body the app is signed right away; `{}` takes the standard ones. Without a body the
-/// job reads the app and waits for its settings. Asking again gives the same answer.
+/// job reads the app and waits for its settings. The same request again gives the same answer.
 #[utoipa::path(post, path = "/api/uploads/{id}/finish", tag = "Uploads", params(("id" = String, Path, description = "Id of the upload, from its address")), request_body(content = Option<SigningOptions>, example = json!({})), responses((status = 200, description = "The job", body = Queued), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
 async fn finish_upload(
     State(site): State<Shared>, Path(id): Path<String>, options: Option<Json<Map<String, Value>>>,
@@ -382,7 +382,8 @@ async fn finish_upload(
     if options.as_ref().is_some_and(|options| *options != options.clone().without_attachments()) {
         return Err(Error::bad_request("Tweaks and icons can only be added to a job that waits for its settings"));
     }
-    if options.is_some() || !site.inspection_only() {
+    let sign_now = options.is_some();
+    if sign_now || !site.inspection_only() {
         site.require_signing()?;
     }
     // The hand-over moves the file away, so a job without one is already on its way. Asked again after a
@@ -393,6 +394,10 @@ async fn finish_upload(
         && !handed_over()
     {
         return Err(error);
+    }
+    // Handed over before, but without settings. Whoever wants it signed right away would wait forever.
+    if sign_now && site.services.store.get(&id).is_some_and(|job| job.lock().review_requested) {
+        return Err(Error::conflict(format!("This job waits for its settings. Send them to /api/jobs/{id}/options.")));
     }
     Ok(Queued::new(id))
 }

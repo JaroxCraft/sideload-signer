@@ -113,7 +113,7 @@ pub fn setup(site: &Arc<Site>) -> Html {
             (step(state(active.identity.is_some(), has_key), "Get a certificate", "Apple's proof that apps come from you. This service can make one in your account and keeps its key on this server.", "More about certificates", html! {
                 @if let Some(identity) = &active.identity { (good(html! { (identity.common_name) ", valid until " (date(identity.expires)) })) }
                 @else if has_key {
-                    @if can_create { (form("/api/setup/certificate", false, html! {}, "Create a certificate", "Creating it at Apple")) }
+                    @if can_create { (form(&create_certificate(&settings.asc_key_id), false, html! {}, "Create a certificate", "Creating it at Apple")) }
                     @else if settings.cert_p12.is_some() {
                         p class="bad" { "The stored certificate cannot be used." }
                         @if !file_locked { p { "Choose another one, or remove it in " a href="/settings" { "Settings" } " to create a new one." } }
@@ -141,13 +141,18 @@ pub fn setup(site: &Arc<Site>) -> Html {
     }
 }
 
+/// Where to ask for a certificate in the account of this team key.
+pub fn create_certificate(key_id: &str) -> String {
+    format!("/api/setup/certificate?key={}", encoded(key_id))
+}
+
 /// Makes the page around it load again, because it would show something else by now.
 pub fn outdated() -> Html {
     html! { span data-outdated {} }
 }
 
-/// The devices in the account, and a form to add one.
-pub fn devices(found: Result<Vec<Value>, String>) -> Html {
+/// The devices in the account of this team key, and a form to add one.
+pub fn devices(key_id: &str, found: Result<Vec<Value>, String>) -> Html {
     let found = match found {
         Ok(found) => found,
         Err(error) => return html! { p class="bad" { (error) } },
@@ -155,7 +160,7 @@ pub fn devices(found: Result<Vec<Value>, String>) -> Html {
     let names: Vec<&str> = found.iter().filter_map(|device| device["attributes"]["name"].as_str()).collect();
     let add = html! {
         p { "Connect the iPhone to a computer and open it in Finder, the Apple Devices app or iTunes. Click the line below its name until you see the UDID." }
-        (form("/api/setup/device", true, html! { div class="fields" {
+        (form(&format!("/api/setup/device?key={}", encoded(key_id)), true, html! { div class="fields" {
             (field("device-name", "Name", html! { input id="device-name" name="name" maxlength="50" placeholder="My iPhone" autocomplete="off" required; }))
             (field("device-udid", "UDID", html! { input id="device-udid" name="udid" placeholder="00008110-000A1B2C3D4E5F60" autocomplete="off" autocapitalize="off" spellcheck="false" required; }))
         } p class="hint" { "Apple allows 100 iPhones a year. Removing one does not free its place before your membership renews." } }, "Register", "Registering"))

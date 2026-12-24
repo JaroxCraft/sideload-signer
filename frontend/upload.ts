@@ -1,7 +1,7 @@
 // Uploading an IPA in pieces (tus 1.0). The transfer belongs to the tab: pages change around it. After
 // a reload it goes on once the same file is chosen.
 import { OWN_PAGE, message, post } from "./api";
-import { isStillOn, visit } from "./navigate";
+import { stay, visit } from "./navigate";
 
 const KEY = "ipa-upload";
 const TUS = { ...OWN_PAGE, "Tus-Resumable": "1.0.0" };
@@ -121,7 +121,7 @@ async function handOver(current: Transfer) {
   note = "Opening the app";
   save();
   render();
-  const from = location.pathname;
+  const isHere = stay();
   const { job, url } = await post<{ job: string; url: string }>(current.path + "/finish");
   if (transfer !== current) return void (await post(`/api/jobs/${job}/cancel`)); // cancelled too late to stop it
   current.next = url;
@@ -129,7 +129,7 @@ async function handOver(current: Transfer) {
   save();
   // Someone who is filling in a form stays there and gets a button instead.
   const free = !document.querySelector("form#options, form.changed");
-  if (isStillOn(from) && free) void visit(current.next, "push");
+  if (isHere() && free) void visit(current.next, "push");
 }
 
 /** Bring the transfer to its end from wherever it stands. */

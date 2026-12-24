@@ -9,7 +9,7 @@ import { message, send } from "./api";
 import { ask, showToken, tell } from "./dialog";
 import { followJob } from "./job";
 import { morphInside } from "./morph";
-import { isStillOn, visit } from "./navigate";
+import { isOn, stay, visit } from "./navigate";
 import { attach, backToStandard, submitOptions, updateOverview } from "./review";
 import { discard, removeCredential, saveSettings, updateSaveBar, useStandard } from "./settings";
 import { checkAddress, nameAddressButton, readKeyId, showChosen, submitStep, warnIfInsecure } from "./setup";
@@ -39,7 +39,7 @@ async function load(box: HTMLElement) {
     if (!box.isConnected) return;
     if (box.matches("a")) return void (box.outerHTML = html);
     box.innerHTML = html;
-    if (box.querySelector("[data-outdated]")) return void (isStillOn("/") && visit("/", "replace"));
+    if (box.querySelector("[data-outdated]")) return void (isOn("/") && visit("/", "replace"));
     ready(box);
   } catch (error) {
     if (box.isConnected) box.textContent = message(error);
@@ -72,7 +72,7 @@ async function refreshRunning() {
     const before = list.querySelectorAll("li").length;
     morphInside(list, html);
     // One is finished: the start page has news.
-    if (list.querySelectorAll("li").length < before && isStillOn("/")) void visit("/", "replace");
+    if (list.querySelectorAll("li").length < before && isOn("/")) void visit("/", "replace");
   } catch {
     // The next round tries again.
   }
@@ -100,20 +100,22 @@ async function act(button: HTMLButtonElement) {
   const { confirm, explain, yes, no, go, post, delete: remove } = button.dataset;
   if (confirm && !(await ask(confirm, explain, yes, no))) return;
   button.disabled = true;
-  const from = location.pathname;
+  const isHere = stay();
   try {
     if ("token" in button.dataset) {
       const { token } = await send<{ token: string }>("POST", "/api/token");
       await showToken(token);
-      if (isStillOn(from)) await visit(from, "replace");
+      if (isHere()) await visit(location.pathname, "replace");
       return;
     }
     const answer = await send<{ url?: string }>(remove ? "DELETE" : "POST", remove ?? post!);
     const target = answer.url ?? go;
-    if (target && isStillOn(from)) await visit(target, "push");
+    if (target && isHere()) await visit(target, "push");
   } catch (error) {
-    button.disabled = false;
     void tell("That didn't work", message(error));
+  } finally {
+    // Also after success: going back shows the same button again.
+    button.disabled = false;
   }
 }
 

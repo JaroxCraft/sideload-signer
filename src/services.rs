@@ -21,6 +21,7 @@ use crate::pipeline::Runner;
 /// Asking Apple takes seconds, so the answer is reused for a while.
 const STATUS_LIFETIME: Duration = Duration::from_secs(300);
 const UNFINISHED_JOBS: &str = "Finish or cancel pending jobs before changing settings.";
+const OTHER_ACCOUNT: &str = "Another team key is in use by now. Reload the page and try again.";
 
 /// The settings in effect with what was built from them. Replaced as a whole when settings change.
 pub struct Active {
@@ -266,11 +267,15 @@ impl Services {
         self.change(&before, changes, uploads)
     }
 
-    /// Have Apple make a certificate for a new key, and use it.
-    pub fn create_certificate(&self) -> Result<(), String> {
+    /// Have Apple make a certificate for a new key, and use it. Only in the account of the team key `key_id`,
+    /// which is the one people saw when they asked for it.
+    pub fn create_certificate(&self, key_id: &str) -> Result<(), String> {
         let mut unsaved = self.unsaved_certificates.lock().unwrap();
         let before = self.active();
         let settings = &before.settings;
+        if settings.asc_key_id != key_id {
+            return Err(OTHER_ACCOUNT.into());
+        }
         if settings.cert_p12.is_some() {
             return Err("There already is a certificate. Remove it in Settings first.".into());
         }
@@ -307,8 +312,12 @@ impl Services {
         Ok(Issued { p12, password })
     }
 
-    pub fn add_device(&self, name: &str, udid: &str) -> Result<(), String> {
+    /// Register a device in the account of the team key `key_id`. Its place there cannot be taken back.
+    pub fn add_device(&self, key_id: &str, name: &str, udid: &str) -> Result<(), String> {
         let active = self.active();
+        if active.settings.asc_key_id != key_id {
+            return Err(OTHER_ACCOUNT.into());
+        }
         self.apple(&active)?.add_device(name, udid).map_err(|error| error.detail)?;
         active.has_devices.store(true, Ordering::Release);
         self.forget_status();

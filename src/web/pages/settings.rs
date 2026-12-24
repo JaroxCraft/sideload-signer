@@ -146,7 +146,7 @@ pub fn signing(site: &Site) -> Html {
                 }
                 @if has_key && settings.can_create_certificate() {
                     div class="current" { b { "No certificate" } p { "This service can make one in your Apple account, or you add your own." } }
-                    div class="actions" { button type="button" class="button" data-post="/api/setup/certificate" data-go="/settings" { "Create a certificate" } }
+                    div class="actions" { button type="button" class="button" data-post=(super::setup::create_certificate(&settings.asc_key_id)) data-go="/settings" { "Create a certificate" } }
                 }
                 (replace(active.identity.is_some(), "Replace the certificate", ".p12", html! {
                     div class="field wide" { (named("CERT_P12", "Distribution certificate (.p12)"))

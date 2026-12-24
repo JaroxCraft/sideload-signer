@@ -1,6 +1,6 @@
 // The setup on the start page. Each step is a small form of its own.
 import { message, post } from "./api";
-import { isStillOn, visit } from "./navigate";
+import { stay, visit } from "./navigate";
 
 /** Send a step, then show the page again: it knows what is next. */
 export async function submitStep(form: HTMLFormElement) {
@@ -11,17 +11,18 @@ export async function submitStep(form: HTMLFormElement) {
   // An address is only saved from the page it opens. That proves it works, and nobody is locked out: with
   // an HTTPS address the login no longer works over HTTP.
   const address = form.querySelector<HTMLInputElement>("[data-address]")?.value;
-  if (address && new URL(address).origin !== location.origin)
-    return location.assign("https://" + new URL(address).host);
+  if (address && new URL(address).origin !== location.origin) return location.assign(address);
   button.disabled = true;
   button.textContent = button.dataset.busyText!;
   problem.textContent = "";
-  const from = location.pathname;
+  const isHere = stay();
   try {
     await post(form.getAttribute("action")!, "json" in form.dataset ? Object.fromEntries(values) : values);
-    if (isStillOn(from)) await visit("/", "replace");
+    if (isHere()) await visit("/", "replace");
   } catch (error) {
     problem.textContent = message(error);
+  } finally {
+    // Also after success: going back shows the same form again.
     button.disabled = false;
     button.textContent = name;
   }
@@ -57,7 +58,9 @@ export function checkAddress() {
   }
   if (!field) return;
   if (differs) field.closest("details")!.open = true;
-  if (location.protocol === "https:" && (differs || !field.value)) field.value = location.origin;
+  // With its path, which a proxy may need.
+  const here = (location.origin + location.pathname).replace(/\/+$/, "");
+  if (location.protocol === "https:" && (differs || !field.value)) field.value = here;
   nameAddressButton(field);
 }
 
