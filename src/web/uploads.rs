@@ -372,7 +372,7 @@ async fn cancel_upload(State(site): State<Shared>, Path(id): Path<String>, heade
 /// Finish an upload
 ///
 /// Turns it into a job. With settings in the body the app is signed right away; `{}` takes the standard ones. Without a body the
-/// job reads the app and waits for its settings. The same request again gives the same answer.
+/// job reads the app and waits for its settings. The same request again names the same job.
 #[utoipa::path(post, path = "/api/uploads/{id}/finish", tag = "Uploads", params(("id" = String, Path, description = "Id of the upload, from its address")), request_body(content = Option<SigningOptions>, example = json!({})), responses((status = 200, description = "The job", body = Queued), (status = "4XX", description = "Not possible; `detail` says why", body = ErrorBody)))]
 async fn finish_upload(
     State(site): State<Shared>, Path(id): Path<String>, options: Option<Json<Map<String, Value>>>,
@@ -389,17 +389,19 @@ async fn finish_upload(
     // The hand-over moves the file away, so a job without one is already on its way. Asked again after a
     // failure, because another request may have done it at the same time.
     let handed_over = || site.services.store.get(&id).is_some() && !site.uploads.root.join(&id).join("file").exists();
-    if !handed_over()
-        && let Err(error) = check_and_hand_over(site.clone(), id.clone(), options).await
-        && !handed_over()
-    {
-        return Err(error);
+    let mut created = false;
+    if !handed_over() {
+        match check_and_hand_over(site.clone(), id.clone(), options).await {
+            Ok(()) => created = true,
+            Err(error) if !handed_over() => return Err(error),
+            Err(_) => {}
+        }
     }
     // Handed over before, but without settings. Whoever wants it signed right away would wait forever.
     if sign_now && site.services.store.get(&id).is_some_and(|job| job.lock().review_requested) {
         return Err(Error::conflict(format!("This job waits for its settings. Send them to /api/jobs/{id}/options.")));
     }
-    Ok(Queued::new(id))
+    Ok(Queued::new(id, created))
 }
 
 async fn check_and_hand_over(site: Shared, id: String, options: Option<SigningOptions>) -> Result<()> {

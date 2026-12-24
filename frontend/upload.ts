@@ -123,8 +123,12 @@ async function handOver(current: Transfer) {
   save();
   render();
   const isHere = stay();
-  const { job, url } = await post<{ job: string; url: string }>(current.path + "/finish");
-  if (transfer !== current) return void (await post(`/api/jobs/${job}/cancel`)); // cancelled too late to stop it
+  const { job, url, created } = await post<{ job: string; url: string; created: boolean }>(current.path + "/finish");
+  if (transfer !== current) {
+    // Cancelled too late to stop it. A job that another program made from this upload stays.
+    if (created) await post(`/api/jobs/${job}/cancel`);
+    return;
+  }
   current.next = url;
   note = "";
   save();

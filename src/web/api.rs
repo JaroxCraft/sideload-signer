@@ -80,11 +80,13 @@ pub struct Queued {
     /// Path of its page.
     #[schema(example = "/jobs/20261223-101500-a1b2c3")]
     pub url: String,
+    /// Whether this request made it. An earlier one may have.
+    pub created: bool,
 }
 
 impl Queued {
-    pub fn new(id: String) -> Json<Queued> {
-        Json(Queued { url: format!("/jobs/{id}"), job: id })
+    pub fn new(id: String, created: bool) -> Json<Queued> {
+        Json(Queued { url: format!("/jobs/{id}"), job: id, created })
     }
 }
 
@@ -408,7 +410,7 @@ async fn sign_again(
         Ok(id)
     })
     .await?;
-    Ok(Queued::new(job))
+    Ok(Queued::new(job, true))
 }
 
 /// Delete a signed app

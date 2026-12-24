@@ -134,7 +134,9 @@ fn an_upload_can_be_resumed_after_a_restart() {
     let done = owner.post(&format!("{upload}/finish"));
     assert_eq!(done.status, 200, "{}", done.text());
     // The browser may not have heard the answer and asks again.
-    assert_eq!(owner.post(&format!("{upload}/finish")).json(), done.json());
+    let again = owner.post(&format!("{upload}/finish")).json();
+    assert_eq!(again["job"], done.json()["job"]);
+    assert_eq!((&done.json()["created"], &again["created"]), (&json!(true), &json!(false)));
     // Signing right away is something else: that job would never be signed by itself.
     assert_eq!(owner.post_json(&format!("{upload}/finish"), json!({})).status, 409);
     owner.wait_for(done.json()["job"].as_str().unwrap(), &["review"]);
@@ -679,14 +681,17 @@ fn finishing_an_upload_twice_at_once_makes_one_job() {
     for _ in 0..10 {
         let upload = owner.create_upload(data.len());
         assert_eq!(owner.append(&upload, "0", &data).status, 204);
-        let finish = || owner.post(&format!("{upload}/finish")).status;
-        let (first, second) = std::thread::scope(|scope| {
+        let finish = || owner.post(&format!("{upload}/finish"));
+        let answers = std::thread::scope(|scope| {
             let other = scope.spawn(finish);
-            (finish(), other.join().unwrap())
+            [finish(), other.join().unwrap()]
         });
-        // The slower one either hears the same or that the other is still at it.
-        assert!([first, second].iter().all(|status| [200, 423].contains(status)), "{first} {second}");
-        assert!([first, second].contains(&200));
+        // The slower one either hears of the same job or that the other is still at it.
+        let statuses = answers.each_ref().map(|answer| answer.status);
+        assert!(statuses.iter().all(|status| [200, 423].contains(status)), "{statuses:?}");
+        // Only the one that made the job may cancel it.
+        let makers = answers.iter().filter(|answer| answer.status == 200 && answer.json()["created"] == true);
+        assert_eq!(makers.count(), 1);
     }
     assert_eq!(server.services.store.all().len(), 10);
 }
