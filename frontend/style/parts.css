@@ -842,6 +842,7 @@ dialog .actions {
   }
 
   .tabs a:hover,
+  .links a:hover,
   .back:hover,
   .file:hover {
     color: var(--ink);

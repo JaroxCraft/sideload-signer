@@ -7,6 +7,7 @@ use maud::{DOCTYPE, Html, html};
 
 use super::format::bytes;
 use super::parts::{icon, job_icon, text};
+use super::settings::{DOCS, PROJECT};
 use crate::jobs::JobState;
 use crate::web::Site;
 
@@ -58,7 +59,13 @@ pub fn shell(site: &Arc<Site>, title: &str, place: Place, content: Html) -> Html
                     }
                     div id="running" class="running" data-refresh="/partials/running" { (running(site)) }
                     (transfer())
-                    div id="health" class="health" { (health(site)) }
+                    footer {
+                        div class="links" {
+                            a class="leaves" href={ (DOCS) "/" } target="_blank" rel="noopener" { "Docs" (icon!("arrow-up-right")) }
+                            a class="leaves" href=(PROJECT) target="_blank" rel="noopener" { "GitHub" (icon!("arrow-up-right")) }
+                        }
+                        div id="health" class="health" { (health(site)) }
+                    }
                 }
                 main class="page" {
                     @if site.inspection_only() {

@@ -63,13 +63,14 @@
   color: var(--ink);
 }
 
-.tabs .leaves {
+/* A link to a tab of its own */
+.leaves {
   align-items: center;
   display: flex;
   gap: 4px;
 }
 
-.tabs .leaves .line {
+.leaves .line {
   height: 14px;
   width: 14px;
 }
@@ -82,8 +83,21 @@
   padding: 8px 12px;
 }
 
-.health {
+.side footer {
   margin-top: auto;
+}
+
+.links {
+  display: flex;
+  gap: 20px;
+  padding: 0 12px;
+}
+
+.links a {
+  color: var(--muted);
+  font-size: 14px;
+  min-height: 44px;
+  text-decoration: none;
 }
 
 .health a {
@@ -273,7 +287,7 @@
     border-radius: 14px;
   }
 
-  .health {
+  .side footer {
     display: none;
   }
 
