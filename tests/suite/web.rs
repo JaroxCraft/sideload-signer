@@ -491,6 +491,24 @@ fn a_new_certificate_never_replaces_newer_settings_and_is_not_lost() {
 }
 
 #[test]
+fn a_certificate_whose_answer_got_lost_is_found_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, apple) = with_team_key(folder.path(), &[]);
+    let owner = server.owner();
+    apple.account.lock().unwrap().lose_certificate = true;
+    let answer = owner.post(CREATE_CERTIFICATE);
+    assert_eq!((answer.status, answer.text().contains("Try again")), (400, true), "{}", answer.text());
+    assert!(server.services.active().identity.is_none());
+
+    let answer = owner.post(CREATE_CERTIFICATE);
+    assert_eq!(answer.status, 200, "{}", answer.text());
+    assert_eq!(server.services.active().identity.as_ref().unwrap().team_id, TEAM);
+    let made =
+        apple.account.lock().unwrap().requests.iter().filter(|request| *request == "POST /v1/certificates").count();
+    assert_eq!(made, 1);
+}
+
+#[test]
 fn an_unsaved_certificate_survives_a_switch_to_another_account_and_back() {
     let folder = tempfile::tempdir().unwrap();
     let (server, apple) = with_team_key(folder.path(), &[]);

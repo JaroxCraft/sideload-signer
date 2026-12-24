@@ -178,6 +178,11 @@ pub fn new_certificate_request() -> Result<(Vec<u8>, String), String> {
     Ok((pkcs8, pem))
 }
 
+/// Whether a certificate was made for this private key (PKCS#8).
+pub fn is_for_key(certificate: &[u8], pkcs8: &[u8]) -> bool {
+    load_key(pkcs8).is_ok_and(|key| Certificate::parse(certificate).is_some_and(|parsed| key.matches(&parsed)))
+}
+
 fn load_key(pkcs8: &[u8]) -> Result<Key, String> {
     if let Ok(key) = RsaKeyPair::from_pkcs8(pkcs8) {
         return Ok(Key::Rsa(Box::new(key)));

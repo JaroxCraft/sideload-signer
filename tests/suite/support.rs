@@ -288,6 +288,9 @@ pub struct Account {
     pub meanwhile: Option<(String, Box<dyn FnOnce() + Send>)>,
     /// Until when new profiles are valid.
     pub expires: String,
+    /// Apple makes the next certificate, but its answer comes without it.
+    pub lose_certificate: bool,
+    certificate: String,
     created: usize,
 }
 
@@ -372,14 +375,20 @@ impl Account {
         let profile = |id: &str| self.profiles.iter().find(|profile| profile.id == id).cloned();
         let ids = |ids: &[String]| ids.iter().map(|id| json!({"id": id})).collect();
         match (method, parts.as_slice()) {
-            ("GET", ["certificates"]) => list(vec![json!({"id": "CERT", "attributes": {"serialNumber": self.serial}})]),
+            ("GET", ["certificates"]) => {
+                let attributes = json!({"serialNumber": self.serial, "certificateContent": self.certificate});
+                list(vec![json!({"id": "CERT", "attributes": attributes})])
+            }
             ("POST", ["certificates"]) => {
                 let attributes = &body["data"]["attributes"];
                 assert_eq!(attributes["certificateType"], "DISTRIBUTION");
                 let certificate = answer_request(attributes["csrContent"].as_str().unwrap());
                 self.serial = "C5".into();
-                let content = base64::engine::general_purpose::STANDARD.encode(certificate);
-                (201, json!({"data": {"id": "CERT", "attributes": {"certificateContent": content}}}))
+                self.certificate = base64::engine::general_purpose::STANDARD.encode(certificate);
+                if std::mem::take(&mut self.lose_certificate) {
+                    return (201, json!({"data": {"id": "CERT"}}));
+                }
+                (201, json!({"data": {"id": "CERT", "attributes": {"certificateContent": self.certificate}}}))
             }
             ("POST", ["devices"]) => {
                 let attributes = &body["data"]["attributes"];

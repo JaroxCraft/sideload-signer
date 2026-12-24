@@ -34,10 +34,12 @@ pub struct Active {
     has_devices: Arc<AtomicBool>,
 }
 
-/// A certificate Apple made that is not saved yet, with its key.
-struct Issued {
-    p12: Vec<u8>,
-    password: String,
+/// A certificate that Apple was asked for and that is not saved yet.
+struct Requested {
+    key: Vec<u8>,
+    request: String,
+    /// None after an error. Apple may still have made it, so the next try looks for it first.
+    certificate: Option<Vec<u8>>,
 }
 
 /// The certificate, the Apple account and this service. Without credentials only `configured` is there.
@@ -134,7 +136,7 @@ pub struct Services {
     gate: RwLock<()>,
     /// Held while a certificate is made, so a second click does not make another one. Keeps those that could
     /// not be saved for the next try, by Issuer ID, as an account only has room for a few.
-    unsaved_certificates: Mutex<BTreeMap<String, Issued>>,
+    unsaved_certificates: Mutex<BTreeMap<String, Requested>>,
 }
 
 impl Services {
@@ -287,29 +289,44 @@ impl Services {
             return Err(UNFINISHED_JOBS.into());
         }
         let issuer = &settings.asc_issuer_id;
-        if !unsaved.contains_key(issuer) {
-            unsaved.insert(issuer.clone(), self.request_certificate(&before)?);
-        }
-        let made = &unsaved[issuer];
-        let changes = Values::from([("CERT_P12_PASSWORD".into(), made.password.clone())]);
-        self.change(&before, changes, BTreeMap::from([("CERT_P12".into(), made.p12.clone())]))?;
+        let certificate = self.request_certificate(&before, &mut unsaved)?;
+        let password = crate::random_hex::<16>();
+        let p12 = pkcs12::write(&unsaved[issuer].key, &certificate, &password)?;
+        let changes = Values::from([("CERT_P12_PASSWORD".into(), password)]);
+        self.change(&before, changes, BTreeMap::from([("CERT_P12".into(), p12)]))?;
         unsaved.remove(issuer);
         Ok(())
     }
 
-    fn request_certificate(&self, active: &Active) -> Result<Issued, String> {
+    /// The certificate for the key in `unsaved`, which gets a new key if there is none for this account.
+    fn request_certificate(
+        &self, active: &Active, unsaved: &mut BTreeMap<String, Requested>,
+    ) -> Result<Vec<u8>, String> {
         let apple = self.apple(active)?;
-        let (key, request) = new_certificate_request()?;
-        let certificate = apple.create_certificate(&request).map_err(|error: ApiError| match error.status {
-            409 => format!(
-                "{} Revoke a certificate you no longer use in the developer portal, or add your existing one as .p12.",
-                error.detail
-            ),
-            _ => error.detail,
-        })?;
-        let password = crate::random_hex::<16>();
-        let p12 = pkcs12::write(&key, &certificate, &password)?;
-        Ok(Issued { p12, password })
+        let issuer = &active.settings.asc_issuer_id;
+        let mut found = None;
+        if let Some(earlier) = unsaved.get(issuer) {
+            found = match &earlier.certificate {
+                None => apple.find_certificate(&earlier.key).map_err(|error| error.detail)?,
+                known => known.clone(),
+            };
+        } else {
+            let (key, request) = new_certificate_request()?;
+            unsaved.insert(issuer.clone(), Requested { key, request, certificate: None });
+        }
+        let certificate = match found {
+            Some(certificate) => certificate,
+            None => apple.create_certificate(&unsaved[issuer].request).map_err(|error: ApiError| match error.status {
+                0 | 500.. => format!("{}. Try again in a moment.", error.detail.trim_end_matches('.')),
+                409 => format!(
+                    "{} Revoke a certificate you no longer use in the developer portal, or add your existing one as .p12.",
+                    error.detail
+                ),
+                _ => error.detail,
+            })?,
+        };
+        unsaved.get_mut(issuer).expect("it was asked for").certificate = Some(certificate.clone());
+        Ok(certificate)
     }
 
     /// Register a device in the account of the team key `key_id`. Its place there cannot be taken back.
