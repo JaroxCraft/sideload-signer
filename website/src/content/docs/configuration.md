@@ -65,7 +65,12 @@ To keep passwords out of `compose.yaml`, use `APP_PASSWORD_FILE` and `CERT_P12_P
 
 ## Reset a forgotten password
 
-This removes the login password and leaves everything else as it is.
+If the password is set outside of the app, change it there:
+
+- **`APP_PASSWORD`:** change the variable, then run `docker compose up -d`.
+- **`APP_PASSWORD_FILE`:** change the password in that file, then run `docker compose restart`.
+
+Otherwise, follow these steps. They remove the login password and leave everything else as it is.
 
 1. Clear the saved password and restart:
 
@@ -77,5 +82,3 @@ This removes the login password and leaves everything else as it is.
    If you changed `DATA_DIR`, use that path instead of `/data`, also in the next step.
 
 2. [Read the setup code](/docs/install/#if-it-asks-for-a-setup-code) and choose a password.
-
-If you set `APP_PASSWORD`, change the variable instead.

@@ -18,10 +18,11 @@ Your own instance has the full reference at `/api`, where you can also try every
 
 ## Sign an app
 
-This script needs `curl` and `jq`. It uploads an IPA, signs it with the standard settings and prints the install page.
+This script needs `curl` and `jq`. It uploads an IPA, signs it with the standard settings and prints the install page. Put your own address and [token](#get-a-token) into the first two lines.
 
 ```sh
 BASE=https://signer.example.com
+TOKEN=sls_…
 AUTH="Authorization: Bearer $TOKEN"
 TUS="Tus-Resumable: 1.0.0"
 
