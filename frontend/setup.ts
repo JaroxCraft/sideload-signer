@@ -2,6 +2,9 @@
 import { message, post } from "./api";
 import { stay, updateFrame, visit } from "./navigate";
 
+/** The last update of the steps. The next one waits for it, so an older page never replaces a newer one. */
+let updating = Promise.resolve();
+
 /** Send a step, then bring the others up to date: the page knows what is next. */
 export async function submitStep(form: HTMLFormElement, ready: (part: ParentNode) => void) {
   const problem = form.querySelector<HTMLElement>("[role=alert]")!;
@@ -21,7 +24,9 @@ export async function submitStep(form: HTMLFormElement, ready: (part: ParentNode
   const isHere = stay();
   try {
     await post(form.getAttribute("action")!, "json" in form.dataset ? Object.fromEntries(values) : values);
-    if (isHere()) await updateSteps(form, ready);
+    const update = updating.then(() => updateSteps(form, ready, isHere));
+    updating = update.catch(() => {});
+    await update;
   } catch (error) {
     problem.textContent = message(error);
   } finally {
@@ -32,8 +37,8 @@ export async function submitStep(form: HTMLFormElement, ready: (part: ParentNode
 }
 
 /** Exchange every step, except others that someone fills in or that are still being sent. */
-async function updateSteps(sent: HTMLFormElement, ready: (part: ParentNode) => void) {
-  const isHere = stay();
+async function updateSteps(sent: HTMLFormElement, ready: (part: ParentNode) => void, isHere: () => boolean) {
+  if (!isHere()) return;
   const sentStep = sent.closest("li")!;
   const response = await fetch("/");
   const page = new DOMParser().parseFromString(await response.text(), "text/html");

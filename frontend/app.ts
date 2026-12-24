@@ -57,9 +57,9 @@ async function load(box: HTMLElement) {
 
 /** Show the setup again once a part of it says that the page is outdated, but not while someone fills it in. */
 function renew() {
-  const mark = document.querySelector("[data-outdated]");
+  const mark = document.querySelector<HTMLElement>("[data-outdated]");
   if (!mark || !isOn("/") || isFillingIn()) return;
-  mark.remove(); // once is enough
+  delete mark.dataset.outdated; // once is enough
   void visit("/", "replace");
 }
 setInterval(renew, 1000);
@@ -90,7 +90,10 @@ async function refreshRunning() {
     const before = list.querySelectorAll("li").length;
     morphInside(list, html);
     // One is finished: the start page has news. They can wait for someone who is typing.
-    if (list.querySelectorAll("li").length < before && isOn("/") && !isFillingIn()) void visit("/", "replace");
+    if (list.querySelectorAll("li").length < before && isOn("/")) {
+      document.querySelector<HTMLElement>(".page")!.dataset.outdated = "";
+      renew();
+    }
   } catch {
     // The next round tries again.
   }
