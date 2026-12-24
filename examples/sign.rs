@@ -67,13 +67,13 @@ fn main() -> Result<(), Failure> {
                 recompress: false,
             };
             // The app is read while it is signed, so the output only gets its name at the end: it may be the
-            // input itself, also through a link.
-            let unfinished = format!("{output}.{}.part", std::process::id());
-            let result = finish(job, Path::new(&unfinished), app.redirects_app_groups)
+            // input itself, also through a link. Nothing can be in a new folder yet.
+            let folder = format!("{output}.{}.part", std::process::id());
+            std::fs::create_dir(&folder)?;
+            let unfinished = Path::new(&folder).join("signed.ipa");
+            let result = finish(job, &unfinished, app.redirects_app_groups)
                 .and_then(|()| Ok(std::fs::rename(&unfinished, output)?));
-            if result.is_err() {
-                let _ = std::fs::remove_file(&unfinished);
-            }
+            let _ = std::fs::remove_dir_all(&folder);
             result?;
         }
         _ => return Err("see the top of examples/sign.rs for how to call this".into()),
