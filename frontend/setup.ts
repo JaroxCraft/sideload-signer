@@ -11,7 +11,10 @@ export async function submitStep(form: HTMLFormElement) {
   // An address is only saved from the page it opens. That proves it works, and nobody is locked out: with
   // an HTTPS address the login no longer works over HTTP.
   const address = form.querySelector<HTMLInputElement>("[data-address]")?.value;
-  if (address && new URL(address).origin !== location.origin) return location.assign(address);
+  if (address && new URL(address).origin !== location.origin) {
+    const { host, pathname } = new URL(address);
+    return location.assign("https://" + host + pathname); // never another kind of address, like javascript:
+  }
   button.disabled = true;
   button.textContent = button.dataset.busyText!;
   problem.textContent = "";
