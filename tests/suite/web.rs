@@ -344,14 +344,19 @@ fn only_the_first_visitor_of_an_empty_instance_needs_no_code() {
 }
 
 #[test]
-fn an_instance_with_jobs_does_not_give_its_code_away() {
-    let folder = tempfile::tempdir().unwrap();
-    // In development, apps can be read without credentials, so jobs can be all there is.
-    std::fs::create_dir(folder.path().join("jobs")).unwrap();
-    std::fs::write(folder.path().join("jobs/old.json"), r#"{"id":"old","state":"cancelled"}"#).unwrap();
-    let server = Server::start(Services::build(settings(folder.path(), &[])).unwrap(), true);
-    let code = std::fs::read_to_string(folder.path().join("private/setup-code")).unwrap();
-    assert!(!server.visitor().get("/login").text().contains(code.trim()));
+fn an_instance_with_jobs_or_uploads_does_not_give_its_code_away() {
+    // In development, apps can be read without credentials, so these can be all there is.
+    for (kept, shown) in [("jobs/old.json", false), ("uploads/20261224-120000-abcdef/file", false), ("", true)] {
+        let folder = tempfile::tempdir().unwrap();
+        if !kept.is_empty() {
+            let file = folder.path().join(kept);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, r#"{"id":"old","state":"cancelled"}"#).unwrap();
+        }
+        let server = Server::start(Services::build(settings(folder.path(), &[])).unwrap(), true);
+        let code = std::fs::read_to_string(folder.path().join("private/setup-code")).unwrap();
+        assert_eq!(server.visitor().get("/login").text().contains(code.trim()), shown, "{kept}");
+    }
 }
 
 #[test]
@@ -592,9 +597,12 @@ fn a_session_that_ended_meanwhile_cannot_save_settings() {
     let other = server.visitor();
     other.login(&[("password", "first password")]);
     let form = SlowForm::start(&server, &other, "/api/settings", "name=\"APP_PASSWORD\"\r\n\r\ntaken over ");
+    let key = SlowForm::start(&server, &other, "/api/setup/key", "name=\"ASC_KEY_ID\"");
     assert_eq!(save(&owner, &[("APP_PASSWORD", "second password")], &[]).status, 200);
     let answer = form.finish();
     assert!(answer.starts_with("HTTP/1.1 401") && !answer.contains("set-cookie"), "{answer}");
+    let answer = key.finish();
+    assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
     assert_eq!(server.visitor().login(&[("password", "second password")]).header("location"), "/");
 }
 

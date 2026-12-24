@@ -275,15 +275,22 @@ async fn logout() -> impl IntoResponse {
 pub async fn save_settings(
     site: &Shared, headers: &HeaderMap, changes: Values, uploads: std::collections::BTreeMap<String, Vec<u8>>,
 ) -> Result<Arc<Auth>, Error> {
+    while_logged_in(site, headers, move |site| save(site, changes, uploads)).await
+}
+
+/// Change something that only the owner may, while nobody can change the password. A request can take long
+/// to arrive. A new password in the meantime ended its session, which must not get back in through a new
+/// cookie, password, token or key.
+pub async fn while_logged_in<T: Send + 'static>(
+    site: &Shared, headers: &HeaderMap, change: impl FnOnce(&Site) -> Result<T, Error> + Send + 'static,
+) -> Result<T, Error> {
     let (site, headers) = (site.clone(), headers.clone());
     blocking(move || {
         let _turn = site.saving.lock().unwrap();
-        // A request can take long to arrive. A new password in the meantime ended its session, which must
-        // not get back in through a new cookie, password or token.
         if !site.auth().is_logged_in(&headers) {
             return Err(Error::new(StatusCode::UNAUTHORIZED, "Not logged in"));
         }
-        save(&site, changes, uploads)
+        change(&site)
     })
     .await
 }

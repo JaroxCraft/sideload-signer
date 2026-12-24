@@ -11,7 +11,7 @@ export async function submitStep(form: HTMLFormElement) {
   // An address is only saved from the page it opens. That proves it works, and nobody is locked out: with
   // an HTTPS address the login no longer works over HTTP.
   const address = form.querySelector<HTMLInputElement>("[data-address]")?.value;
-  if (address && new URL(address).origin !== location.origin) {
+  if (address && !isThisPage(address)) {
     const { host, pathname } = new URL(address);
     return location.assign("https://" + host + pathname); // never another kind of address, like javascript:
   }
@@ -29,6 +29,22 @@ export async function submitStep(form: HTMLFormElement) {
     button.disabled = false;
     button.textContent = name;
   }
+}
+
+/** Whether a step has entries that were not sent yet. */
+export const isFillingIn = () =>
+  [...document.querySelectorAll<HTMLInputElement>("form.step input")].some((input) =>
+    input.type === "checkbox" ? input.checked !== input.defaultChecked : input.value !== input.defaultValue,
+  );
+
+/** The address of this page as it is saved: with its path, which a proxy may need. */
+const thisPage = () => withoutSlash(location.origin + location.pathname);
+const withoutSlash = (address: string) => address.replace(/\/+$/, "");
+
+function isThisPage(address: string) {
+  if (!URL.canParse(address)) return false;
+  const { origin, pathname } = new URL(address);
+  return withoutSlash(origin + pathname) === thisPage();
 }
 
 /** A field for a file names the one that was chosen. */
@@ -53,24 +69,23 @@ export function readKeyId(input: HTMLInputElement) {
 export function checkAddress() {
   const saved = document.querySelector<HTMLElement>("[data-saved-address]");
   const field = document.querySelector<HTMLInputElement>("[data-address]");
-  const differs = !!saved && new URL(saved.dataset.savedAddress!).origin !== location.origin;
+  const differs = !!saved && !isThisPage(saved.dataset.savedAddress!);
   if (differs) {
     saved.className = "soon";
     saved.closest("li")!.className = ""; // no longer done
-    saved.textContent = `iPhones download apps from ${saved.dataset.savedAddress}, but you opened this page at ${location.origin}.`;
+    saved.textContent = `iPhones download apps from ${saved.dataset.savedAddress}, but you opened this page at ${thisPage()}.`;
   }
   if (!field) return;
   if (differs) field.closest("details")!.open = true;
-  // With its path, which a proxy may need.
-  const here = (location.origin + location.pathname).replace(/\/+$/, "");
-  if (location.protocol === "https:" && (differs || !field.value)) field.value = here;
+  // As the default value, because nobody typed it.
+  if (location.protocol === "https:" && (differs || !field.value)) field.value = field.defaultValue = thisPage();
   nameAddressButton(field);
 }
 
 /** Another address than the one of this page is opened first, see `submitStep`. */
 export function nameAddressButton(field: HTMLInputElement) {
-  const isHere = URL.canParse(field.value) && new URL(field.value).origin === location.origin;
-  field.form!.querySelector("button.primary")!.textContent = isHere ? "Use this address" : "Open this address";
+  const name = isThisPage(field.value) ? "Use this address" : "Open this address";
+  field.form!.querySelector("button.primary")!.textContent = name;
 }
 
 /** Warn where others on the network can read along. Browsers trust HTTPS and this computer. */

@@ -12,7 +12,15 @@ import { morphInside } from "./morph";
 import { isOn, stay, visit } from "./navigate";
 import { attach, backToStandard, submitOptions, updateOverview } from "./review";
 import { discard, removeCredential, saveSettings, updateSaveBar, useStandard } from "./settings";
-import { checkAddress, nameAddressButton, readKeyId, showChosen, submitStep, warnIfInsecure } from "./setup";
+import {
+  checkAddress,
+  isFillingIn,
+  nameAddressButton,
+  readKeyId,
+  showChosen,
+  submitStep,
+  warnIfInsecure,
+} from "./setup";
 import { bindUpload } from "./upload";
 
 const BUSY_REFRESH = 2000;
@@ -71,8 +79,8 @@ async function refreshRunning() {
     answered = turn;
     const before = list.querySelectorAll("li").length;
     morphInside(list, html);
-    // One is finished: the start page has news.
-    if (list.querySelectorAll("li").length < before && isOn("/")) void visit("/", "replace");
+    // One is finished: the start page has news. They can wait for someone who is typing.
+    if (list.querySelectorAll("li").length < before && isOn("/") && !isFillingIn()) void visit("/", "replace");
   } catch {
     // The next round tries again.
   }

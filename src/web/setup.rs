@@ -2,13 +2,14 @@
 //! Only for our own pages, so none of this is in the API documentation.
 
 use axum::extract::{DefaultBodyLimit, Multipart, Query, State};
+use axum::http::HeaderMap;
 use axum::routing::post;
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::error::{Error, Result};
-use super::{Shared, blocking, settings};
+use super::{Shared, Site, auth, settings};
 
 const LONGEST_DEVICE_NAME: usize = 50;
 
@@ -19,15 +20,22 @@ pub fn routes() -> Router<Shared> {
         .route("/api/setup/device", post(device))
 }
 
-async fn connect(State(site): State<Shared>, form: Multipart) -> Result<Json<Value>> {
+/// Asks Apple, so it can take a moment.
+async fn change(
+    site: &Shared, headers: &HeaderMap, work: impl FnOnce(&Site) -> std::result::Result<(), String> + Send + 'static,
+) -> Result<Json<Value>> {
+    auth::while_logged_in(site, headers, |site| work(site).map_err(Error::bad_request)).await?;
+    Ok(Json(json!({"ok": true})))
+}
+
+async fn connect(State(site): State<Shared>, headers: HeaderMap, form: Multipart) -> Result<Json<Value>> {
     let (changes, files) = settings::read(form).await?;
     // Anything else belongs to the settings page. A password, for one, also has to end the other sessions.
     let expected = |name: &String| matches!(name.as_str(), "ASC_KEY_FILE" | "ASC_KEY_ID" | "ASC_ISSUER_ID");
     if !changes.keys().chain(files.keys()).all(expected) {
         return Err(Error::bad_request("Only the team key and its IDs can be set here."));
     }
-    blocking(move || site.services.connect_apple(changes, files)).await.map_err(Error::bad_request)?;
-    Ok(Json(json!({"ok": true})))
+    change(&site, &headers, |site| site.services.connect_apple(changes, files)).await
 }
 
 /// The Key ID of the account that the page showed.
@@ -36,9 +44,10 @@ struct Account {
     key: String,
 }
 
-async fn certificate(State(site): State<Shared>, Query(account): Query<Account>) -> Result<Json<Value>> {
-    blocking(move || site.services.create_certificate(&account.key)).await.map_err(Error::bad_request)?;
-    Ok(Json(json!({"ok": true})))
+async fn certificate(
+    State(site): State<Shared>, headers: HeaderMap, Query(account): Query<Account>,
+) -> Result<Json<Value>> {
+    change(&site, &headers, move |site| site.services.create_certificate(&account.key)).await
 }
 
 #[derive(Deserialize)]
@@ -54,7 +63,7 @@ fn is_udid(text: &str) -> bool {
 }
 
 async fn device(
-    State(site): State<Shared>, Query(account): Query<Account>, Json(device): Json<Device>,
+    State(site): State<Shared>, headers: HeaderMap, Query(account): Query<Account>, Json(device): Json<Device>,
 ) -> Result<Json<Value>> {
     let (name, udid) = (device.name.trim().to_owned(), device.udid.trim().to_owned());
     if name.is_empty() || name.chars().count() > LONGEST_DEVICE_NAME {
@@ -64,6 +73,5 @@ async fn device(
     if !is_udid(&udid) {
         return Err(Error::bad_request("That is not a UDID. It looks like 00008110-000A1B2C3D4E5F60."));
     }
-    blocking(move || site.services.add_device(&account.key, &name, &udid)).await.map_err(Error::bad_request)?;
-    Ok(Json(json!({"ok": true})))
+    change(&site, &headers, move |site| site.services.add_device(&account.key, &name, &udid)).await
 }
