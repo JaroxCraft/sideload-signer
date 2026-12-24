@@ -89,7 +89,11 @@
 
 .links {
   display: flex;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+
+.side .links {
   padding: 0 12px;
 }
 
