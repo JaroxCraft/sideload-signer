@@ -51,6 +51,7 @@ async function updateSteps(sent: HTMLFormElement, ready: (part: ParentNode) => v
     return sentStep.replaceChildren(sentStep.querySelector("h2")!, done);
   }
   updateFrame(page);
+  ready(document.querySelector(".side")!);
   document.querySelectorAll(".guide > li").forEach((step, index) => {
     const forms = [...step.querySelectorAll<HTMLFormElement>("form.step")];
     const inUse = forms.some((form) => isChanged(form) || form.querySelector("button.primary:disabled"));

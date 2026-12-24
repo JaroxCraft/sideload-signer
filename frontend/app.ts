@@ -36,6 +36,7 @@ function ready(part: ParentNode) {
       delete input.dataset.iosAccept;
     }
   for (const box of part.querySelectorAll<HTMLElement>("[data-load]")) void load(box);
+  bindUpload();
   updateOverview();
   tick();
 }
@@ -183,7 +184,6 @@ document.addEventListener("input", (event) => {
 function pageReady() {
   answered = asked; // the page brought its own list
   ready(document);
-  bindUpload();
   updateSaveBar();
   checkAddress();
   warnIfInsecure();
