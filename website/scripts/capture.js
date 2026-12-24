@@ -8,7 +8,8 @@ export function draw(area) {
   const round = (value) => Math.round(value * 100) / 100;
   const canvas = document.createElement("canvas").getContext("2d");
   const visible = (color) => color !== "transparent" && !/, 0\)$/.test(color);
-  const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  // Brackets mark the colours for merge(), so those in a text are written differently.
+  const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\[/g, "&#91;");
   const box = (rect, radius, paint) =>
     `<rect x="${round(rect.x)}" y="${round(rect.y)}" width="${round(rect.width)}" height="${round(rect.height)}"${radius ? ` rx="${round(Math.min(radius, rect.width / 2, rect.height / 2))}"` : ""} ${paint}/>`;
   const place = (rect) => ({
