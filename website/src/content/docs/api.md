@@ -1,5 +1,6 @@
 ---
 title: API
+slug: docs/api
 description: Sign apps from scripts and other programs.
 ---
 

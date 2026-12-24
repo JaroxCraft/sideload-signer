@@ -1,5 +1,6 @@
 ---
 title: How signing works
+slug: docs/signing
 description: What happens between the upload and the install link, and why notifications keep working.
 ---
 

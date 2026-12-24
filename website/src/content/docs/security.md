@@ -1,5 +1,6 @@
 ---
 title: Security
+slug: docs/security
 description: What to protect, which addresses are public and how to run Sideload Signer safely.
 ---
 

@@ -1,5 +1,6 @@
 ---
 title: Fix app groups
+slug: docs/app-groups
 description: Assign an app group by hand when widgets or notification previews stay empty.
 ---
 

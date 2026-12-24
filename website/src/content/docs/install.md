@@ -1,5 +1,6 @@
 ---
 title: Install Sideload Signer
+slug: docs/install
 description: Start one container. The setup in your browser does the rest.
 ---
 

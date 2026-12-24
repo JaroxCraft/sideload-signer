@@ -1,5 +1,6 @@
 ---
 title: Benchmark
+slug: docs/benchmark
 description: How long signing takes next to zsign, how it was measured and how to repeat it.
 ---
 

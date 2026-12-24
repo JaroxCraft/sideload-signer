@@ -1,5 +1,6 @@
 ---
 title: Overview
+slug: docs
 description: What Sideload Signer does, what you need, and where to start.
 ---
 

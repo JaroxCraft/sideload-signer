@@ -1,5 +1,6 @@
 ---
 title: Architecture
+slug: docs/architecture
 description: How the code is organized, for contributors.
 ---
 

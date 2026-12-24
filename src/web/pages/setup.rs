@@ -22,7 +22,7 @@ enum State {
     Later,
 }
 
-/// `guide` leads to the same step in the documentation (`website/src/content/docs/docs/setup.md`), whose
+/// `guide` leads to the same step in the documentation (`website/src/content/docs/setup.md`), whose
 /// headings are the titles used here.
 fn step(state: State, title: &str, explain: &str, guide: &str, content: Html) -> Html {
     let class = match state {

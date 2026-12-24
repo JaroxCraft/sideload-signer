@@ -1,5 +1,6 @@
 ---
 title: Signing options
+slug: docs/signing-options
 description: Every setting you can change before an app is signed.
 ---
 

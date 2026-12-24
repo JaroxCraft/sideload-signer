@@ -1,5 +1,6 @@
 ---
 title: Certificate and devices
+slug: docs/apple-credentials
 description: Renew your certificate, add another iPhone and replace the team key.
 ---
 

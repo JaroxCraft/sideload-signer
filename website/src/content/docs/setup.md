@@ -1,5 +1,6 @@
 ---
 title: The setup, step by step
+slug: docs/setup
 description: What each step of the setup in the app does, where to find what it asks for, and what to do if it fails.
 ---
 

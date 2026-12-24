@@ -1,5 +1,6 @@
 ---
 title: Sign your first app
+slug: docs/first-app
 description: Upload an IPA, check the settings and install the app on your iPhone.
 ---
 

@@ -1,5 +1,6 @@
 ---
 title: Configuration
+slug: docs/configuration
 description: Settings, environment variables and how to reset the password.
 ---
 

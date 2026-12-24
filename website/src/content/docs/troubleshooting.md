@@ -1,5 +1,6 @@
 ---
 title: Troubleshooting
+slug: docs/troubleshooting
 description: Fixes for problems with uploads, signing, installing and notifications.
 ---
 

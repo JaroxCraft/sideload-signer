@@ -1,5 +1,6 @@
 ---
 title: Set up HTTPS
+slug: docs/https
 description: Put Sideload Signer behind HTTPS with Tailscale, Caddy or nginx.
 ---
 

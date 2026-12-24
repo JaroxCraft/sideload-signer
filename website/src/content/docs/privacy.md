@@ -1,5 +1,6 @@
 ---
 title: Privacy
+slug: privacy
 description: Which data this website and Sideload Signer process.
 template: splash
 editUrl: false

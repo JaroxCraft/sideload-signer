@@ -1,5 +1,6 @@
 ---
 title: Updates and backups
+slug: docs/updates-and-backups
 description: Update Sideload Signer, pin a version and back up your data.
 ---
 

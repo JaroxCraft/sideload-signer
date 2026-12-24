@@ -1,5 +1,6 @@
 ---
 title: Add or remove tweaks
+slug: docs/tweaks
 description: Inject .dylib and .deb tweaks into an app, or remove tweaks it already contains.
 ---
 

@@ -1,4 +1,4 @@
-# ![Sideload Signer — Self-hosted iOS app signing](docs/images/banner.png)
+# ![Sideload Signer — Self-hosted iOS app signing](.github/banner.png)
 
 <p align="center">
   <a href="https://github.com/JaroxCraft/sideload-signer/releases/latest"><img src="https://img.shields.io/github/v/release/JaroxCraft/sideload-signer?label=release&amp;logo=github&amp;style=plastic&amp;labelColor=171717&amp;logoColor=white&amp;color=FF6A2B" alt="Latest release"></a>
@@ -72,7 +72,7 @@ Every step links to its explanation in [the setup guide](https://sideload.jarox.
 
 ## Documentation
 
-Read the full documentation at **[sideload.jarox.dev](https://sideload.jarox.dev/docs/)**. Its source is in [website/](website/src/content/docs/docs).
+Read the full documentation at **[sideload.jarox.dev](https://sideload.jarox.dev/docs/)**. Its source is in [website/](website/src/content/docs).
 
 ## Credits
 
