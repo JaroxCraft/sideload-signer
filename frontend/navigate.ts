@@ -43,7 +43,7 @@ function shareIcon(address: string) {
  * Bring the sidebar up to date. It is never exchanged: a browser drops a click when the element goes away
  * between pressing and releasing.
  */
-function updateFrame(next: Document) {
+export function updateFrame(next: Document) {
   for (const part of [".side > .button", ".tabs", "#running", "#health"]) {
     const [current, fresh] = [document.querySelector(part), next.querySelector(part)];
     if (!current || !fresh) continue;

@@ -154,7 +154,7 @@ document.addEventListener("submit", (event) => {
   event.preventDefault();
   if (form.id === "options") void submitOptions(form);
   else if (form.id === "settings") void saveSettings(form);
-  else void submitStep(form);
+  else void submitStep(form, ready);
 });
 document.addEventListener("change", (event) => {
   const input = event.target as HTMLInputElement;

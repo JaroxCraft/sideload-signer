@@ -1,9 +1,9 @@
 // The setup on the start page. Each step is a small form of its own.
 import { message, post } from "./api";
-import { stay, visit } from "./navigate";
+import { stay, updateFrame, visit } from "./navigate";
 
-/** Send a step, then show the page again: it knows what is next. */
-export async function submitStep(form: HTMLFormElement) {
+/** Send a step, then bring the others up to date: the page knows what is next. */
+export async function submitStep(form: HTMLFormElement, ready: (part: ParentNode) => void) {
   const problem = form.querySelector<HTMLElement>("[role=alert]")!;
   const button = form.querySelector<HTMLButtonElement>("button.primary")!;
   const name = button.textContent;
@@ -21,7 +21,7 @@ export async function submitStep(form: HTMLFormElement) {
   const isHere = stay();
   try {
     await post(form.getAttribute("action")!, "json" in form.dataset ? Object.fromEntries(values) : values);
-    if (isHere()) await visit("/", "replace");
+    if (isHere()) await updateSteps(form, ready);
   } catch (error) {
     problem.textContent = message(error);
   } finally {
@@ -31,10 +31,46 @@ export async function submitStep(form: HTMLFormElement) {
   }
 }
 
-/** Whether a step has entries that were not sent yet. */
-export const isFillingIn = () =>
-  [...document.querySelectorAll<HTMLInputElement>("form.step input")].some((input) =>
+/** Exchange every step, except others that someone fills in or that are still being sent. */
+async function updateSteps(sent: HTMLFormElement, ready: (part: ParentNode) => void) {
+  const isHere = stay();
+  const sentStep = sent.closest("li")!;
+  const response = await fetch("/");
+  const page = new DOMParser().parseFromString(await response.text(), "text/html");
+  if (!isHere()) return;
+  const fresh = page.querySelectorAll(".guide > li");
+  // Everything is done, or the login has expired.
+  if (!fresh.length) {
+    if (!isFillingIn(sentStep)) return visit("/", "replace");
+    // The page follows once nobody is typing anymore, see `renew`.
+    const done = document.createElement("p");
+    done.className = "good";
+    done.dataset.outdated = "";
+    done.textContent = "Done";
+    sentStep.className = "done";
+    return sentStep.replaceChildren(sentStep.querySelector("h2")!, done);
+  }
+  updateFrame(page);
+  document.querySelectorAll(".guide > li").forEach((step, index) => {
+    const forms = [...step.querySelectorAll<HTMLFormElement>("form.step")];
+    const inUse = forms.some((form) => isChanged(form) || form.querySelector("button.primary:disabled"));
+    if (inUse && step !== sentStep) return;
+    const next = fresh[index];
+    step.replaceWith(next);
+    ready(next);
+    if (next.querySelector("[data-address], [data-saved-address]")) checkAddress();
+  });
+}
+
+const isChanged = (form: HTMLFormElement) =>
+  [...form.querySelectorAll("input")].some((input) =>
     input.type === "checkbox" ? input.checked !== input.defaultChecked : input.value !== input.defaultValue,
+  );
+
+/** Whether a step has entries that were not sent yet, apart from the one that was just sent. */
+export const isFillingIn = (sentStep?: Element) =>
+  [...document.querySelectorAll<HTMLFormElement>("form.step")].some(
+    (form) => !sentStep?.contains(form) && isChanged(form),
   );
 
 /** The address of this page as it is saved: with its path, which a proxy may need. */
