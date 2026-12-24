@@ -3,6 +3,7 @@
 import { message, post } from "./api";
 import { ask, toast } from "./dialog";
 import { stay, visit } from "./navigate";
+import { showChosen } from "./setup";
 
 type Control = HTMLInputElement | HTMLSelectElement;
 
@@ -58,16 +59,47 @@ export function discard() {
   updateSaveBar();
 }
 
-async function store(values: FormData, done: string, undo?: FormData, from = location.pathname) {
+/** Changes that are not saved yet, and the page they belong to. They survive when that page is shown again. */
+let kept: { path: string; changes: Control[]; focused: Element | null } | undefined;
+document.addEventListener("page-leave", () => {
+  const form = document.querySelector<HTMLFormElement>("#settings.changed");
+  kept = form
+    ? { path: location.pathname, changes: controls(form).filter(isChanged), focused: document.activeElement }
+    : undefined;
+});
+document.addEventListener("page-ready", () => {
+  const form = document.querySelector<HTMLFormElement>("#settings");
+  if (form && kept?.path === location.pathname) {
+    for (const old of kept.changes) {
+      const control = controls(form).find((control) => control.name === old.name);
+      if (!control || control.disabled) continue;
+      if (old.type === "checkbox") (control as HTMLInputElement).checked = true;
+      else if (old.type === "file") {
+        (control as HTMLInputElement).files = (old as HTMLInputElement).files;
+        showChosen(control as HTMLInputElement);
+      } else control.value = old.value;
+      const details = control.closest("details");
+      if (details) details.open = true;
+      if (old === kept.focused) control.focus({ preventScroll: true });
+    }
+  }
+  kept = undefined;
+});
+
+async function store(
+  values: FormData,
+  done: string,
+  { undo, from = location.pathname, sent }: { undo?: FormData; from?: string; sent?: HTMLFormElement } = {},
+) {
   // On another page there may be a form with changes of its own.
   const isHere = stay();
   const shown = location.pathname === from;
   await post("/api/settings", values);
   if (shown && isHere()) {
-    document.querySelector("form.changed")?.classList.remove("changed");
+    sent?.classList.remove("changed");
     await visit(from, "replace");
   }
-  toast(done, undo && { name: "Undo", run: () => void store(undo, "Changed back", undefined, from).catch(failed) });
+  toast(done, undo && { name: "Undo", run: () => void store(undo, "Changed back", { from }).catch(failed) });
 }
 
 const failed = (error: unknown) => toast(message(error));
@@ -89,7 +121,7 @@ export async function saveSettings(form: HTMLFormElement) {
   problem.textContent = "";
   try {
     // Old passwords and files are gone, so those cannot be brought back.
-    await store(values, "Saved", secrets ? undefined : before);
+    await store(values, "Saved", { undo: secrets ? undefined : before, sent: form });
   } catch (error) {
     problem.textContent = message(error);
   } finally {

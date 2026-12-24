@@ -127,7 +127,7 @@ async function act(button: HTMLButtonElement) {
     }
     const answer = await send<{ url?: string }>(remove ? "DELETE" : "POST", remove ?? post!);
     const target = answer.url ?? go;
-    if (target && isHere()) await visit(target, "push");
+    if (target && isHere()) await visit(target, target === location.pathname ? "replace" : "push");
   } catch (error) {
     void tell("That didn't work", message(error));
   } finally {
