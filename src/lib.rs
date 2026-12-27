@@ -18,20 +18,18 @@ pub mod web;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Random bytes as hexadecimal text.
-pub fn random_hex(bytes: usize) -> String {
-    hex::encode(random_bytes(bytes))
+pub fn random_hex<const BYTES: usize>() -> String {
+    hex::encode(random_bytes::<BYTES>())
 }
 
-pub fn random_bytes(count: usize) -> Vec<u8> {
-    let mut bytes = vec![0; count];
-    let random = ring::rand::SystemRandom::new();
-    ring::rand::SecureRandom::fill(&random, &mut bytes).expect("the operating system provides random numbers");
-    bytes
+pub fn random_bytes<const COUNT: usize>() -> [u8; COUNT] {
+    let random = ring::rand::generate(&ring::rand::SystemRandom::new());
+    random.expect("the operating system provides random numbers").expose()
 }
 
 /// Compare secrets without revealing through timing how much of them is right.
 pub fn same_secret(a: &[u8], b: &[u8]) -> bool {
-    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &random_bytes(32));
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &random_bytes::<32>());
     ring::hmac::verify(&key, a, ring::hmac::sign(&key, b).as_ref()).is_ok()
 }
 

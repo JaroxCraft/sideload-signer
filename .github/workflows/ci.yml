@@ -20,6 +20,8 @@ jobs:
         run: make lint
       - name: Test
         run: make test
+      - name: Build the website and check its links
+        run: make website-build
 
   docker:
     runs-on: ubuntu-latest

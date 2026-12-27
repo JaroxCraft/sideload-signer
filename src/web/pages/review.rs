@@ -117,7 +117,7 @@ pub fn review(site: &Site, job: &Job) -> Html {
                         (text_field("bundle_id", "Bundle ID", &saved.bundle_id, job.app_text("bundle_id"), "Another one installs a second copy next to the original. Notifications stop."))
                         (item("item-icon", "Icon", html! {
                             label for="icon" { "Icon" }
-                            div class="file" { (icon!("upload")) span { "Choose another .png" } input id="icon" type="file" accept=".png" data-attach disabled data-ready; }
+                            div class="file" { (icon!("upload")) span { "Drop a .png here, or choose one" } input id="icon" type="file" accept=".png" data-attach disabled data-ready; }
                             div id="attached-icon" { @for file in job.attachments.iter().filter(|file| has_ending(file, &[".png"])).rev().take(1) { (switch(None, Some(("icon", file)), true, false, file, "")) } }
                         }))
                     }

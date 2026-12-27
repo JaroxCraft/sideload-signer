@@ -5,10 +5,13 @@
 //! sessions is stored.
 //!
 //! Before a password is set, a one-time code in `private/setup-code` works as the password until the
-//! owner chooses a real one.
+//! owner chooses a real one. While nothing is stored yet, the login page fills it in by itself, so the
+//! first visitor chooses the password. Once there are credentials or apps, only someone who can read
+//! the file on the server may do that.
 
 use std::io;
 use std::num::NonZeroU32;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{DefaultBodyLimit, Query, Request, State};
@@ -24,7 +27,7 @@ use serde::Deserialize;
 
 use super::error::Error;
 use super::pages::public;
-use super::{Shared, blocking};
+use super::{Shared, Site, blocking};
 use crate::config::{MINIMUM_PASSWORD_LENGTH, Settings, Values, write_private};
 use crate::same_secret;
 
@@ -34,7 +37,7 @@ const ROUNDS: NonZeroU32 = NonZeroU32::new(600_000).unwrap();
 const SLOW_DOWN_GUESSING: Duration = Duration::from_millis(1500);
 const LARGEST_LOGIN_FORM: usize = 8 * 1024;
 /// A stolen API token must not be able to change the credentials or make more tokens.
-const BROWSER_ONLY: [&str; 2] = ["/api/settings", "/api/token"];
+const BROWSER_ONLY: [&str; 3] = ["/api/settings", "/api/token", "/api/setup/"];
 
 fn scramble(secret: &[u8], salt: &[u8]) -> [u8; 32] {
     let mut output = [0; 32];
@@ -44,8 +47,8 @@ fn scramble(secret: &[u8], salt: &[u8]) -> [u8; 32] {
 
 /// `<random salt>:<scrambled password>`, both in hexadecimal. Takes a moment on purpose.
 pub fn hash_password(password: &str) -> String {
-    let salt = crate::random_bytes(16);
-    format!("{}:{}", hex::encode(&salt), hex::encode(scramble(password.as_bytes(), &salt)))
+    let salt = crate::random_bytes::<16>();
+    format!("{}:{}", hex::encode(salt), hex::encode(scramble(password.as_bytes(), &salt)))
 }
 
 pub struct Auth {
@@ -54,6 +57,8 @@ pub struct Auth {
     /// Set in the settings page.
     hash: String,
     pub setup: bool,
+    /// Whether the login page may fill in the setup code.
+    open: bool,
     key: hmac::Key,
     secure: bool,
     /// Unless configured, cookies are also marked secure whenever the page came over HTTPS.
@@ -68,9 +73,10 @@ impl Auth {
         let setup = password.is_empty() && hash.is_empty();
         let setup_file = settings.private_dir().join("setup-code");
         let key = if setup {
-            password = URL_SAFE_NO_PAD.encode(crate::random_bytes(18));
+            password = URL_SAFE_NO_PAD.encode(crate::random_bytes::<18>());
             write_private(&setup_file, format!("{password}\n").as_bytes())?;
-            crate::random_bytes(32)
+            log::info!("No password is set yet. Open this service in a browser to set it up.");
+            crate::random_bytes::<32>().to_vec()
         } else {
             let _ = std::fs::remove_file(&setup_file);
             // The salt keeps sessions valid across restarts, but not between instances sharing a password.
@@ -78,7 +84,7 @@ impl Auth {
             let salt = match std::fs::read(&salt_file) {
                 Ok(salt) => salt,
                 Err(_) => {
-                    let salt = crate::random_bytes(32);
+                    let salt = crate::random_bytes::<32>().to_vec();
                     write_private(&salt_file, &salt)?;
                     salt
                 }
@@ -90,11 +96,18 @@ impl Auth {
             password,
             hash,
             setup,
+            open: setup && settings.is_fresh(),
             key: hmac::Key::new(hmac::HMAC_SHA256, &key),
             secure: settings.cookie_secure,
             auto_secure: !settings.is_locked("COOKIE_SECURE"),
             max_age: settings.session_days as u64 * 86400,
         })
+    }
+
+    /// The setup code, if the login page may fill it in. It also proves that the form came from our own
+    /// page: other sites can send one, but cannot read this.
+    fn open_code(&self) -> Option<&str> {
+        self.open.then_some(&*self.password)
     }
 
     fn check_password(&self, candidate: &str) -> bool {
@@ -136,7 +149,7 @@ const TOKEN_PREFIX: &str = "sls_";
 
 /// A new API token and what is stored of it. Tokens are long and random, so one round of hashing is enough.
 pub fn new_token() -> (String, String) {
-    let token = TOKEN_PREFIX.to_owned() + &URL_SAFE_NO_PAD.encode(crate::random_bytes(32));
+    let token = TOKEN_PREFIX.to_owned() + &URL_SAFE_NO_PAD.encode(crate::random_bytes::<32>());
     let hash = token_hash(&token);
     (token, hash)
 }
@@ -157,7 +170,7 @@ pub async fn require_login(State(site): State<Shared>, request: Request, next: N
             log::warn!("Unknown API token from {}", client.address);
             return refused(StatusCode::UNAUTHORIZED, "Unknown API token");
         }
-        if BROWSER_ONLY.contains(&path) {
+        if BROWSER_ONLY.iter().any(|start| path.starts_with(start)) {
             return refused(StatusCode::FORBIDDEN, "This needs a login in the browser, not a token");
         }
         return next.run(request).await;
@@ -200,7 +213,8 @@ struct LoginQuery {
 }
 
 async fn login_page(State(site): State<Shared>, Query(query): Query<LoginQuery>) -> impl IntoResponse {
-    public::login(&site, site.auth().setup, &destination(&query.next), query.failed)
+    let auth = site.auth();
+    public::login(&site, auth.setup, auth.open_code(), &destination(&query.next), query.failed)
 }
 
 #[derive(Deserialize, Default)]
@@ -218,7 +232,7 @@ async fn login(
     let client = super::client(&site, &headers, super::peer(&extensions));
     let mut target = destination(&form.next);
 
-    let auth = site.auth();
+    let mut auth = site.auth();
     let correct = {
         let Ok(_turn) = site.login_checks.acquire().await else { return Redirect::to("/login").into_response() };
         let (auth, password) = (auth.clone(), form.password);
@@ -239,16 +253,15 @@ async fn login(
         }
         let password = form.new_password;
         let hash = blocking(move || hash_password(&password)).await;
-        let changes = Values::from([("password_hash".to_owned(), hash)]);
-        if let Err(error) = save_settings(&site, changes, Default::default()).await {
-            return error.into_response();
-        }
-        target = "/settings".into();
+        auth = match save_first_password(&site, auth, hash).await {
+            Ok(Some(new)) => new,
+            Ok(None) => return Redirect::to("/login").into_response(), // someone else was faster
+            Err(error) => return error.into_response(),
+        };
+        target = "/".into(); // shows what is left to set up
     }
-    if target == "/" && !site.services.ready() {
-        target = "/settings".into(); // nothing can be signed yet, so show what is left to set up
-    }
-    let cookie = site.auth().cookie(client.https);
+    // Of the login that was checked: the password may have been changed since.
+    let cookie = auth.cookie(client.https);
     ([(header::SET_COOKIE, cookie)], Redirect::to(&target)).into_response()
 }
 
@@ -258,15 +271,48 @@ async fn logout() -> impl IntoResponse {
 }
 
 /// Save new settings and start using them. A new password logs every other browser out.
+/// `headers` are those of the request. Returns the login that is valid from now on.
 pub async fn save_settings(
-    site: &Shared, changes: Values, uploads: std::collections::BTreeMap<String, Vec<u8>>,
-) -> Result<(), Error> {
-    let site = site.clone();
+    site: &Shared, headers: &HeaderMap, changes: Values, uploads: std::collections::BTreeMap<String, Vec<u8>>,
+) -> Result<Arc<Auth>, Error> {
+    while_logged_in(site, headers, move |site| save(site, changes, uploads)).await
+}
+
+/// Change something that only the owner may, while nobody can change the password. A request can take long
+/// to arrive. A new password in the meantime ended its session, which must not get back in through a new
+/// cookie, password, token or key.
+pub async fn while_logged_in<T: Send + 'static>(
+    site: &Shared, headers: &HeaderMap, change: impl FnOnce(&Site) -> Result<T, Error> + Send + 'static,
+) -> Result<T, Error> {
+    let (site, headers) = (site.clone(), headers.clone());
     blocking(move || {
-        site.services.configure(changes, uploads).map_err(Error::bad_request)?;
-        let auth = Auth::new(&site.services.active().settings)?;
-        *site.auth.write().unwrap() = std::sync::Arc::new(auth);
-        Ok(())
+        let _turn = site.saving.lock().unwrap();
+        if !site.auth().is_logged_in(&headers) {
+            return Err(Error::new(StatusCode::UNAUTHORIZED, "Not logged in"));
+        }
+        change(&site)
     })
     .await
+}
+
+/// Returns None if a password was set since `auth` was read, which then stays.
+async fn save_first_password(site: &Shared, auth: Arc<Auth>, hash: String) -> Result<Option<Arc<Auth>>, Error> {
+    let site = site.clone();
+    blocking(move || {
+        let _turn = site.saving.lock().unwrap();
+        if !Arc::ptr_eq(&auth, &site.auth()) {
+            return Ok(None);
+        }
+        save(&site, Values::from([("password_hash".to_owned(), hash)]), Default::default()).map(Some)
+    })
+    .await
+}
+
+fn save(
+    site: &Site, changes: Values, uploads: std::collections::BTreeMap<String, Vec<u8>>,
+) -> Result<Arc<Auth>, Error> {
+    site.services.configure(changes, uploads).map_err(Error::bad_request)?;
+    let auth = Arc::new(Auth::new(&site.services.active().settings)?);
+    *site.auth.write().unwrap() = auth.clone();
+    Ok(auth)
 }

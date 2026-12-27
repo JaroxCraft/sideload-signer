@@ -173,7 +173,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
 }
 
-.steps li {
+.steps > li {
   align-content: start;
   background: var(--card);
   border: 1px solid var(--line);
@@ -185,7 +185,7 @@
   padding: 24px;
 }
 
-.steps li::before {
+.steps > li::before {
   background: var(--raised);
   border-radius: 50%;
   content: counter(step);
@@ -196,13 +196,73 @@
   width: 36px;
 }
 
-.steps .done::before {
+.steps > .done::before {
   background: var(--good);
   color: var(--card);
 }
 
 .steps .add {
   width: 100%;
+}
+
+/* The setup: one step below the other, as each needs the one before. */
+.guide {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 760px;
+}
+
+.guide > li {
+  gap: 12px 20px;
+  grid-template-columns: 36px minmax(0, 1fr);
+}
+
+.guide > li > * {
+  grid-column: 2;
+}
+
+.guide > li::before {
+  grid-row: 1;
+}
+
+.guide h2 {
+  align-self: center;
+}
+
+.guide .later {
+  background: none;
+  color: var(--muted);
+}
+
+.guide > li:has(.good)::before {
+  background: var(--good);
+  color: var(--card);
+}
+
+.guide form,
+.guide details,
+.guide .wide {
+  width: 100%;
+}
+
+.guide .wide > * + *,
+.guide details > * + *,
+.guide form > * + * {
+  margin-top: 16px;
+}
+
+.guide [role="alert"]:empty {
+  display: none;
+}
+
+.guide .good .line {
+  margin-right: 8px;
+}
+
+.how {
+  display: grid;
+  gap: 4px;
+  list-style: decimal;
+  padding-left: 20px;
 }
 
 /* One app */
@@ -675,8 +735,22 @@
   display: grid;
   min-height: 100vh;
   min-height: 100dvh;
-  padding: 32px 20px;
+  padding: 72px 20px;
   place-items: center;
+}
+
+.alone .brand {
+  left: 24px;
+  padding: 0;
+  position: absolute;
+  top: 20px;
+}
+
+@media (max-width: 799.98px) {
+  .alone .brand {
+    left: 16px;
+    top: 16px;
+  }
 }
 
 .alone main {
@@ -689,11 +763,6 @@
   border: 1px solid var(--line);
   border-radius: 24px;
   padding: 32px;
-}
-
-.login .brand {
-  margin-bottom: 32px;
-  padding: 0;
 }
 
 .login > p {

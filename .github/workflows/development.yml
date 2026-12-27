@@ -7,12 +7,13 @@ on:
     paths:
       - .github/workflows/development.yml
       - Dockerfile
+      - Makefile
       - compose*.yaml
       - package.json
       - bun.lock
       - Cargo.toml
       - Cargo.lock
-      - frontend/build.mjs
+      - frontend/build.ts
       - frontend/development.ts
       - src/main.rs
       - src/web/assets.rs
@@ -28,13 +29,14 @@ permissions:
 jobs:
   development:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - name: Start without credentials
         run: |
           docker compose config -q
-          docker compose -f compose.dev.yaml up --build --wait --wait-timeout 900
-          docker compose -f compose.dev.yaml exec -T -u app web test -r /data/private/setup-code
+          make dev
+          make setup-code
           curl -fsS http://127.0.0.1:8790/login | grep 'Choose a password'
       - name: Reload after a change
         run: |

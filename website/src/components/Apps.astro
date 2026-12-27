@@ -1,0 +1,33 @@
+---
+// Icons of open-source apps, once for the whole page. <use href="#app-…"> shows one, 64 units wide.
+// Where they come from is in content/docs/legal.md.
+const files = import.meta.glob<string>("../assets/apps/*", { query: "?url", import: "default", eager: true });
+const icons = Object.entries(files).map(([path, url]) => ({ name: path.match(/(\w+)\.\w+$/)![1], url }));
+---
+
+<svg class="unseen" aria-hidden="true">
+  <defs>
+    <clipPath id="app-shape"><rect width="64" height="64" rx="14.5"></rect></clipPath>
+    {
+      icons.map(({ name, url }) => (
+        <g id={`app-${name}`}>
+          <image href={url} width="64" height="64" clip-path="url(#app-shape)" />
+        </g>
+      ))
+    }
+    <path
+      id="seal-shape"
+      d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"
+    ></path>
+    <path
+      id="seal-arrow"
+      fill="none"
+      stroke="#140700"
+      stroke-width="2.200"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      d="M12 7.500v8m-3.400-3.200L12 15.700l3.400-3.400"
+    ></path>
+    <g id="seal"><use href="#seal-shape" fill="#ff6a2b"></use><use href="#seal-arrow"></use></g>
+  </defs>
+</svg>

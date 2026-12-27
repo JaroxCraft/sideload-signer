@@ -23,7 +23,9 @@ fn a_token_opens_the_api_but_not_the_settings() {
     for wrong in ["", "Bearer ", "Bearer sls_wrong", token.trim_start_matches("Bearer ")] {
         assert_eq!(call("GET", "/api/builds", wrong), 401, "{wrong:?}");
     }
-    assert_eq!((call("POST", "/api/token", &token), call("POST", "/api/settings", &token)), (403, 403));
+    for private in ["/api/token", "/api/settings", "/api/setup/certificate", "/api/setup/device"] {
+        assert_eq!(call("POST", private, &token), 403, "{private}");
+    }
     assert_eq!(call("GET", "/settings", &token), 303);
     let saved = std::fs::read_to_string(folder.path().join("private/settings.json")).unwrap();
     assert!(!saved.contains(token.trim_start_matches("Bearer ")));

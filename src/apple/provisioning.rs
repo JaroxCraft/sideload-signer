@@ -308,7 +308,7 @@ impl Provisioner {
         match create(&name) {
             Err(error) if error.detail.to_lowercase().contains("multiple profiles found with the name") => {
                 // Keep the existing profiles until Apple accepts the replacement.
-                let suffix = format!(" {}", crate::random_hex(6));
+                let suffix = format!(" {}", crate::random_hex::<6>());
                 let unique: String =
                     name.chars().take(LONGEST_PROFILE_NAME - suffix.len()).collect::<String>() + &suffix;
                 say(format!("Apple found duplicate profile names. Retrying with {unique}"));

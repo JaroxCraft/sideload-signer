@@ -1,0 +1,120 @@
+---
+// The upper part of an iPhone 16 Pro in natural titanium, around a real screenshot. The sizes come from Apple's
+// dimensional drawing (xemstudio.com/objects/iphone-16-pro, CC BY 4.0), the layers of the metal follow
+// github.com/CVERInc/liquidframe (MIT). One unit is a point of the 402 points wide screen.
+import screenshot from "../assets/installing.webp";
+
+const mm = 402 / 66.57;
+const width = 71.45 * mm;
+const height = 420;
+const band = 1 * mm;
+const glass = (width - 402) / 2;
+
+// The corner of the drawing, which bends more and more instead of being a part of a circle.
+const profile = [[0, 25], [0, 19.23], [0.04, 13.75], [0.89, 8.36], [3.74, 3.74], [8.36, 0.89], [13.75, 0.04], [19.23, 0], [25, 0]];
+const corner = profile.slice(1, -2).flatMap((_, index) => {
+  const [a, b, c, d] = profile.slice(index, index + 4);
+  return Array.from({ length: 6 }, (_, step) => {
+    const t = step / 6;
+    // A Catmull-Rom curve through the points, and its direction
+    const at = (i: number) =>
+      (2 * b[i] + (c[i] - a[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t ** 2 + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * t ** 3) / 2;
+    const to = (i: number) =>
+      c[i] - a[i] + 2 * (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t + 3 * (3 * b[i] - a[i] - 3 * c[i] + d[i]) * t ** 2;
+    const length = Math.hypot(to(0), to(1));
+    return { x: at(0) * mm, y: at(1) * mm, inX: -to(1) / length, inY: to(0) / length };
+  });
+});
+/** The outline of the phone, moved inwards. It ends below the picture. */
+const outline = (inset: number) => {
+  const left = corner.map(({ x, y, inX, inY }) => [x + inX * inset, y + inY * inset]);
+  const right = left.map(([x, y]) => [width - x, y]).reverse();
+  const points = [[inset, height + 40], ...left, ...right, [width - inset, height + 40]];
+  return `M${points.map((point) => point.map((value) => value.toFixed(2)).join(" ")).join("L")}Z`;
+};
+
+// The titanium from its inner to its outer edge: how far each tone reaches in from the outside
+const tones = [
+  [band, "#2a2826"],
+  [band - 0.5, "#77716a"],
+  [band - 1.1, "#b5aea3"],
+  [band - 1.8, "#e9e4d9"],
+  [band - 3, "#d3ccc0"],
+  [band - 3.8, "#aaa399"],
+  [band - 4.6, "#8b857c"],
+  [band - 5.3, "#6e6962"],
+] as const;
+// Middle and half length in millimetres from the top
+const buttons = [
+  { side: "left", middle: 34.08, half: 3.45 },
+  { side: "left", middle: 48.23, half: 5.6 },
+  { side: "left", middle: 62.43, half: 5.6 },
+  { side: "right", middle: 55.33, half: 8.85 },
+];
+const stand = 0.45 * mm;
+---
+
+<svg
+  class="phone"
+  viewBox={`-4 -1 ${(width + 8).toFixed(1)} ${height + 1}`}
+  role="img"
+  aria-label="An iPhone that is installing UTM SE on its Home Screen"
+>
+  <defs>
+    <path id="phone-body" d={outline(0)}></path>
+    <clipPath id="phone-edge"><use href="#phone-body"></use></clipPath>
+    <clipPath id="phone-screen"><path d={outline(glass)}></path></clipPath>
+    <linearGradient id="phone-button" x2="0" y2="1">
+      <stop stop-color="#4b4742"></stop>
+      <stop offset=".05" stop-color="#e4ded3"></stop>
+      <stop offset=".12" stop-color="#a39c92"></stop>
+      <stop offset=".88" stop-color="#a39c92"></stop>
+      <stop offset=".95" stop-color="#d8d1c5"></stop>
+      <stop offset="1" stop-color="#3f3b37"></stop>
+    </linearGradient>
+    <radialGradient id="phone-lens">
+      <stop stop-color="#33417e"></stop>
+      <stop offset=".45" stop-color="#141a38"></stop>
+      <stop offset="1" stop-color="#07080d"></stop>
+    </radialGradient>
+  </defs>
+
+  {
+    buttons.map(({ side, middle, half }) => (
+      <rect
+        x={side === "left" ? -stand : width - 3}
+        y={(middle - half) * mm}
+        width={stand + 3}
+        height={half * 2 * mm}
+        rx="1.4"
+        fill="url(#phone-button)"
+      />
+    ))
+  }
+
+  <use href="#phone-body" fill="#050505"></use>
+  <g clip-path="url(#phone-edge)" fill="none">
+    <use href="#phone-body" stroke="#1d1d1e" stroke-width={(band + 1.6) * 2}></use>
+    <use href="#phone-body" stroke="#080808" stroke-width={(band + 0.7) * 2}></use>
+    {tones.map(([reach, color]) => <use href="#phone-body" stroke={color} stroke-width={reach * 2} />)}
+    <g fill="#f4f0e8" fill-opacity=".55">
+      <rect x="0" y="93" width={band - 0.4} height="5"></rect>
+      <rect x={width - band + 0.4} y="93" width={band} height="5"></rect>
+      <rect x={width * 0.78} y="0" width="5" height={band - 0.4}></rect>
+    </g>
+  </g>
+  <rect x={width / 2 - 42} y={band + 0.9} width="84" height="1.8" rx=".9" fill="#1f1f21"></rect>
+
+  <image
+    href={screenshot.src}
+    x={glass}
+    y={glass}
+    width="402"
+    height={(402 * screenshot.height) / screenshot.width}
+    clip-path="url(#phone-screen)"
+  ></image>
+
+  <rect x={width / 2 - 62.5} y={glass + 14} width="125" height="37" rx="18.5" fill="#000"></rect>
+  <circle cx={width / 2 + 44} cy={glass + 32.5} r="6.2" fill="url(#phone-lens)"></circle>
+  <circle cx={width / 2 + 42.6} cy={glass + 31} r="1.2" fill="#7d8fd6" fill-opacity=".6"></circle>
+</svg>

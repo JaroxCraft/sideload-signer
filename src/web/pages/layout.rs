@@ -7,6 +7,7 @@ use maud::{DOCTYPE, Html, html};
 
 use super::format::bytes;
 use super::parts::{icon, job_icon, text};
+use super::settings::{DOCS, PROJECT};
 use crate::jobs::JobState;
 use crate::web::Site;
 
@@ -58,11 +59,17 @@ pub fn shell(site: &Arc<Site>, title: &str, place: Place, content: Html) -> Html
                     }
                     div id="running" class="running" data-refresh="/partials/running" { (running(site)) }
                     (transfer())
-                    div id="health" class="health" { (health(site)) }
+                    footer {
+                        div class="links" {
+                            a class="leaves" href={ (DOCS) "/" } target="_blank" rel="noopener" { "Docs" (icon!("arrow-up-right")) }
+                            a class="leaves" href=(PROJECT) target="_blank" rel="noopener" { "GitHub" (icon!("arrow-up-right")) }
+                        }
+                        div id="health" class="health" { (health(site)) }
+                    }
                 }
                 main class="page" {
                     @if site.inspection_only() {
-                        p class="notice" { "Development mode without credentials: apps can be read but not signed. " a href="/settings" { "Set up signing" } }
+                        p class="notice" { "Development mode without credentials: apps can be read but not signed. " a href=(setup_address(site)) { "Set up signing" } }
                     }
                     (content)
                 }
@@ -81,11 +88,16 @@ pub fn usable(site: &Site) -> bool {
     site.services.ready() || site.inspection_only()
 }
 
+/// The start page leads through the setup as long as there are no apps.
+fn setup_address(site: &Site) -> &'static str {
+    if site.services.library.apps().is_empty() { "/" } else { "/settings" }
+}
+
 pub fn sign_button(site: &Site) -> Html {
     html! {
         @if usable(site) {
             button type="button" class="button primary" data-choose disabled data-ready { (icon!("plus")) "Sign an app" }
-        } @else { a class="button primary" href="/settings" { "Set up signing" } }
+        } @else { a class="button primary" href=(setup_address(site)) { "Set up signing" } }
     }
 }
 
@@ -142,7 +154,7 @@ pub fn health(site: &Arc<Site>) -> Html {
     let certificate = &status["certificate"];
     let left = certificate["days_left"].as_i64().unwrap_or(0);
     match () {
-        () if status["configured"] == false => state("soon", "/settings", "Signing is not set up"),
+        () if status["configured"] == false => state("soon", setup_address(site), "Signing is not set up"),
         () if text(certificate, "ocsp") == "revoked" => state("bad", "/status", "Certificate revoked"),
         () if left < 0 => state("bad", "/status", "Certificate expired"),
         () if status["api"]["ok"] != true => state("bad", "/status", "Apple not reachable"),
@@ -154,6 +166,9 @@ pub fn health(site: &Arc<Site>) -> Html {
 pub fn alone(site: &Site, title: &str, class: &str, content: Html) -> Html {
     html! {
         (DOCTYPE)
-        html lang="en" { head { (head(site, title)) } body class="alone" { main class=(class) { (content) } } }
+        html lang="en" { head { (head(site, title)) } body class="alone" {
+            header class="brand" { (brand_mark()) "Sideload Signer" }
+            main class=(class) { (content) }
+        } }
     }
 }

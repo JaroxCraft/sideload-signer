@@ -1,4 +1,5 @@
-//! Reading a .p12 file: the signing certificate with its private key, protected by a password.
+//! Reading a .p12 file: the signing certificate with its private key, protected by a password. Also
+//! writing one, for certificates made here.
 //!
 //! The file itself says how often the password must be scrambled. A crafted one could ask for
 //! billions of rounds, so every request is checked against a budget before the work starts.
@@ -35,6 +36,37 @@ pub fn read(data: &[u8], password: &str) -> Result<KeyAndCertificates, String> {
         }
         result => result,
     }
+}
+
+/// A .p12 for our own private folder. Its password only proves that the file is whole; the key is not
+/// encrypted, as the password would be stored right next to it.
+pub fn write(key: &[u8], certificate: &[u8], password: &str) -> Result<Vec<u8>, String> {
+    const ROUNDS: u16 = 2048;
+    let inside = |content: &[u8]| der::tlv(context(0), content);
+    let data =
+        |content: &[u8]| der::sequence(&[&der::oid("1.2.840.113549.1.7.1"), &inside(&der::tlv(OCTET_STRING, content))]);
+    let certificate =
+        der::sequence(&[&der::oid("1.2.840.113549.1.9.22.1"), &inside(&der::tlv(OCTET_STRING, certificate))]);
+    let bags = der::sequence(&[
+        &der::sequence(&[&der::oid("1.2.840.113549.1.12.10.1.1"), &inside(key)]),
+        &der::sequence(&[&der::oid("1.2.840.113549.1.12.10.1.3"), &inside(&certificate)]),
+    ]);
+    let safes = der::sequence(&[&data(&bags)]);
+
+    let salt = crate::random_bytes::<16>();
+    let mut password = Password { text: password, absent: false, rounds_left: limits::KEY_DERIVATION_ROUNDS_TOTAL };
+    let mac_key = password.derive(&digest::SHA256, &salt, ROUNDS.into(), 3, 32)?;
+    let mac = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, &mac_key), &safes);
+    let algorithm = der::sequence(&[&der::oid("2.16.840.1.101.3.4.2.1"), &der::tlv(der::NULL, &[])]);
+    Ok(der::sequence(&[
+        &der::tlv(der::INTEGER, &[3]),
+        &data(&safes),
+        &der::sequence(&[
+            &der::sequence(&[&algorithm, &der::tlv(OCTET_STRING, mac.as_ref())]),
+            &der::tlv(OCTET_STRING, &salt),
+            &der::tlv(der::INTEGER, &ROUNDS.to_be_bytes()),
+        ]),
+    ]))
 }
 
 fn parse(data: &[u8], password: &mut Password) -> Result<KeyAndCertificates, String> {

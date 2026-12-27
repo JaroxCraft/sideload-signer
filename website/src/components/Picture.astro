@@ -1,0 +1,14 @@
+---
+// A picture of the app as SVG in the page itself, so it is sharp at every size and follows the theme.
+// scripts/capture.js draws them from the running app.
+import { picture } from "../pictures";
+
+interface Props {
+  name: string;
+  alt: string;
+}
+const { name, alt } = Astro.props;
+const { viewBox, content } = picture(name);
+---
+
+<svg class="picture" role="img" aria-label={alt} {viewBox} set:html={content} />

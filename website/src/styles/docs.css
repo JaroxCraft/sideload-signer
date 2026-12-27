@@ -1,0 +1,269 @@
+/*
+ * Starlight in the look of the app. Navigation sits on the desk (--bg), the text on a sheet
+ * (--surface). Starlight's own styles are in cascade layers, so these rules win without tricks.
+ */
+:root,
+:root[data-theme="light"],
+:root[data-theme="dark"] {
+  --sl-font: var(--sans);
+  --sl-font-mono: var(--mono);
+
+  --sl-color-white: var(--text);
+  --sl-color-gray-1: var(--text);
+  --sl-color-gray-2: var(--text-2);
+  --sl-color-gray-3: var(--muted);
+  --sl-color-gray-4: var(--muted);
+  --sl-color-gray-5: var(--line);
+  --sl-color-gray-6: var(--sunken);
+  --sl-color-gray-7: var(--sunken);
+  --sl-color-black: var(--surface);
+
+  --sl-color-text: var(--text);
+  --sl-color-text-accent: var(--accent);
+  --sl-color-text-invert: var(--primary-text);
+  --sl-color-accent: var(--accent);
+  --sl-color-accent-low: var(--accent-soft);
+  --sl-color-accent-high: var(--accent);
+  --sl-color-bg: var(--surface);
+  --sl-color-bg-nav: var(--bg);
+  --sl-color-bg-sidebar: var(--bg);
+  --sl-color-bg-inline-code: var(--sunken);
+  --sl-color-bg-accent: var(--primary-bg);
+  --sl-color-hairline: var(--line);
+  --sl-color-hairline-light: var(--line);
+  --sl-color-hairline-shade: transparent;
+
+  --sl-line-height: 1.65;
+  --sl-text-h1: 2.25rem;
+  --sl-text-h2: 1.5rem;
+  --sl-text-h3: 1.1875rem;
+  --sl-text-h4: 1rem;
+  --sl-text-body: 1.0625rem;
+  --sl-content-width: 56rem;
+  --sl-sidebar-width: 16rem;
+  --toc-width: 14rem;
+}
+
+/* The open search hides the scrollbar. Its room stays, so nothing moves. */
+html {
+  scrollbar-gutter: stable;
+}
+body {
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Header. Its invisible border would move the logo up by half a pixel. */
+.page > .header {
+  border-bottom: 0;
+}
+.site-title {
+  gap: 8px;
+  font-size: 1rem;
+  line-height: 24px;
+  color: var(--text);
+}
+.site-title img {
+  width: 24px;
+  height: 24px;
+}
+.social-icons::after {
+  display: none;
+}
+.social-icons a {
+  color: var(--text-2);
+}
+site-search > button {
+  border-color: var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+/* The search is in the middle of the window, whatever is beside it. */
+@media (min-width: 50rem) {
+  header .header {
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, 28rem) minmax(max-content, 1fr);
+  }
+  header .header .right-group {
+    justify-self: end;
+  }
+  site-search {
+    width: 100%;
+  }
+  site-search > button {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+/* The sheet */
+.main-frame > .lg\:sl-flex {
+  min-height: calc(100vh - var(--sl-nav-height));
+  background: var(--surface);
+}
+.right-sidebar {
+  border: 0;
+}
+@media (min-width: 50rem) {
+  [data-has-sidebar] .main-frame > .lg\:sl-flex {
+    border-start-start-radius: 16px;
+  }
+}
+
+/* The text gets all the room the list of headings does not need. */
+@media (min-width: 72rem) {
+  .right-sidebar-container {
+    width: var(--toc-width);
+  }
+  [data-has-sidebar][data-has-toc] .main-pane {
+    --sl-content-margin-inline: auto;
+    width: calc(100% - var(--toc-width));
+  }
+}
+
+/* Sidebar */
+.sidebar-content summary {
+  padding-block: 4px;
+}
+.sidebar-content summary .caret {
+  color: var(--muted);
+}
+.sidebar-content .large {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.sidebar-content .top-level > li + li {
+  margin-top: 20px;
+}
+.sidebar-content ul ul li {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sidebar-content ul ul a {
+  margin-block: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: var(--text-2);
+  transition: background-color 150ms var(--ease);
+}
+.sidebar-content ul ul a:hover {
+  background: var(--active);
+  color: var(--text);
+}
+.sidebar-content ul ul a[aria-current="page"] {
+  background: var(--active);
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* Text */
+h1#_top {
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.content-panel + .content-panel {
+  border-top: 0;
+  padding-top: 0;
+}
+.sl-markdown-content :is(h2, h3, h4):not(:where(.not-content *)) {
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+.sl-markdown-content h2:not(:where(.not-content *)) {
+  margin-top: 48px;
+}
+.sl-markdown-content a:not(:where(.not-content *)) {
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.sl-markdown-content code:not(:where(.not-content *)) {
+  border-radius: 6px;
+}
+.sl-markdown-content strong:not(:where(.not-content *)) {
+  font-weight: 600;
+}
+
+/* Tables */
+.sl-markdown-content table:not(:where(.not-content *)) {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+  padding: 12px 16px 12px 0;
+}
+.sl-markdown-content :is(th, td):first-child:not(:where(.not-content *)) {
+  min-width: 8.5rem;
+}
+.sl-markdown-content th:not(:where(.not-content *)) {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* Notes: a tinted field instead of a bar at the side */
+.starlight-aside {
+  padding: 16px 20px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--accent-soft);
+}
+.starlight-aside__title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+.starlight-aside--caution,
+.starlight-aside--danger {
+  background: color-mix(in srgb, var(--warn) 12%, var(--surface));
+}
+.starlight-aside--caution .starlight-aside__title {
+  color: var(--warn);
+}
+.starlight-aside--danger {
+  background: color-mix(in srgb, var(--bad) 10%, var(--surface));
+}
+.starlight-aside--danger .starlight-aside__title {
+  color: var(--bad);
+}
+
+/* Previous and next page */
+.pagination-links > a {
+  border-color: var(--line);
+  border-radius: 12px;
+  box-shadow: none;
+}
+.pagination-links .link-title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+/* Copy buttons answer with their icon only, like the ones on the landing page. Screen readers still
+ * hear the message. */
+.expressive-code .copy .feedback {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.expressive-code .copy button::after {
+  transition: background-color 150ms var(--ease);
+}
+.expressive-code .copy:has(.feedback.show) button::after {
+  background-color: var(--ok);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 10.5 4 4 8-9'/%3E%3C/svg%3E");
+}
+
+.legal-links {
+  display: flex;
+  gap: 20px;
+  margin-top: 32px;
+  font-size: 0.875rem;
+}
+.legal-links a {
+  color: var(--text-2);
+}

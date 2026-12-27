@@ -599,6 +599,46 @@ input[type="file"]:not(.file input) {
     color 0.15s;
 }
 
+.file span {
+  overflow-wrap: anywhere;
+}
+
+.file:has(:disabled) {
+  opacity: 0.55;
+}
+
+.file.chosen {
+  border-color: var(--good);
+  border-style: solid;
+  color: var(--ink);
+}
+
+.file.chosen .line {
+  color: var(--good);
+}
+
+/* Something is being dragged: every place for a file stands out and says which one belongs there. */
+.dropping-into-fields .file:not(:has(:disabled)),
+.dropping-into-fields details:not([open]) > summary[data-drop] {
+  background-color: var(--tint);
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+}
+
+.dropping-into-fields .file .line {
+  color: var(--soon);
+}
+
+.dropping-into-fields details:not([open]) > summary[data-drop]::after {
+  color: var(--soon);
+  content: attr(data-drop);
+  margin-left: auto;
+  padding-right: 12px;
+}
+
 #item-tweaks .file {
   justify-content: center;
   min-height: 72px;
@@ -802,6 +842,7 @@ dialog .actions {
   }
 
   .tabs a:hover,
+  .links a:hover,
   .back:hover,
   .file:hover {
     color: var(--ink);

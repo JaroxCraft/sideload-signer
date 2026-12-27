@@ -14,13 +14,13 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: bun
-    directory: /
+    directories: ["/", "/website"]
     schedule:
       interval: weekly
     commit-message:
       prefix: chore(deps)
     groups:
-      frontend:
+      bun:
         patterns: ["*"]
 
   - package-ecosystem: docker

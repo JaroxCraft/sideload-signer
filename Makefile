@@ -1,63 +1,83 @@
+# Every command of this project. `make` lists them.
 COMPOSE := docker compose -f compose.dev.yaml
-DEV_URL = http://$(or $(shell $(COMPOSE) port web 8000),$(error Cannot find the development port. Run make dev first))
 
-ifeq ($(OS),Windows_NT)
-OPEN := cmd.exe /c start ""
-else
-OPEN = $(if $(filter Darwin,$(shell uname -s)),open,xdg-open)
-endif
+.PHONY: help \
+	dev stop logs setup-code dev-test image benchmark \
+	install run watch build test lint format check \
+	website-install website-dev website-build website-preview
 
-.PHONY: help install dev url open stop logs setup-code docker-build build test lint format check check-rust check-frontend
+# Printed by make itself: a process for every line is slow on Windows.
+define HELP
+App in Docker
+  dev              Start the app and print its address
+  stop             Stop it
+  logs             Follow its output
+  setup-code       Show the code for the first login
+  dev-test         Run all tests inside the started app
+  image            Build the production image
+  benchmark        Measure how long signing takes, next to zsign
+App with Rust and Bun
+  install          Install the frontend tools
+  run              Start the app with its data in ./data
+  watch            Rebuild the browser files on every change
+  build            Build the program for production
+  test             Run all tests
+  lint             Check formatting, types and common mistakes
+  format           Format all sources
+  check            Run lint and test
+Website with Bun
+  website-install  Install its tools
+  website-dev      Start it with live reload
+  website-build    Build it and check its links
+  website-preview  Show the built website
+endef
 
 help:
-	@echo Docker development
-	@echo   dev           Start the development stack and print its URL
-	@echo   url           Print the running development URL
-	@echo   open          Open the development URL in your browser
-	@echo   setup-code    Show the initial login code
-	@echo   logs          Follow development logs
-	@echo   stop          Stop the development stack
-	@echo   docker-build  Build the local runtime image
-	@echo Native development with Rust and Bun
-	@echo   install       Install the frontend tools
-	@echo   build         Build browser assets and the program
-	@echo   test          Build assets and run all tests
-	@echo   lint          Check formatting, types and common mistakes
-	@echo   format        Format all sources
-	@echo   check         Run all checks and tests
+	@$(info $(HELP)):
+
+# App in Docker
 
 dev:
 	$(COMPOSE) up --build --wait
-	@$(MAKE) --no-print-directory url
-
-# Wait for startup even when running make -j dev open.
-ifneq ($(filter dev,$(MAKECMDGOALS)),)
-url open: dev
-endif
-
-url:
-	@echo $(DEV_URL)
-
-open:
-	@$(OPEN) "$(DEV_URL)"
-
-setup-code:
-	$(COMPOSE) exec -u app web cat /data/private/setup-code
-
-logs:
-	$(COMPOSE) logs -f
+	@$(COMPOSE) port web 8000
 
 stop:
 	$(COMPOSE) down
 
-docker-build:
-	docker build --target runtime -t sideload-signer:local .
+logs:
+	$(COMPOSE) logs -f
+
+setup-code:
+	$(COMPOSE) exec -u app web cat /data/private/setup-code
+
+dev-test:
+	$(COMPOSE) exec web cargo test --locked
+
+image:
+	docker build -t sideload-signer:local .
+
+# zsign is only published for x86-64, and both programs have to run on the same kind of processor.
+# The name makes a second run fail at once, because both would write to the same folder.
+benchmark:
+	docker build --platform linux/amd64 -t sideload-signer-benchmark -f benchmark/Dockerfile .
+	docker run --rm --platform linux/amd64 --name sideload-signer-benchmark \
+		-v sideload-signer-benchmark:/work sideload-signer-benchmark
+
+# App with Rust and Bun
 
 install:
 	bun install --frozen-lockfile
 
-static/app.js: $(wildcard frontend/*) bun.lock
-	bun run build
+# The browser files, which the program contains.
+static/app.js: $(wildcard frontend/* frontend/style/*) package.json bun.lock
+	bun frontend/build.ts
+
+run: export DATA_DIR ?= ./data
+run: static/app.js
+	cargo run --locked
+
+watch:
+	bun frontend/build.ts --watch
 
 build: static/app.js
 	cargo build --release --locked
@@ -65,17 +85,28 @@ build: static/app.js
 test: static/app.js
 	cargo test --locked
 
-check-rust: static/app.js
+lint: static/app.js
+	bun x prettier --check frontend
+	bun x tsc
 	cargo fmt --check
 	cargo clippy --locked --all-targets -- -D warnings
 
-check-frontend:
-	bun run check
-
-lint: check-rust check-frontend
-
 format:
+	bun x prettier --write frontend
 	cargo fmt
-	bun run prettier --write frontend
 
 check: lint test
+
+# Website
+
+website-install:
+	cd website && bun install --frozen-lockfile
+
+website-dev:
+	cd website && bun run dev
+
+website-build:
+	cd website && bun run build
+
+website-preview:
+	cd website && bun run preview
