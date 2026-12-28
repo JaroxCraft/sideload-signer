@@ -43,6 +43,9 @@ release. The same workflow passes that tag to Docker Metadata Action to publish 
 minor, major and `latest`. A manual stable tag matching the package version publishes **only** the
 exact version, so maintenance backfills cannot replace moving aliases.
 
+Every published tag holds an x86-64 and an ARM64 image. `image.yml` builds each on a machine of its own
+kind and publishes them together.
+
 Keep **Allow GitHub Actions to create and approve pull requests** enabled under Settings → Actions
 → General. The workflow does not approve or merge PRs. It uses the built-in token, so do not rely
 on its bot-created tags starting a second workflow.
@@ -109,7 +112,7 @@ make check          # formatting, clippy, types and all tests
 make website-build  # the website and its links
 ```
 
-`make lint` and `make test` run the parts of `make check`. A second job builds and starts the runtime image. To build
+`make lint` and `make test` run the parts of `make check`. A second job builds and starts the runtime image on x86-64 and ARM64. To build
 that image locally, run `make image`. The development stack has a workflow of its own
 (`development.yml`), which runs only when a file it depends on changes.
 

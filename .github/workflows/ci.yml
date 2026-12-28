@@ -24,7 +24,10 @@ jobs:
         run: make website-build
 
   docker:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -34,8 +37,8 @@ jobs:
           context: .
           load: true
           tags: sideload-signer:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ runner.arch }}
+          cache-to: type=gha,mode=max,scope=${{ runner.arch }}
       - name: Start the image
         run: |
           docker run -d --name signer -p 8000:8000 --cap-drop ALL --cap-add CHOWN --cap-add SETGID --cap-add SETUID sideload-signer:ci
@@ -47,31 +50,9 @@ jobs:
     needs: [checks, docker]
     # Pull requests from forks have no write access to the registry.
     if: github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: docker/metadata-action@v6
-        id: meta
-        with:
-          images: ghcr.io/${{ github.repository }}
-          flavor: latest=false
-          tags: type=ref,event=pr
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          target: runtime
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
+    uses: ./.github/workflows/image.yml
+    with:
+      tags: type=ref,event=pr

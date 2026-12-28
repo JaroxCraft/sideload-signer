@@ -48,7 +48,7 @@ in **Settings** to enable signing in the same container. Use `make stop` to shut
 
 ## Quick start
 
-You need a **paid Apple Developer account**, an x86-64 server with Docker Compose and an **HTTPS address**
+You need a **paid Apple Developer account**, an x86-64 or 64-bit ARM server with Docker Compose and an **HTTPS address**
 your iPhone trusts.
 
 1. Save [compose.yaml](compose.yaml) in an empty folder on your server and start the service.
