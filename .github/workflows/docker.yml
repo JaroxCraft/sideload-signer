@@ -38,13 +38,10 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  publish:
+  version:
     needs: [checks, release]
     if: ${{ !cancelled() && needs.checks.result == 'success' && (needs.release.result == 'success' || github.ref_type == 'tag') }}
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
     steps:
       # Tags created by GITHUB_TOKEN do not trigger another push workflow.
       - uses: actions/checkout@v7
@@ -63,33 +60,19 @@ jobs:
           if not re.fullmatch(r'\d+\.\d+\.\d+', version) or os.environ['TAG'] != 'v' + version:
               raise SystemExit('Expected a stable tag matching the package version')
           PY
-      - uses: docker/metadata-action@v6
-        id: meta
-        with:
-          images: ghcr.io/${{ github.repository }}
-          # Manual backfills publish only the exact version. Release Please owns moving aliases.
-          flavor: latest=false
-          tags: |
-            type=edge,branch=main
-            type=sha,enable={{is_default_branch}}
-            type=semver,pattern={{version}},value=${{ needs.release.outputs.tag || github.ref_name }},enable=${{ needs.release.outputs.tag != '' || github.ref_type == 'tag' }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ needs.release.outputs.tag }},enable=${{ needs.release.outputs.tag != '' }}
-            type=semver,pattern={{major}},value=${{ needs.release.outputs.tag }},enable=${{ needs.release.outputs.tag != '' }}
-            type=raw,value=latest,enable=${{ needs.release.outputs.tag != '' }}
-        env:
-          DOCKER_METADATA_SHORT_SHA_LENGTH: 12
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          target: runtime
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+  publish:
+    needs: [release, version]
+    if: ${{ !cancelled() && needs.version.result == 'success' }}
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+    with:
+      ref: ${{ needs.release.outputs.sha || github.sha }}
+      tags: |
+        type=edge,branch=main
+        type=sha,enable={{is_default_branch}}
+        type=semver,pattern={{version}},value=${{ needs.release.outputs.tag || github.ref_name }},enable=${{ needs.release.outputs.tag != '' || github.ref_type == 'tag' }}
+        type=semver,pattern={{major}}.{{minor}},value=${{ needs.release.outputs.tag }},enable=${{ needs.release.outputs.tag != '' }}
+        type=semver,pattern={{major}},value=${{ needs.release.outputs.tag }},enable=${{ needs.release.outputs.tag != '' }}
+        type=raw,value=latest,enable=${{ needs.release.outputs.tag != '' }}

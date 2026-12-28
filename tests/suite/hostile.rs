@@ -2,7 +2,8 @@
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::time::{Duration, Instant};
+use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::time::Duration;
 
 use flate2::{Compression, write::DeflateEncoder, write::GzEncoder};
 use serde_json::json;
@@ -12,10 +13,21 @@ use sideload_signer::signing::tweaks::unpack_deb;
 
 use crate::support::*;
 
+/// Runs work that would never end, or take hours, if its limit were missing. The generous time only
+/// has to tell that apart from a slow or busy machine. A watchdog ends the run, as such work never returns.
+#[track_caller]
 fn quickly<T>(work: impl FnOnce() -> T) -> T {
-    let started = Instant::now();
+    let caller = std::panic::Location::caller();
+    let (done, waiting) = channel::<()>();
+    std::thread::spawn(move || {
+        if waiting.recv_timeout(Duration::from_secs(60)) == Err(RecvTimeoutError::Timeout) {
+            // Written directly, as output captured by the test harness is lost when the process ends.
+            let _ = writeln!(std::io::stderr(), "still running after 60 s: {caller}");
+            std::process::abort();
+        }
+    });
     let result = work();
-    assert!(started.elapsed() < Duration::from_secs(5), "took {:?}", started.elapsed());
+    drop(done);
     result
 }
 
