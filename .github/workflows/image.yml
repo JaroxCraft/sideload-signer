@@ -65,6 +65,8 @@ jobs:
           path: digests/*
           if-no-files-found: error
           retention-days: 1
+          # A re-run of all jobs keeps the run and so finds the name taken.
+          overwrite: true
 
   tag:
     needs: build
