@@ -5,6 +5,8 @@
 html {
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
+  /* Keeps what is scrolled to clear of the pinned header */
+  scroll-padding-top: 3.5rem;
 }
 body {
   margin: 0;
@@ -70,7 +72,7 @@ main > section[id] {
   position: absolute;
   top: 8px;
   left: 8px;
-  z-index: 1;
+  z-index: 3;
   padding: 8px 16px;
   border-radius: 10px;
   background: var(--text);
@@ -104,6 +106,10 @@ code {
   padding-inline: 1rem;
 }
 .bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -111,6 +117,9 @@ code {
 }
 /* The logo sits where it is in the docs and in the app (frontend/style/frame.css), so it never jumps. */
 @media (min-width: 50rem) {
+  html {
+    scroll-padding-top: 4rem;
+  }
   .bar {
     height: 4rem;
   }
