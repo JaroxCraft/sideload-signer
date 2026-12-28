@@ -376,6 +376,7 @@ fn the_setup_leads_from_a_key_to_a_signed_app() {
     };
     let certificate = || owner.post(CREATE_CERTIFICATE);
     assert!(owner.get("/").text().contains("Connect your Apple account"));
+    assert!(owner.get("/").text().contains(concat!("v", env!("CARGO_PKG_VERSION"))), "the sidebar names the version");
     assert_eq!((server.visitor().post(CREATE_CERTIFICATE).status, certificate().status), (401, 400));
 
     // A key Apple refuses is not stored.

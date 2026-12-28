@@ -63,6 +63,7 @@ pub fn shell(site: &Arc<Site>, title: &str, place: Place, content: Html) -> Html
                         div class="links" {
                             a class="leaves" href={ (DOCS) "/" } target="_blank" rel="noopener" { "Docs" (icon!("arrow-up-right")) }
                             a class="leaves" href=(PROJECT) target="_blank" rel="noopener" { "GitHub" (icon!("arrow-up-right")) }
+                            span class="version" { "v" (crate::VERSION) }
                         }
                         div id="health" class="health" { (health(site)) }
                     }
