@@ -4,6 +4,14 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org).
 
+## [4.1.0](https://github.com/JaroxCraft/sideload-signer/compare/v4.0.0...v4.1.0) (2026-12-29)
+
+
+### Features
+
+* **app:** show the version in the sidebar ([#43](https://github.com/JaroxCraft/sideload-signer/issues/43)) ([ebd5db2](https://github.com/JaroxCraft/sideload-signer/commit/ebd5db224a6b9bd38d0cb6cbccdcc9bcbfe76015))
+* **docker:** publish the image for ARM64 ([#41](https://github.com/JaroxCraft/sideload-signer/issues/41)) ([c510712](https://github.com/JaroxCraft/sideload-signer/commit/c5107127b6f7b5763cf10309fbaf3188ea24fc9c))
+
 ## [4.0.0](https://github.com/JaroxCraft/sideload-signer/compare/v3.0.0...v4.0.0) (2026-12-27)
 
 
